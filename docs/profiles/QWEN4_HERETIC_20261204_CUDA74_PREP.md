@@ -1,6 +1,6 @@
 # Qwen4 Heretic Q8 — Strata 0.1.74 comparison preparation
 
-**Preparation only. Do not install or run this branch on an active worker.** The approved `quad-4-pipe` 0.1.73 service stays on four RTX 3090s. Only the future, separately approved window may touch Hive or issue a live inference request.
+**Historical preparation record.** The later [authorized live window](QWEN4_HERETIC_20261204_CUDA74_LIVE.md) did not benchmark 0.1.74; the approved `quad-4-pipe` 0.1.73 configuration was restored. Do not treat these steps or artifacts as authority to run again.
 
 ## Drop-in engine, not a different model
 

@@ -1,0 +1,92 @@
+{
+  "candidate": {
+    "cause_known": false,
+    "current_boot_gpu_fault_seen": false,
+    "engine": "0.1.74",
+    "inference_requests": 0,
+    "later_loaded_on_loopback_only": true,
+    "mtp_arm_started": false,
+    "origin_supervisor_lost_at_utc": "2026-12-04T21:16:41Z",
+    "overlap_arm_started": false,
+    "promoted": false,
+    "retried": false,
+    "signed_release": true
+  },
+  "reference": {
+    "cold_four": [
+      {
+        "aggregate_tok_s": 140.3746552024331,
+        "last_ttft_s": 3.2520208279966027,
+        "peak_occupied": 4,
+        "wall_s": 5.471073100001377
+      },
+      {
+        "aggregate_tok_s": 142.85482917228063,
+        "last_ttft_s": 3.1217059310001787,
+        "peak_occupied": 4,
+        "wall_s": 5.376087069998903
+      }
+    ],
+    "engine": "0.1.73",
+    "four_median_combined_output_tok_s": 141.61474218735685,
+    "join": {
+      "emissions_during_prefill": [
+        1,
+        0,
+        1
+      ],
+      "longest_writer_gap_s": 3.8617111690036836,
+      "max_writer_gap_during_read_s": 3.0633984960004454,
+      "median_writer_gap_during_read_s": 2.959326050004165,
+      "reader_input": 28578,
+      "reader_ttft_s": 3.0633984960004454,
+      "writers_input": [
+        3506,
+        3506,
+        3506
+      ],
+      "writers_output": [
+        384,
+        384,
+        384
+      ]
+    },
+    "mixed": {
+      "aggregate_tok_s": 99.02988761848292,
+      "last_ttft_s": 5.387397286998748,
+      "peak_occupied": 4,
+      "wall_s": 7.755234490003204
+    },
+    "recipe": "quad-4-pipe",
+    "resources": {
+      "max_temp_c": 73,
+      "min_available_ram_mib": 27454,
+      "min_free_mib_card": 6599,
+      "samples": 136
+    },
+    "solo_28588": {
+      "decode_tok_s": 118.69999999999999,
+      "prefill_tok_s": 9526.65
+    }
+  },
+  "restored": {
+    "configured_context": 1048576,
+    "engine": "0.1.73",
+    "existing_stock_started_it": true,
+    "four_active_slots_verified": true,
+    "key_free_text_vision_tool_JSON_origin": true,
+    "ordinary_hive_owned": true,
+    "osn_stopped": false,
+    "rebooted": false,
+    "recipe": "quad-4-pipe",
+    "short_retrieval": {
+      "input": 49149,
+      "ordered_codes": 4,
+      "output": 30,
+      "wall_s": 5.398268562996236
+    },
+    "utc": "2026-12-04T21:25:11.660112+00:00"
+  },
+  "result": "0.1.74 comparison stopped before benchmark; exact 0.1.73 LAN fallback verified",
+  "scope": "approved short four-GPU comparison; no near-million rerun"
+}
