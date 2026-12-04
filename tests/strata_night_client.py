@@ -4,8 +4,8 @@ from __future__ import annotations
 import argparse, ast, base64, concurrent.futures, hashlib, http.client, json, math, multiprocessing, os
 from pathlib import Path
 import random, re, resource, statistics, struct, sys, threading, time, zlib
-sys.path.insert(0, '/home/user/LocalLLM')
-from engine_safety import proc, signal_identity
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from localllm.core.engine_safety import proc, signal_identity
 import signal
 
 ROOT = Path('/home/user/.local/share/localllm-strata/calibration/strata-v0159-overnight-20261113')

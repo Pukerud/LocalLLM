@@ -10,8 +10,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 if sys.platform != 'linux':
     raise unittest.SkipTest('Linux controller imports')
-import strata_launcher as launcher
-from engine_safety import SafetyError
+from localllm.strata import strata_launcher as launcher
+from localllm.core.engine_safety import SafetyError
 
 
 class OriginalContext(unittest.TestCase):

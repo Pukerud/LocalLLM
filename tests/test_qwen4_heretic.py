@@ -7,13 +7,13 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import engine_safety as E
-import hive_profile_switch as S
-import qwen4_heretic_profile as P
-import qwen4_heretic_strata_launcher as L
-import qualify_qwen4_heretic as Q
+from localllm.core import engine_safety as E
+from localllm.hive import hive_profile_switch as S
+from localllm.qwen4 import qwen4_heretic_profile as P
+from localllm.qwen4 import qwen4_heretic_strata_launcher as L
+from localllm.qwen4 import qualify_qwen4_heretic as Q
 from qwen4_heretic_client import cache_reuse, RECOVERY_PREFIX_TARGETS, RECOVERY_LONG_TARGETS
-import commission_qwen4_hive as C
+from localllm.qwen4 import commission_qwen4_hive as C
 
 
 class Heretic(unittest.TestCase):

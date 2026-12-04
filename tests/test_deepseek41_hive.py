@@ -7,9 +7,9 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import hive_profile_switch as H
-import deepseek41_profile as D
-from engine_safety import SafetyError
+from localllm.hive import hive_profile_switch as H
+from localllm.models.deepseek import deepseek41_profile as D
+from localllm.core.engine_safety import SafetyError
 
 
 class DeepSeekHiveTests(unittest.TestCase):

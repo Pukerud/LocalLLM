@@ -2,13 +2,14 @@ import unittest,sys,tempfile,subprocess,hashlib,os
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import hive_profile_switch as S,swift15_assets as A
-from engine_safety import SafetyError
+from localllm.hive import hive_profile_switch as S
+from localllm.models.swift import swift15_assets as A
+from localllm.core.engine_safety import SafetyError
 ROOT=Path(__file__).resolve().parents[1]
 RETIRED=('hauhau-q8-fastmtp-q4kv-xhigh','swift15-heretic-re','iq3_s-sc117-abliterated','iq3_s-sc117-abliterated-v0146','swift15-heretic-re-ple-q8','iq3_s-sc117-abliterated-ple-q8-v0146')
 class Retained(unittest.TestCase):
  def test_publisher_prepared_active_requires_live_preflight(self):
-  import install_retained_profiles as P
+  from localllm.hive import install_retained_profiles as P
   with patch.object(S,'preflight_profile',side_effect=SafetyError('LOCKED')) as preflight:
    with self.assertRaisesRegex(SafetyError,'LOCKED'):P.validate_active_selection(S.v3159.HIVE_PROFILE)
    preflight.assert_called_once_with(S.v3159.HIVE_PROFILE)
@@ -16,7 +17,7 @@ class Retained(unittest.TestCase):
    P.validate_active_selection(S.v3159.HIVE_PROFILE)
    preflight.assert_called_once_with(S.v3159.HIVE_PROFILE)
  def test_publisher_unknown_active_refuses_without_authorizing_or_touching_it(self):
-  import install_retained_profiles as P
+  from localllm.hive import install_retained_profiles as P
   with patch.object(S,'preflight_profile') as preflight:
    with self.assertRaisesRegex(SafetyError,'retired/unknown'):P.validate_active_selection('unrecognized-profile')
    preflight.assert_not_called()
@@ -42,8 +43,8 @@ class Retained(unittest.TestCase):
   self.assertIn('--publish-retained-profiles',text);self.assertIn('full installer is idle-only',text)
   for name in RETIRED:self.assertNotRegex(text,r'(?<![\w-])'+name+r'(?![\w-])')
  def test_admission_not_stopped_by_new_transactions(self):
-  text=(ROOT/'hosting_lifecycle.py').read_text();self.assertNotIn("action(['systemctl', 'stop', SERVICE])",text)
-  text=(ROOT/'hive_profile_switch.py').read_text();self.assertNotIn("run(['systemctl', 'stop', hosting.SERVICE]",text)
+  text=(ROOT/'localllm/core/hosting_lifecycle.py').read_text();self.assertNotIn("action(['systemctl', 'stop', SERVICE])",text)
+  text=(ROOT/'localllm/hive/hive_profile_switch.py').read_text();self.assertNotIn("run(['systemctl', 'stop', hosting.SERVICE]",text)
  def test_cloud_quoted_miner_default_filename_and_url_preserved(self):
   with tempfile.TemporaryDirectory() as d:
    rig=Path(d)/'rig';wallet=Path(d)/'wallet';rig.write_text('MINER=custom\n')
@@ -64,8 +65,8 @@ class Retained(unittest.TestCase):
  def test_unused_tensor_helpers_removed_but_safety_detection_retained(self):
   for name in ('tensorsharp_runtime.py','prepare_tensorsharp.py','build_tensorsharp.sh','tensorsharp_bootstrap_cuda.py','tensorsharp_bootstrap_sdk.py'):
    self.assertFalse((ROOT/name).exists(),name)
-  self.assertIn('TensorSharp.Server.Host', (ROOT/'engine_safety.py').read_text())
-  self.assertIn('TensorSharp.Server.Host', (ROOT/'hive_profile_switch.py').read_text())
+  self.assertIn('TensorSharp.Server.Host', (ROOT/'localllm/core/engine_safety.py').read_text())
+  self.assertIn('TensorSharp.Server.Host', (ROOT/'localllm/hive/hive_profile_switch.py').read_text())
  def test_removed_tensor_choices_never_launch_pause_or_switch(self):
   for choice in ('8','19'):
    command='source "$1/HostLLM.sh"; detect_engine(){ echo none; };show_menu(){ :; };run_selected(){ echo UNSAFE; };set_next_hive_profile(){ echo UNSAFE; };main < <(printf "%s\\n11\\n" "$2")'

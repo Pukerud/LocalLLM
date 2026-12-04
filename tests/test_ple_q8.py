@@ -13,15 +13,15 @@ import tempfile
 import unittest
 from unittest import mock
 
-import engine_safety as E
-import heretic_profile as H
-import hive_profile_switch as S
-import install_ple_q8_profiles as I
-import iq3_s_sc117_abliterated_profile as SC
-import ple_q8_assets as A
-import ple_q8_profile as Q
-import prepare_ple_q8 as P
-import strata_launcher as L
+from localllm.core import engine_safety as E
+from localllm.models.swift import heretic_profile as H
+from localllm.hive import hive_profile_switch as S
+from localllm.hive import install_ple_q8_profiles as I
+from localllm.models.sc117 import iq3_s_sc117_abliterated_profile as SC
+from localllm.models.sc117 import ple_q8_assets as A
+from localllm.models.sc117 import ple_q8_profile as Q
+from localllm.models.sc117 import prepare_ple_q8 as P
+from localllm.strata import strata_launcher as L
 
 REPO = Path(__file__).resolve().parents[1]
 READER_SOURCE = Path('/home/user/.local/share/localllm-strata/runtimes/0.1.46/source')
@@ -272,7 +272,7 @@ class Manifest(unittest.TestCase):
             content = gguf_fixture()
             stack.enter_context(mock.patch.multiple(A, SIZE=len(content), SHA256=hashlib.sha256(content).hexdigest(),
                                                      SHAPE=[160, 1], TENSOR_BYTES=170))
-            import strata_runtime
+            from localllm.strata import strata_runtime
             stack.enter_context(mock.patch.object(strata_runtime, 'prepared_runtime', return_value=(READER_SOURCE, {})))
             path = A.table_path(root)
             path.parent.mkdir(parents=True, mode=0o700)

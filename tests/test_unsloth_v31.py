@@ -12,12 +12,12 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import prepare_unsloth_v31 as P
-import unsloth_v31_assets as A
-import unsloth_v31_profile as F
-import stage_unsloth_v31 as B
-import hive_profile_switch as S
-from engine_safety import SafetyError
+from localllm.models.unsloth import prepare_unsloth_v31 as P
+from localllm.models.unsloth import unsloth_v31_assets as A
+from localllm.models.unsloth import unsloth_v31_profile as F
+from localllm.models.unsloth import stage_unsloth_v31 as B
+from localllm.hive import hive_profile_switch as S
+from localllm.core.engine_safety import SafetyError
 
 
 class Response(io.BytesIO):

@@ -12,8 +12,8 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 if sys.platform != 'linux':
     raise unittest.SkipTest('Linux hosting controller')
-import hosting_lifecycle as h
-from engine_safety import SafetyError
+from localllm.core import hosting_lifecycle as h
+from localllm.core.engine_safety import SafetyError
 
 
 class HostingLease(unittest.TestCase):

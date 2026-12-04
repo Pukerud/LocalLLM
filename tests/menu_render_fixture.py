@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import hostllm_menu as M
+from localllm.hive import hostllm_menu as M
 
 DATA = {'active': 'strata', 'running': 'Unsloth .66 / 512K YaRN2 / UI64K',
         'selected': M.NATIVE66, 'docker': 'clear', 'admission': 'active',

@@ -2,11 +2,11 @@
 import hashlib,tempfile,unittest
 from pathlib import Path
 from unittest import mock
-import strata_v0166_ui_defaults as U
-import strata_v0220_runtime as R
-import unsloth_v31_v0166_profile as P
-import publish_v0166_defaults as D
-from engine_safety import SafetyError
+from localllm.strata import strata_v0166_ui_defaults as U
+from localllm.strata import strata_v0220_runtime as R
+from localllm.models.unsloth import unsloth_v31_v0166_profile as P
+from localllm.models.unsloth import publish_v0166_defaults as D
+from localllm.core.engine_safety import SafetyError
 
 class Defaults66(unittest.TestCase):
  def test_ui_known_original_and_idempotent_postimage(self):
@@ -38,7 +38,7 @@ class Defaults66(unittest.TestCase):
   c=P.approval_contract();self.assertIn('524K-UI64K-DEFAULT',c['scope'])
   self.assertEqual(c['ui_app_patched_sha256'],U.WEB_PATCHED_SHA256)
   self.assertEqual(c['ui_only_default_max_tokens'],65536)
-  self.assertIn('strata_v0166_ui_defaults.py',c['policy_sha256']);self.assertIn('publish_v0166_defaults.py',c['policy_sha256'])
+  self.assertIn('localllm/strata/strata_v0166_ui_defaults.py',c['policy_sha256']);self.assertIn('localllm/models/unsloth/publish_v0166_defaults.py',c['policy_sha256'])
  def test_directory_exchange_preserves_both_complete_bundles(self):
   with tempfile.TemporaryDirectory() as t:
    a=Path(t)/'a';b=Path(t)/'b';a.mkdir();b.mkdir();(a/'value').write_text('old');(b/'value').write_text('new')

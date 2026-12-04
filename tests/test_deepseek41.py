@@ -13,12 +13,12 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import deepseek41_assets as A
-import deepseek41_profile as D
-import deepseek41_native_vision as V
-import strata_launcher as L
-import strata_runtime as R
-from engine_safety import SafetyError
+from localllm.models.deepseek import deepseek41_assets as A
+from localllm.models.deepseek import deepseek41_profile as D
+from localllm.models.deepseek import deepseek41_native_vision as V
+from localllm.strata import strata_launcher as L
+from localllm.strata import strata_runtime as R
+from localllm.core.engine_safety import SafetyError
 
 
 class DeepSeekConfigTests(unittest.TestCase):

@@ -14,9 +14,9 @@ from unittest.mock import patch
 
 REPO=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(REPO))
-import unsloth_v31_v0159_profile as C
-import strata_v0213_runtime as R
-from engine_safety import proc
+from localllm.models.unsloth import unsloth_v31_v0159_profile as C
+from localllm.strata import strata_v0213_runtime as R
+from localllm.core.engine_safety import proc
 
 
 def main(out):

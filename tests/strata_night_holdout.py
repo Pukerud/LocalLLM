@@ -2,7 +2,7 @@
 """Frozen synthetic holdout: API-only, no lifecycle/model/tool execution."""
 import argparse,json,os,sys
 from pathlib import Path
-sys.path[:0]=['/home/user/LocalLLM/tests','/home/user/LocalLLM']
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
 import strata_night_client as Q
 
 def cases():

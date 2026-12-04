@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import hostllm_menu as M
+from localllm.hive import hostllm_menu as M
 from menu_render_fixture import DATA
 
 

@@ -11,15 +11,15 @@ if sys.platform != 'linux':
     raise unittest.SkipTest('Linux controller imports')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import orca_q4ks_v0141_assets as prior_assets
-import orca_q4ks_v01441_assets as assets
-import orca_q4ks_v01441_profile as candidate
-from engine_safety import SafetyError
+from localllm.models.orca import orca_q4ks_v0141_assets as prior_assets
+from localllm.models.orca import orca_q4ks_v01441_assets as assets
+from localllm.models.orca import orca_q4ks_v01441_profile as candidate
+from localllm.core.engine_safety import SafetyError
 
 
 class CandidateIdentity(unittest.TestCase):
     def test_candidate_is_separate_from_the_default_runtime_manager(self):
-        import strata_runtime
+        from localllm.strata import strata_runtime
         root = Path('/tmp/strata-data')
         self.assertEqual(assets.RUNTIME_VERSION, '0.1.44.1')
         self.assertEqual(assets.SOURCE_COMMIT, '296b59d2f73c8f04a805df29c2fa97655adace78')
@@ -112,7 +112,7 @@ class SourceTreeIntegrity(unittest.TestCase):
 
 class RuntimeRouting(unittest.TestCase):
     def test_auto_selects_045_and_039_is_explicit_rollback_one_slot_only(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             baseline = (Path('/q4-039'), Path('/q4-039/config.json'), {'args': ['--max-context', '262144']})
@@ -158,7 +158,7 @@ class RuntimeRouting(unittest.TestCase):
             self.assertEqual(selection.read_bytes(), before)
 
     def test_0441_launch_environment_strips_arbitrary_engine_and_python_overrides(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         source = {
             'PATH': '/usr/bin', 'HOME': '/home/user', 'STRATA_API_KEY': 'secret',
             'STRATA_STAGE_PIN': '1', 'STRATA_PREFILL_CPU_SHARE': '0',
@@ -175,7 +175,7 @@ class RuntimeRouting(unittest.TestCase):
         self.assertEqual(clean, expected)
 
     def test_0441_host_binding_is_loopback_by_default_or_explicit_trusted_lan(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(launcher._effective_host(assets.HOST_PROFILE, '0.1.44.1', '0.0.0.0'), '127.0.0.1')
         with mock.patch.dict(os.environ, {'STRATA_HOST': '0.0.0.0'}):
@@ -185,7 +185,7 @@ class RuntimeRouting(unittest.TestCase):
                 launcher._effective_host(assets.HOST_PROFILE, '0.1.44.1', '127.0.0.1')
 
     def test_candidate_start_refuses_root_before_profile_readiness(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         with mock.patch.object(launcher.os, 'geteuid', return_value=0), \
              mock.patch.object(launcher, 'ready_runtime', side_effect=AssertionError('candidate inspected')):
             with self.assertRaisesRegex(SafetyError, 'normal operator'):

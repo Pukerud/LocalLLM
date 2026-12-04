@@ -9,7 +9,7 @@ if [[ "${1:-}" == --publish-retained-profiles || "${1:-}" == --add-ple-q8-profil
     [[ "$#" == 1 ]] || { echo 'Publication takes no other arguments.' >&2; exit 2; }
     exec /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/sbin:/usr/bin:/sbin:/bin \
       PYTHONDONTWRITEBYTECODE=1 QWEN38_OWNER_USER=user HOSTLLM_STATE_ROOT=/home/user/.local/state/hostllm \
-      /usr/bin/python3 "$SCRIPT_DIR/install_retained_profiles.py" --publish
+      /usr/bin/python3 "$SCRIPT_DIR/scripts/run.py" publish-retained --publish
 fi
 [[ "$#" == 0 ]] || { echo 'Unknown installer option.' >&2; exit 2; }
 LLM_ROOT="${LLM_ROOT:-/home/user/LocalLLM}"

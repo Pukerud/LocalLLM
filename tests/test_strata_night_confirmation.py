@@ -5,12 +5,15 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(REPO), str(REPO/'tests')]
 # The historical confirmation helper imports its sibling by the old name.
 # Resolve it only while importing this test fixture.
-with mock.patch.object(sys, 'path', [str(REPO/'archive/tools/strata_v0159'), *sys.path]):
-    from archive.tools.strata_v0159 import strata_night_confirm as F
+from legacy_sources import legacy_imports
+
+with legacy_imports('strata_night_controller', 'strata_night_safety', 'strata_night_trial'):
+    with mock.patch.object(sys, 'path', [str(REPO/'archive/tools/strata_v0159'), *sys.path]):
+        from archive.tools.strata_v0159 import strata_night_confirm as F
 import strata_night_holdout as H
-import unsloth_v31_v0159_tuned_profile as U
-import v0159_tuned_strata_launcher as W
-from engine_safety import SafetyError
+from localllm.models.unsloth import unsloth_v31_v0159_tuned_profile as U
+from localllm.models.unsloth import v0159_tuned_strata_launcher as W
+from localllm.core.engine_safety import SafetyError
 
 class ConfirmationTests(unittest.TestCase):
     def test_holdout_frozen(self):

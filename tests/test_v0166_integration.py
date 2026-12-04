@@ -3,10 +3,12 @@ import copy,json,os,sys,tempfile,types,unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import hive_profile_switch as S,strata_launcher as L,engine_safety as E
-import unsloth_v31_v0166_profile as P
-import v0166_strata_launcher as V
-from engine_safety import SafetyError
+from localllm.hive import hive_profile_switch as S
+from localllm.strata import strata_launcher as L
+from localllm.core import engine_safety as E
+from localllm.models.unsloth import unsloth_v31_v0166_profile as P
+from localllm.models.unsloth import v0166_strata_launcher as V
+from localllm.core.engine_safety import SafetyError
 
 class Native66Integration(unittest.TestCase):
  def test_independent_prepared_profile_never_membership_only_authority(self):
@@ -73,11 +75,11 @@ class Native66Integration(unittest.TestCase):
   self.assertLess(low.index('if [[ "$target" == '+P.PROFILE+' ]]'),low.index('umask 077; exec 9>'))
   self.assertIn('--stop-owned-v3166',high)
  def test_family_extension_keeps_exact_identity_gates(self):
-  text=(S.SCRIPT_ROOT/'strata_launcher.py').read_text()
+  text=(S.SCRIPT_ROOT/'localllm/strata/strata_launcher.py').read_text()
   self.assertIn("state.get('profile') == '"+P.PROFILE+"'",text)
   for x in ("p['uid'] != leader['uid']","p.get('ppid') != leader['pid']","p['exe'] not in allowed","not same_process(known, p)"):self.assertIn(x,text)
  def test_supported_no_key_opt_out_is_version_scoped(self):
-  text=(S.SCRIPT_ROOT/'strata_launcher.py').read_text()
+  text=(S.SCRIPT_ROOT/'localllm/strata/strata_launcher.py').read_text()
   self.assertIn("profile == v3159.PROFILE and version == '0.1.66'",text);self.assertIn("server_args.append('--no-api-key')",text)
  def test_actual_wrapper_readiness_literal_matches_provider(self):
   text=(S.SCRIPT_ROOT/'hive-llm-miner/profiles'/P.PROFILE/'h-run.sh').read_text()

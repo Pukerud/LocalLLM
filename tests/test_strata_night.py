@@ -1,11 +1,11 @@
 import ast,copy,hashlib,json,os,sys,tempfile,time,unittest
 from pathlib import Path
 from unittest import mock
-sys.path[:0]=['/home/user/LocalLLM','/home/user/LocalLLM/tests']
-import strata_night_trial as T
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+from localllm.qualification import strata_night_trial as T
 import strata_night_client as Q
-import strata_night_controller as K
-from engine_safety import SafetyError
+from localllm.qualification import strata_night_controller as K
+from localllm.core.engine_safety import SafetyError
 
 class NightTests(unittest.TestCase):
     def test_unknown_case_run_refused(self):

@@ -10,9 +10,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import iq3_s_sc117_abliterated_assets as assets
-import prepare_iq3_s_sc117_abliterated as prepare
-from prepare_iq3_s_sc117_abliterated import SafetyError
+from localllm.models.sc117 import iq3_s_sc117_abliterated_assets as assets
+from localllm.models.sc117 import prepare_iq3_s_sc117_abliterated as prepare
+from localllm.models.sc117.prepare_iq3_s_sc117_abliterated import SafetyError
 
 
 class SC117AssetPins(unittest.TestCase):

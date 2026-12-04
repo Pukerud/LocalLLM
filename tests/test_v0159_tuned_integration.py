@@ -2,12 +2,12 @@
 import json,os,sys,tempfile,types,unittest
 from pathlib import Path
 from unittest import mock
-sys.path.insert(0,'/home/user/LocalLLM')
-import hive_profile_switch as S
-import strata_launcher as L
-import engine_safety as E
-import unsloth_v31_v0159_tuned_profile as U
-from engine_safety import SafetyError
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from localllm.hive import hive_profile_switch as S
+from localllm.strata import strata_launcher as L
+from localllm.core import engine_safety as E
+from localllm.models.unsloth import unsloth_v31_v0159_tuned_profile as U
+from localllm.core.engine_safety import SafetyError
 
 class TunedIntegration(unittest.TestCase):
     def setUp(self):
@@ -68,7 +68,7 @@ class TunedIntegration(unittest.TestCase):
         with mock.patch.object(S.shutil,'which',return_value='/usr/sbin/runuser'),mock.patch.object(S.subprocess,'run',return_value=result):
             with self.assertRaises(SafetyError):S.preflight_profile(U.HIVE_PROFILE,offline=True)
     def test_prepared_active_publisher_uses_real_preflight(self):
-        import install_retained_profiles as P
+        from localllm.hive import install_retained_profiles as P
         with mock.patch.object(S,'preflight_profile',side_effect=SafetyError('NO GRANT')) as gate:
             with self.assertRaises(SafetyError):P.validate_active_selection(U.HIVE_PROFILE)
             gate.assert_called_once_with(U.HIVE_PROFILE)
@@ -86,7 +86,7 @@ class TunedIntegration(unittest.TestCase):
         self.assertNotIn('23) set_next_hive_profile '+U.HIVE_PROFILE,host)
         self.assertIn('--stop-owned-v3159-tuned',host)
     def test_family_extension_not_broad_session_adoption(self):
-        text=(S.SCRIPT_ROOT/'strata_launcher.py').read_text()
+        text=(S.SCRIPT_ROOT/'localllm/strata/strata_launcher.py').read_text()
         self.assertIn("state.get('profile') == '"+U.PROFILE+"'",text)
         self.assertIn("state.get('runtime_version') == '0.1.59'",text)
         for guard in ("p['uid'] != leader['uid']","p.get('ppid') != leader['pid']","p['exe'] not in allowed","not same_process(known, p)"):

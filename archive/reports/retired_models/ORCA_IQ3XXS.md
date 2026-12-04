@@ -25,7 +25,7 @@ Swift remains the default and Hauhau remains the fallback; their settings are un
 - Model: `orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF`
 - Model revision: `e43d00f4e2b8b40b89f75e9adeb1045ac34c8acc`
 - Shared **existing**, not rebuilt/updated Strata source: `99f3dbd0b21d1401b3769e0c0d963913607f380b`
-- Exact file sizes/SHA-256: [orca_assets.py](../../../orca_assets.py)
+- Exact file sizes/SHA-256: [orca_assets.py](../../../localllm/models/orca/orca_assets.py)
 - Both IQ3_XXS shards total **85,202,668,032 bytes** (79.35 GiB), plus the publisher's **907,543,296-byte F16 projector**.
   Download size is not resident RAM or VRAM.
 

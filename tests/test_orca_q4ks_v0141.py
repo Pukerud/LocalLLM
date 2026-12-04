@@ -13,13 +13,13 @@ if sys.platform != 'linux':
     raise unittest.SkipTest('Linux controller imports')
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import local_api_client
-import orca_q4ks_v0141_assets as assets
-import orca_q4ks_v0141_profile as candidate
-import orca_q4ks_v0141_native_validation as native_validation
-import prepare_orca_q4ks_v0141 as prepare
-import orca_q4ks_v0141_validation as validation_runner
-from engine_safety import SafetyError
+from localllm.core import local_api_client
+from localllm.models.orca import orca_q4ks_v0141_assets as assets
+from localllm.models.orca import orca_q4ks_v0141_profile as candidate
+from localllm.models.orca import orca_q4ks_v0141_native_validation as native_validation
+from localllm.models.orca import prepare_orca_q4ks_v0141 as prepare
+from localllm.models.orca import orca_q4ks_v0141_validation as validation_runner
+from localllm.core.engine_safety import SafetyError
 
 
 def sha(data):
@@ -33,7 +33,7 @@ class CandidateIdentity(unittest.TestCase):
         self.assertEqual(assets.RUNTIME_VERSION, '0.1.41')
         self.assertNotEqual(assets.profile_root(root), assets.baseline_profile_root(root))
         self.assertNotEqual(assets.source_root(root), assets.pinned_runtime_source(root))
-        self.assertNotIn(assets.PROFILE, __import__('strata_runtime').PROFILES)
+        self.assertNotIn(assets.PROFILE, __import__('localllm.strata.strata_runtime', fromlist=['*']).PROFILES)
         self.assertEqual(assets.BUILD_OPTIONS['STRATA_ORCA_Q4KS_MMQ'], 'ON')
         self.assertEqual(assets.BUILD_OPTIONS['STRATA_NATIVE_EXPERTS'], 'ON')
         self.assertEqual(assets.BUILD_OPTIONS['STRATA_BUILD_TESTS'], 'ON')
@@ -90,7 +90,7 @@ class CandidateIdentity(unittest.TestCase):
 
 class RuntimeRouting(unittest.TestCase):
     def test_auto_q4_selects_045_and_keeps_explicit_rollback_routes(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             baseline = (Path('/old-source'), Path('/baseline/config.json'), {'args': ['--max-context', '32768']})
@@ -124,7 +124,7 @@ class RuntimeRouting(unittest.TestCase):
             self.assertEqual(selection.read_bytes(), before)
 
     def test_v0145_rewires_the_q4_preset_to_the_verified_engine_and_cpu_helper(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
             runtime_source=root/'runtimes/0.1.45/source'
@@ -148,7 +148,7 @@ class RuntimeRouting(unittest.TestCase):
                     launcher.ready_q4ks_v0145(root)
 
     def test_q4_candidate_defaults_to_loopback_and_allows_only_explicit_trusted_lan_hosts(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         with mock.patch.dict(os.environ, {}, clear=True):
             self.assertEqual(launcher._effective_host(assets.HOST_PROFILE, '0.1.41', '0.0.0.0'), '127.0.0.1')
             self.assertEqual(launcher._effective_host(assets.HOST_PROFILE, '0.1.45', '0.0.0.0'), '127.0.0.1')
@@ -163,14 +163,14 @@ class RuntimeRouting(unittest.TestCase):
             self.assertEqual(launcher._effective_host(assets.HOST_PROFILE, '0.1.39', '0.0.0.0'), '0.0.0.0')
 
     def test_q4_candidate_start_refuses_root_before_profile_inspection(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         with mock.patch.object(launcher.os, 'geteuid', return_value=0), \
              mock.patch.object(launcher, 'ready_runtime', side_effect=AssertionError('profile inspected')):
             with self.assertRaisesRegex(SafetyError, 'normal operator'):
                 launcher.start(None, profile=assets.HOST_PROFILE, runtime='0.1.41')
 
     def test_candidate_start_accepts_only_the_identity_bound_hostllm_or_hive_authorization(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         lease_id = 'a' * 64
         token = 'b' * 48
         held = {'phase': 'held', 'port': 8080, 'lease_id': lease_id}
@@ -224,7 +224,7 @@ class RuntimeRouting(unittest.TestCase):
                 launcher.require_q4ks_candidate_authorization(8080, lease_id, host_launch_reserved=False)
 
     def test_q4_slot_profiles_keep_039_single_and_allow_only_041_two_by_two(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             candidate_config = {'args': ['--max-context', '262144', '--conversation-cache-mib', '8192',
@@ -506,7 +506,7 @@ class BoundGates(unittest.TestCase):
 
     def test_32k_validation_requires_exact_candidate_pin_config_checks_memory_and_mtp(self):
         runner_sha = candidate.sha256(Path(candidate.__file__).with_name('orca_q4ks_v0141_validation.py'))
-        helper_sha = candidate.sha256(Path(candidate.__file__).with_name('local_api_client.py'))
+        helper_sha = candidate.sha256((Path(candidate.__file__).resolve().parents[2] / 'core/local_api_client.py'))
         manifest = {'runtime_assets': [{'sha256': 'engine-sha'}], 'validation_runner_sha256': runner_sha,
                     'local_api_client_sha256': helper_sha}
         report = {
@@ -641,7 +641,7 @@ class BoundGates(unittest.TestCase):
         self.assertFalse(hasattr(candidate, '_store_32k_validation'))
         self.assertEqual(tuple(inspect.signature(validation_runner._run_locked).parameters), ('root',))
         runner_sha = candidate.sha256(Path(candidate.__file__).with_name('orca_q4ks_v0141_validation.py'))
-        helper_sha = candidate.sha256(Path(candidate.__file__).with_name('local_api_client.py'))
+        helper_sha = candidate.sha256((Path(candidate.__file__).resolve().parents[2] / 'core/local_api_client.py'))
         manifest = {'runtime_assets': [{'sha256': 'engine-sha'}], 'validation_runner_sha256': runner_sha,
                     'local_api_client_sha256': helper_sha}
         report = {
@@ -790,7 +790,7 @@ class BoundGates(unittest.TestCase):
                                                     'exe': '/usr/bin/python3'}))
 
     def test_candidate_runtime_helper_must_match_its_manifest_hash(self):
-        import strata_runtime as runtimes
+        from localllm.strata import strata_runtime as runtimes
         root = Path(tempfile.mkdtemp())
         try:
             runtime = assets.pinned_runtime_source(root)

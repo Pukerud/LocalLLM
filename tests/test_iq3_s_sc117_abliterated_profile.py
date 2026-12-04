@@ -14,8 +14,10 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import iq3_s_sc117_abliterated_assets as assets
-import iq3_s_sc117_abliterated_profile as profile
+from localllm.models import orca
+from localllm.models.orca import orca_q4ks_v01441_assets
+from localllm.models.sc117 import iq3_s_sc117_abliterated_assets as assets
+from localllm.models.sc117 import iq3_s_sc117_abliterated_profile as profile
 from archive.tools.legacy_models import sc117_qualification_runner as runner
 SafetyError = profile.SafetyError
 TEST_MACHINE = {
@@ -136,7 +138,7 @@ class SC117ProfileTests(unittest.TestCase):
             'vision': {'exe': str(q4_assets.vision_path(self.root)), 'model': str(q4_model),
                        'mmproj': str(self.root / 'q4-projector.gguf'), 'gpu': False, 'max_tokens': 1024},
         }
-        with patch.dict(sys.modules, {'orca_q4ks_v01441_assets': q4_assets}):
+        with patch.object(orca, 'orca_q4ks_v01441_assets', q4_assets):
             effective = profile.build_v01441_trial_config(self.root, candidate)
         args = effective['args']
         self.assertEqual(args[args.index('--native') + 1], str(assets.shard1_path(self.root)))
@@ -164,7 +166,7 @@ class SC117ProfileTests(unittest.TestCase):
             'STRATA_SC117_IQ3S_TRIAL_SPEC': '3',
         }
         with patch.dict(os.environ, trial_env, clear=True), \
-                patch.dict(sys.modules, {'orca_q4ks_v01441_assets': q4_assets}):
+                patch.object(orca, 'orca_q4ks_v01441_assets', q4_assets):
             tuned = profile.build_v01441_trial_config(self.root, tuned_candidate)
         tuned_args = tuned['args']
         self.assertEqual(tuned_args[tuned_args.index('--pcie-frac') + 1], '0.2')
@@ -177,7 +179,7 @@ class SC117ProfileTests(unittest.TestCase):
         self.assertEqual(tuned['layer_split'], '12,24,36')
         self.assertEqual(tuned['gpu'], [0, 2, 3, 1])
         candidate['args'].extend(['--pipeline-windows', '2'])
-        with patch.dict(sys.modules, {'orca_q4ks_v01441_assets': q4_assets}):
+        with patch.object(orca, 'orca_q4ks_v01441_assets', q4_assets):
             with self.assertRaisesRegex(SafetyError, 'pipeline-windows'):
                 profile.build_v01441_trial_config(self.root, candidate)
         invalid_candidate = copy.deepcopy(candidate)
@@ -186,7 +188,7 @@ class SC117ProfileTests(unittest.TestCase):
                 ('STRATA_SC117_IQ3S_TRIAL_PIPELINE_WINDOWS', '6', '0 or 2'),
                 ('STRATA_SC117_IQ3S_TRIAL_SPEC', '7', '2 through 6')):
             with patch.dict(os.environ, {'STRATA_SC117_IQ3S_TRIAL': '1', name: value}, clear=True), \
-                    patch.dict(sys.modules, {'orca_q4ks_v01441_assets': q4_assets}):
+                    patch.object(orca, 'orca_q4ks_v01441_assets', q4_assets):
                 with self.assertRaisesRegex(SafetyError, expected):
                     profile.build_v01441_trial_config(self.root, invalid_candidate)
 

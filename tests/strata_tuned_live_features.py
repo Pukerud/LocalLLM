@@ -2,8 +2,8 @@
 """Approved permanent tuned-profile API checks. No lifecycle commands or model changes."""
 import argparse,os,sys
 from pathlib import Path
-sys.path[:0]=['/home/user/LocalLLM','/home/user/LocalLLM/tests']
-import unsloth_v31_v0159_tuned_profile as U
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+from localllm.models.unsloth import unsloth_v31_v0159_tuned_profile as U
 import v0213_live_smoke as M
 
 def main():

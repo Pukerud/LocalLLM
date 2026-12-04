@@ -14,11 +14,11 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 if sys.platform != 'linux':
     raise unittest.SkipTest('Linux controller imports')
-import orca_profile as p
-import prepare_orca as prep
-from engine_safety import SafetyError
-from orca_assets import ASSETS, MODEL_ID, PROFILE, REPOSITORY, REVISION
-from prepare_strata import PIN
+from localllm.models.orca import orca_profile as p
+from localllm.models.orca import prepare_orca as prep
+from localllm.core.engine_safety import SafetyError
+from localllm.models.orca.orca_assets import ASSETS, MODEL_ID, PROFILE, REPOSITORY, REVISION
+from localllm.strata.prepare_strata import PIN
 
 
 def sha(data):

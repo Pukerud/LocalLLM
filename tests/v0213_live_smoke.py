@@ -2,8 +2,8 @@
 import argparse,concurrent.futures,json,os,time,urllib.request,urllib.error,threading
 from pathlib import Path
 import sys
-sys.path.insert(0,'/home/user/LocalLLM')
-import unsloth_v31_v0159_profile as F
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from localllm.models.unsloth import unsloth_v31_v0159_profile as F
 import _v0213_e2e_client as C
 C.BASE='http://192.168.1.69:8080'
 

@@ -7,7 +7,7 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import v0213_live_smoke as M
-from engine_safety import SafetyError
+from localllm.core.engine_safety import SafetyError
 
 
 class SmokeGuard(unittest.TestCase):

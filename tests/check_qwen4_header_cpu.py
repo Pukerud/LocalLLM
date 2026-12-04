@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 
 from qwen4_heretic_client import CAPACITY_TARGETS, Client, msgs, retrieval_fixture
-import qwen4_heretic_profile as P
+from localllm.qwen4 import qwen4_heretic_profile as P
 
 
 def main():

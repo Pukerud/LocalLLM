@@ -8,7 +8,7 @@ from pathlib import Path
 
 REPO=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(REPO))
-import unsloth_v31_v0159_tuned_profile as U
+from localllm.models.unsloth import unsloth_v31_v0159_tuned_profile as U
 
 TOOLS=[{'type':'function','function':{'name':'emit_number','parameters':{
     'type':'object','properties':{'value':{'type':'integer'}},'required':['value']}}}]

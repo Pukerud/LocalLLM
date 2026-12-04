@@ -3,8 +3,11 @@ from pathlib import Path
 from unittest import mock
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from archive.tools.strata_v0159 import strata_night_session as M
-from engine_safety import SafetyError
+from legacy_sources import legacy_imports
+
+with legacy_imports('strata_night_controller'):
+    from archive.tools.strata_v0159 import strata_night_session as M
+from localllm.core.engine_safety import SafetyError
 
 class QuiescentSessionTests(unittest.TestCase):
     def test_waits_only_for_natural_clear(self):

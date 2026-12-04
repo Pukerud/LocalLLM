@@ -3,8 +3,8 @@
 import argparse,hashlib,json,os,sys,time
 from pathlib import Path
 sys.path[:0]=[str(Path(__file__).resolve().parents[1]),str(Path(__file__).resolve().parent)]
-import unsloth_v31_v0166_profile as NEW
-import unsloth_v31_v0159_tuned_profile as OLD
+from localllm.models.unsloth import unsloth_v31_v0166_profile as NEW
+from localllm.models.unsloth import unsloth_v31_v0159_tuned_profile as OLD
 import strata_night_client as Q
 import strata_night_holdout as H
 import v0213_live_smoke as M

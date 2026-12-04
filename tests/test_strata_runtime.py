@@ -11,8 +11,8 @@ from unittest import mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 if sys.platform != 'linux':
     raise unittest.SkipTest('Linux runtime controller imports')
-import strata_runtime as r
-from engine_safety import SafetyError
+from localllm.strata import strata_runtime as r
+from localllm.core.engine_safety import SafetyError
 
 
 class TrustedLANPatch(unittest.TestCase):
@@ -256,9 +256,9 @@ class Runtime(unittest.TestCase):
         self.assertEqual(self.cfg(slots=2,groups=1)[2]['args'][-2:],['--batch-groups','1'])
 
     def test_preparation_does_not_rewrite_other_runtime(self):
-        import prepare_strata_runtime as prep
-        import strata_launcher as s
-        import hosting_lifecycle as h
+        from localllm.strata import prepare_strata_runtime as prep
+        from localllm.strata import strata_launcher as s
+        from localllm.core import hosting_lifecycle as h
         self.install_legacy()
         before=(r.runtime_root(self.root,r.LEGACY_VERSION)/'prepared.json').read_bytes()
         with mock.patch.object(sys,'argv',['prepare_strata_runtime.py','--runtime',r.LEGACY_VERSION]),\
@@ -273,9 +273,9 @@ class Runtime(unittest.TestCase):
         with self.assertRaisesRegex(SafetyError,'single-slot'):self.cfg(r.BASE_VERSION,2)
 
     def test_preparation_cannot_rewrite_active_candidate(self):
-        import prepare_strata_runtime as prep
-        import strata_launcher as s
-        import hosting_lifecycle as h
+        from localllm.strata import prepare_strata_runtime as prep
+        from localllm.strata import strata_launcher as s
+        from localllm.core import hosting_lifecycle as h
         with mock.patch.object(sys,'argv',['prepare_strata_runtime.py']),mock.patch.object(s,'data_root',return_value=self.root),\
              mock.patch.object(s,'read_state',return_value={'runtime_version':r.VERSION}),\
              mock.patch.object(s,'runtime_gate'),mock.patch.object(s,'family',return_value=[{'pid':1}]),\
@@ -341,13 +341,13 @@ class Runtime(unittest.TestCase):
         with self.assertRaisesRegex(SafetyError,'dependency contract'):self.cfg()
 
     def test_effective_slot_fallback_refused(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         response=io.BytesIO(json.dumps({'engine':r.VERSION,'concurrency':{'serving':1}}).encode())
         with mock.patch.object(s,'open_local_api',return_value=response):
             with self.assertRaisesRegex(SafetyError,'silent single-slot'):s.verify_serving({'parallel':2},r.VERSION,18080)
 
     def test_effective_slots_use_requested_count_when_candidate_config_omits_parallel(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         candidate=s.q4ks_v01441.RUNTIME_VERSION
         response=io.BytesIO(json.dumps({'engine':candidate,'loaded':True,
                                         'concurrency':{'serving':1,'requested':1}}).encode())
@@ -360,14 +360,14 @@ class Runtime(unittest.TestCase):
                 s.verify_serving({'parallel':None},candidate,18080,requested_parallel=2)
 
     def test_effective_slots_checked_with_private_api_auth(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         response=io.BytesIO(json.dumps({'engine':r.VERSION,'concurrency':{'serving':2}}).encode())
         with mock.patch.object(s,'open_local_api',return_value=response) as opened:
             self.assertEqual(s.verify_serving({'parallel':2,'api_key':'cpu-fixture'},r.VERSION,18080),2)
         self.assertEqual(opened.call_args.args[0].get_header('Authorization'),'Bearer cpu-fixture')
 
     def test_lazy_unloaded_status_is_specific_to_v01441_and_keeps_slot_gate(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         candidate=s.q4ks_v01441.RUNTIME_VERSION
         valid={'engine':None,'loaded':False,'concurrency':{'serving':1,'requested':1}}
         response=io.BytesIO(json.dumps(valid).encode())
@@ -391,7 +391,7 @@ class Runtime(unittest.TestCase):
                 s.verify_serving({'parallel':1},r.VERSION,18080)
 
     def test_eager_startup_never_reports_an_unloaded_engine_ready(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         version=s.q4ks_v01441.RUNTIME_VERSION
         cfg=s.startup_config({'parallel':1,'lazy_load':True,'idle_unload_s':30},version)
         self.assertIs(cfg['lazy_load'],False)
@@ -406,7 +406,7 @@ class Runtime(unittest.TestCase):
             self.assertEqual(s.verify_serving(cfg,version,18080),1)
 
     def test_v0145_startup_is_eager_only_for_the_requested_profiles(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         original={'lazy_load':True,'idle_unload_s':30,'args':['--max-context','262144'],'host':'0.0.0.0'}
         for profile in ('orca-q4_k_s','iq3_s-sc117-abliterated'):
             with self.subTest(profile=profile):
@@ -417,7 +417,7 @@ class Runtime(unittest.TestCase):
         self.assertEqual(s.startup_config(dict(original),r.NEXT_VERSION,'iq3_s'),original)
 
     def test_startup_config_keeps_pinned_engine_settings_and_rollback_profiles(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         original={'lazy_load':True,'idle_unload_s':30,'args':['--max-context','262144'],'host':'0.0.0.0'}
         for profile in ('orca-q4_k_s','iq3_s-sc117-abliterated'):
             with self.subTest(profile=profile):
@@ -430,7 +430,7 @@ class Runtime(unittest.TestCase):
         self.assertEqual(s.startup_config(original,r.VERSION),original)
 
     def test_native_explicit_groups_identity_checked(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         state={'allowed_executables':['python','native']}
         for requested,actual in [(1,1),(2,2)]:
             with mock.patch.object(s,'family',return_value=[{'exe':'native','cmd':['native','--batch-groups',str(actual)]}]):
@@ -440,7 +440,7 @@ class Runtime(unittest.TestCase):
                 with self.assertRaisesRegex(SafetyError,'automatic grouping'):s.verify_batch_groups(state,r.VERSION,2,1)
 
     def test_wrong_effective_runtime_refused(self):
-        import strata_launcher as s
+        from localllm.strata import strata_launcher as s
         response=io.BytesIO(json.dumps({'engine':'0.1.38','concurrency':{'serving':1}}).encode())
         with mock.patch.object(s,'open_local_api',return_value=response):
             with self.assertRaises(SafetyError):s.verify_serving({'parallel':1},r.VERSION,18080)

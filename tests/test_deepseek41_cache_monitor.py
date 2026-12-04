@@ -5,9 +5,9 @@ import sys,tempfile,unittest
 from unittest import mock
 from types import SimpleNamespace,MethodType
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import deepseek41_cache_monitor as M
-import deepseek41_cache_ui as U
-from engine_safety import SafetyError
+from localllm.models.deepseek import deepseek41_cache_monitor as M
+from localllm.models.deepseek import deepseek41_cache_ui as U
+from localllm.core.engine_safety import SafetyError
 
 
 class NativeCacheMonitor(unittest.TestCase):
@@ -81,24 +81,24 @@ class NativeCacheMonitor(unittest.TestCase):
 
 class MonitorUpgradeGates(unittest.TestCase):
     def test_root_is_refused_before_any_update(self):
-        import prepare_deepseek41 as P
+        from localllm.models.deepseek import prepare_deepseek41 as P
         with mock.patch.object(P.os,'geteuid',return_value=0),self.assertRaisesRegex(SafetyError,'unprivileged'):
             P.upgrade_monitor()
 
     def test_foreign_maintenance_lease_is_never_borrowed(self):
-        import prepare_deepseek41 as P
-        import hosting_lifecycle as H
-        with mock.patch.object(P.os,'geteuid',return_value=1000),mock.patch('engine_safety.docker_empty'),\
+        from localllm.models.deepseek import prepare_deepseek41 as P
+        from localllm.core import hosting_lifecycle as H
+        with mock.patch.object(P.os,'geteuid',return_value=1000),mock.patch('localllm.core.engine_safety.docker_empty'),\
              mock.patch.object(H,'read_lease',return_value={'foreign':True}),self.assertRaisesRegex(SafetyError,'Another maintenance lease'):
             P.upgrade_monitor()
 
     def test_live_target_family_is_not_overwritten(self):
-        import prepare_deepseek41 as P
-        import hosting_lifecycle as H
-        import strata_launcher as L
+        from localllm.models.deepseek import prepare_deepseek41 as P
+        from localllm.core import hosting_lifecycle as H
+        from localllm.strata import strata_launcher as L
         home=Path('/test-owner');expected=home/'.local/state/locallm-strata'/P.A.STATE_NAME
         with mock.patch.object(P.os,'geteuid',return_value=1000),mock.patch.object(P,'owner_home',return_value=home),\
-             mock.patch('engine_safety.docker_empty'),mock.patch.object(H,'read_lease',return_value=None),\
+             mock.patch('localllm.core.engine_safety.docker_empty'),mock.patch.object(H,'read_lease',return_value=None),\
              mock.patch.object(L,'strata_state',return_value=expected),\
              mock.patch.object(L,'read_state',return_value={'test':'state'}),mock.patch.object(L,'family',return_value=[{'live':True}]),\
              self.assertRaisesRegex(SafetyError,'Stop the owned DeepSeek'):
@@ -108,10 +108,10 @@ class MonitorUpgradeGates(unittest.TestCase):
 class PerformancePresetSelection(unittest.TestCase):
     def test_stopped_profile_selects_and_rolls_back_exact_configs_in_sandbox(self):
         import json
-        import prepare_deepseek41 as P
-        import deepseek41_profile as D
-        import hosting_lifecycle as H
-        import strata_launcher as L
+        from localllm.models.deepseek import prepare_deepseek41 as P
+        from localllm.models.deepseek import deepseek41_profile as D
+        from localllm.core import hosting_lifecycle as H
+        from localllm.strata import strata_launcher as L
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);pr=root/'profile';rt=root/'runtime';pr.mkdir();rt.mkdir()
             owner_patch=mock.patch.object(D,'owner_home',return_value=Path('/test-owner'))
@@ -127,7 +127,7 @@ class PerformancePresetSelection(unittest.TestCase):
                 return Path('/test/source'),cfg,current
             home=Path('/test-owner');state=home/'.local/state/locallm-strata'/P.A.STATE_NAME
             with mock.patch.object(P.os,'geteuid',return_value=1000),mock.patch.object(P,'owner_home',return_value=home),\
-                 mock.patch('engine_safety.docker_empty'),mock.patch.object(H,'read_lease',return_value=None),\
+                 mock.patch('localllm.core.engine_safety.docker_empty'),mock.patch.object(H,'read_lease',return_value=None),\
                  mock.patch.object(L,'strata_state',return_value=state),mock.patch.object(L,'read_state',return_value=None),\
                  mock.patch.object(P,'profile_root',return_value=pr),mock.patch.object(P,'runtime_root',return_value=rt),\
                  mock.patch.object(P,'data_root',return_value=root),mock.patch.object(D,'ready',side_effect=verified):

@@ -12,11 +12,11 @@ HostLLM and Hive custom-miner profiles for `.69`: four RTX 3090s and approximate
 
 ## Latest — 2026-12-04, Qwen4 [25] serving four slots on all four GPUs
 
-Same-boot cleanup succeeded; no reboot. The existing Hive screen now serves `quad-4-pipe`: **four simultaneous slots**, exact Q8_0/Engram, BF16 CPU vision, native 1,048,576 configured. Key-free LAN text, vision and a cold 49,150-token retrieval passed. [24] is unchanged and OSN remains active. [Normal LAN handoff](../../QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md).
+Same-boot cleanup succeeded; no reboot. The existing Hive screen now serves `quad-4-pipe`: **four simultaneous slots**, exact Q8_0/Engram, BF16 CPU vision, native 1,048,576 configured. Key-free LAN text, vision and a cold 49,150-token retrieval passed. [24] is unchanged and OSN remains active. [Normal LAN handoff](../profiles/QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md).
 
 ## Earlier — 2026-12-04, Qwen4 four-GPU sweep and Hive ownership hold
 
-The best completed all-four-GPU Qwen4 layout ran **four concurrent slots, 141.5 combined output tok/s** vs 84.9 on the one-slot reference. Q8, 1M configured and BF16 vision assets were unchanged; no million-token rerun. The last arm lost its Hive supervisor during startup, so the sweep stopped and the winner was **not deployed**. LAN was down at handoff; OSN stayed active and no retry is queued. [Results and recovery handoff](../../QWEN4_HERETIC_20261204_QUICK_SLOTS.md).
+The best completed all-four-GPU Qwen4 layout ran **four concurrent slots, 141.5 combined output tok/s** vs 84.9 on the one-slot reference. Q8, 1M configured and BF16 vision assets were unchanged; no million-token rerun. The last arm lost its Hive supervisor during startup, so the sweep stopped and the winner was **not deployed**. LAN was down at handoff; OSN stayed active and no retry is queued. [Results and recovery handoff](../profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md).
 
 ## Earlier — 2026-12-04, Qwen4 [25] left serving for operator testing
 

@@ -5,7 +5,10 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from archive.tools.qwen4 import verify_qwen4_normal_hive as V
+from legacy_sources import legacy_imports
+
+with legacy_imports('commission_qwen4_hive', 'qualify_qwen4_heretic'):
+    from archive.tools.qwen4 import verify_qwen4_normal_hive as V
 
 
 RUN='hive-loopback-111111111111'

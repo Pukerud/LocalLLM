@@ -21,8 +21,8 @@ import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import unsloth_v31_profile as OLD
-import unsloth_v31_v0159_profile as NEW
+from localllm.models.unsloth import unsloth_v31_profile as OLD
+from localllm.models.unsloth import unsloth_v31_v0159_profile as NEW
 
 HOST = '192.168.1.69'
 PORT = 8080

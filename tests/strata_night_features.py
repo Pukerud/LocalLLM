@@ -4,8 +4,8 @@ No lifecycle, no historical controller invocation, and no mutation of production
 """
 import argparse,os,sys
 from pathlib import Path
-sys.path[:0]=['/home/user/LocalLLM','/home/user/LocalLLM/tests']
-import strata_night_trial as T
+sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).resolve().parent)]
+from localllm.qualification import strata_night_trial as T
 import v0213_live_smoke as M
 
 def main():

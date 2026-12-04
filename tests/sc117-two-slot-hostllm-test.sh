@@ -8,7 +8,7 @@ mkdir -p "$scratch/state"; : > "$scratch/state/lifecycle.lock"
 PYTHONDONTWRITEBYTECODE=1 python3 - "$ROOT" > "$scratch/ready" <<'PY'
 import sys
 sys.path.insert(0,sys.argv[1])
-from sc117_q8_2slot_profile import READY
+from localllm.models.sc117.sc117_q8_2slot_profile import READY
 print(READY)
 PY
 cat > "$scratch/v1strata.sh" <<'SH'

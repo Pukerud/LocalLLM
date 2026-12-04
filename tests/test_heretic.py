@@ -11,11 +11,14 @@ import unittest
 from unittest import mock
 import zipfile
 
-import heretic_assets as A
-import heretic_profile as H
-from archive.tools.legacy_models import prepare_heretic as P
-import strata_launcher as L
-from engine_safety import SafetyError
+from localllm.models.swift import heretic_assets as A
+from localllm.models.swift import heretic_profile as H
+from legacy_sources import legacy_imports
+
+with legacy_imports('prepare_orca', 'strata_runtime', 'heretic_assets', 'heretic_profile'):
+    from archive.tools.legacy_models import prepare_heretic as P
+from localllm.strata import strata_launcher as L
+from localllm.core.engine_safety import SafetyError
 
 REPO=Path(__file__).resolve().parents[1]
 
@@ -75,7 +78,7 @@ class Contract(unittest.TestCase):
             state.assert_called_once_with(Path('/heretic-state'))
 
     def test_picker_recognizes_isolated_owned_state_without_inherited_env(self):
-        import engine_safety as E
+        from localllm.core import engine_safety as E
         with tempfile.TemporaryDirectory() as tmp:
             home=Path(tmp);base=home/'.local/state/locallm-strata';isolated=base/A.STATE_NAME
             isolated.mkdir(parents=True);identity={'pid':12345,'uid':os.geteuid()}
@@ -88,7 +91,7 @@ class Contract(unittest.TestCase):
                 with self.assertRaises(SafetyError):E.active_engine()
 
     def test_switch_requires_pinned_preflight_and_retired_models_are_not_targets(self):
-        import hive_profile_switch as S
+        from localllm.hive import hive_profile_switch as S
         self.assertNotIn(A.PROFILE,S.PROFILES)
         self.assertNotIn('deepseek41-abiray-iq2_xxs',S.PROFILES)
         self.assertFalse(any(p.startswith('orca-') for p in S.PROFILES))

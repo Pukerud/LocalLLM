@@ -8,7 +8,7 @@ import threading
 import time
 
 from qwen4_heretic_client import P, Client, ROW, cache_reuse, features, msgs, retrieval
-from qualify_qwen4_heretic import save
+from localllm.qwen4.qualify_qwen4_heretic import save
 
 CAP=192
 SOLO_LINES=(180,1500)

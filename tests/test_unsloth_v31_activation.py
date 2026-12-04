@@ -8,12 +8,12 @@ import tempfile
 import unittest
 from unittest.mock import patch, Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import unsloth_v31_profile as F
-import unsloth_v31_assets as A
-import stage_unsloth_v31 as B
-import strata_launcher as L
-import hive_profile_switch as S
-from engine_safety import SafetyError
+from localllm.models.unsloth import unsloth_v31_profile as F
+from localllm.models.unsloth import unsloth_v31_assets as A
+from localllm.models.unsloth import stage_unsloth_v31 as B
+from localllm.strata import strata_launcher as L
+from localllm.hive import hive_profile_switch as S
+from localllm.core.engine_safety import SafetyError
 ROOT=Path(__file__).resolve().parents[1]
 
 class Activation(unittest.TestCase):
@@ -59,7 +59,7 @@ class Activation(unittest.TestCase):
             self.assertEqual(F.authorize_start('/data',cfg,host='0.0.0.0',port=8080,state=F.state_root()),'trial')
 
     def test_source_start_has_full_hash_stable_identity_and_projection_enabled(self):
-        text=(ROOT/'strata_launcher.py').read_text()
+        text=(ROOT/'localllm/strata/strata_launcher.py').read_text()
         self.assertIn('stage_unsloth_v31.check(data_root(), full=True, pristine_state=False)',text)
         self.assertIn("cfg['sampling']['experimental_speed_projection'] = True",text)
         self.assertIn('profile in (sc117_two.PROFILE, v31.PROFILE, v3159.PROFILE) else proc(child.pid)',text)
@@ -119,7 +119,7 @@ class Activation(unittest.TestCase):
         self.assertEqual(rendered.returncode,0,rendered.stderr)
         self.assertNotIn('[21]',rendered.stdout)
         self.assertIn('[24] Unsloth V3.1 IQ4_XS',rendered.stdout)
-        self.assertIn('hostllm_menu.py',text)
+        self.assertIn('scripts/run.py',text)
         self.assertNotIn('21) set_next_hive_profile '+F.HIVE_PROFILE,text)
         for n in (2,3,4,5,6,8,13,14,15,16,17,19):self.assertNotRegex(text,rf'echo .*\[{n}\]')
         low=(ROOT/'hive-llm-miner/profile-menu.sh').read_text()

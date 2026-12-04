@@ -13,10 +13,10 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 if sys.platform != 'linux':
     raise unittest.SkipTest('Linux controller imports')
-import orca_q4ks_assets as assets
-import orca_q4ks_profile as profile
-import prepare_orca_q4ks as prepare
-from engine_safety import SafetyError
+from localllm.models.orca import orca_q4ks_assets as assets
+from localllm.models.orca import orca_q4ks_profile as profile
+from localllm.models.orca import prepare_orca_q4ks as prepare
+from localllm.core.engine_safety import SafetyError
 
 
 def sha(data):
@@ -45,7 +45,7 @@ class PinnedQ4Assets(unittest.TestCase):
                          '1c8b05df0602365da91ee6a3336fe57525b137706c4ab5675498f662ae1dbcec')
         self.assertNotEqual(assets.runtime_root(Path('/tmp/data')),
                             Path('/tmp/data/runtimes/0.1.39'))
-        self.assertNotIn(assets.PROFILE, __import__('strata_runtime').PROFILES)
+        self.assertNotIn(assets.PROFILE, __import__('localllm.strata.strata_runtime', fromlist=['*']).PROFILES)
 
 
 class Q4Profile(unittest.TestCase):
@@ -156,7 +156,7 @@ class Q4Profile(unittest.TestCase):
             'assets': asset_records, 'pack': str(self.pack), 'pack_assets': pack_records,
             'mtp_runtime': mtp_record, 'mtp_tensors': [mtp_tensor_record],
             'mtp_source_commit': assets.BASE_SOURCE_COMMIT, 'expert_profile': expert_record,
-            'build_options': assets.BUILD_OPTIONS, 'llama_cpp_commit': __import__('strata_runtime').LLAMA_PIN,
+            'build_options': assets.BUILD_OPTIONS, 'llama_cpp_commit': __import__('localllm.strata.strata_runtime', fromlist=['*']).LLAMA_PIN,
             'llama_cpp_source': str(pinned_llama.resolve()),
             'build_toolchain': {'cmake': str(self.cmake),
                                 'cmake_version': f'cmake version {assets.CMAKE_VERSION}',
@@ -278,7 +278,7 @@ class Q4Profile(unittest.TestCase):
             profile.ready_q4ks(self.root)
 
     def test_q4_auto_selects_045_without_changing_generic_runtime_selection(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         selection = self.root / 'runtime-selection.json'
         selection.write_text('{"version":"0.1.41"}\n')
         before = selection.read_bytes()
@@ -299,7 +299,7 @@ class Q4Profile(unittest.TestCase):
         self.assertEqual(selection.read_bytes(), before)
 
     def test_explicit_041_routes_to_candidate_and_other_runtime_or_slots_are_refused(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         candidate_result = (self.source / 'candidate', self.pr / 'candidate.json', self.cfg)
         with mock.patch.object(launcher, 'data_root', return_value=self.root), \
              mock.patch.object(launcher.q4ks_v0141, 'ready_q4ks_v0141', return_value=candidate_result) as ready_candidate:
@@ -313,7 +313,7 @@ class Q4Profile(unittest.TestCase):
         ready_candidate.assert_called_once_with(self.root)
 
     def test_launcher_exposes_future_vision_enable_and_rollback_operations(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         for option, operation in (('--enable-q4ks-vision', launcher.configure_q4ks_vision),
                                   ('--rollback-q4ks-vision', launcher.rollback_q4ks_vision)):
             with (mock.patch.object(launcher, 'data_root', return_value=self.root),
@@ -323,7 +323,7 @@ class Q4Profile(unittest.TestCase):
                 called.assert_called_once_with(self.root)
 
     def test_launcher_evidence_summary_binds_native_report_to_current_config(self):
-        import strata_launcher as launcher
+        from localllm.strata import strata_launcher as launcher
         original = json.dumps(profile.make_config(self.root, context=32768)).encode()
         self.cfg_path.write_bytes(original)
         checks = {'health': True, 'arithmetic': True, 'strict_json': True,
@@ -499,7 +499,7 @@ class Q4Profile(unittest.TestCase):
             profile.configure_native_context(self.root)
 
     def prepare_iq3_projector(self, data=b'verified fixture projector'):
-        from orca_assets import ASSETS as iq3_assets, PROFILE as iq3_profile, REPOSITORY as iq3_repo, REVISION as iq3_revision
+        from localllm.models.orca.orca_assets import ASSETS as iq3_assets, PROFILE as iq3_profile, REPOSITORY as iq3_repo, REVISION as iq3_revision
         projector = self.root / 'data/models' / iq3_profile / profile.VISION_PROJECTOR_FILENAME
         projector.parent.mkdir(parents=True, exist_ok=True)
         projector.write_bytes(data)

@@ -8,13 +8,13 @@ import tempfile
 import unittest
 from unittest import mock
 
-import engine_safety as E
-import hive_profile_switch as S
-import install_ple_q8_profiles as I
-import ple_q8_assets as A
-import ple_q8_profile as Q
-import sc117_q8_2slot_profile as T
-import strata_launcher as L
+from localllm.core import engine_safety as E
+from localllm.hive import hive_profile_switch as S
+from localllm.hive import install_ple_q8_profiles as I
+from localllm.models.sc117 import ple_q8_assets as A
+from localllm.models.sc117 import ple_q8_profile as Q
+from localllm.models.sc117 import sc117_q8_2slot_profile as T
+from localllm.strata import strata_launcher as L
 
 REPO=Path(__file__).resolve().parents[1]
 
@@ -116,7 +116,7 @@ class Profile(unittest.TestCase):
         consumers=['HostLLM.sh','hive-llm-miner/profiles/'+T.HIVE_PROFILE+'/h-run.sh']
         for path in consumers:self.assertIn(T.READY,(REPO/path).read_text())
         self.assertIn('S.preflight_profile(sys.argv[1])',(REPO/'hive-llm-miner/profile-menu.sh').read_text())
-        self.assertIn('lines != [sc117_two.READY]',(REPO/'hive_profile_switch.py').read_text())
+        self.assertIn('lines != [sc117_two.READY]',(REPO/'localllm/hive/hive_profile_switch.py').read_text())
         wrapper=(REPO/consumers[-1]).read_text()
         for needle in ["state.get('sc117_q8_two_slot') is not True","state.get('parallel')!=2","state.get('batch_groups')!=2",'hive_launch_id_sha256','carries_token','START_STATE_IDENTITY','--parallel 2 --batch-groups 2']:
             self.assertIn(needle,wrapper)

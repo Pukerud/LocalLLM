@@ -4,8 +4,8 @@ from pathlib import Path
 import unittest
 from unittest import mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import strata_launcher as L
-from engine_safety import SafetyError
+from localllm.strata import strata_launcher as L
+from localllm.core.engine_safety import SafetyError
 
 
 class StopLock(unittest.TestCase):

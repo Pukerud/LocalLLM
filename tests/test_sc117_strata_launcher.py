@@ -1,6 +1,7 @@
 """Focused offline tests for SC117 dispatch and secret handling in the launcher."""
 import hashlib
 import importlib.util
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -28,31 +29,31 @@ class LauncherModule:
         safe_error = type('SafetyError', (RuntimeError,), {})
         stubs = {
             'fcntl': module('fcntl', flock=lambda *_: None, LOCK_EX=1, LOCK_NB=2),
-            'engine_safety': module('engine_safety', SafetyError=safe_error,
+            'localllm.core.engine_safety': module('engine_safety', SafetyError=safe_error,
                                     command_output=lambda *_: '', docker_empty=lambda: None,
                                     launch_gate=lambda *_: None, owner_home=lambda: Path('/tmp'),
                                     proc=lambda *_: None, same_process=lambda *_: False,
                                     signal_identity=lambda *_: None, strata_state=lambda: Path('/tmp/state')),
-            'local_api_client': module('local_api_client', open_local_api=lambda *_a, **_k: None),
-            'hosting_lifecycle': module('hosting_lifecycle'),
-            'prepare_strata': module('prepare_strata', DIGESTS={}),
-            'orca_assets': module('orca_assets', MODEL_ID='orca', PROFILE='orca-profile'),
-            'orca_profile': module('orca_profile', configure_native_context=lambda *_: None,
+            'localllm.core.local_api_client': module('local_api_client', open_local_api=lambda *_a, **_k: None),
+            'localllm.core.hosting_lifecycle': module('hosting_lifecycle'),
+            'localllm.strata.prepare_strata': module('prepare_strata', DIGESTS={}),
+            'localllm.models.orca.orca_assets': module('orca_assets', MODEL_ID='orca', PROFILE='orca-profile'),
+            'localllm.models.orca.orca_profile': module('orca_profile', configure_native_context=lambda *_: None,
                                    ready_orca=lambda *_: None),
-            'orca_q4ks_assets': module('orca_q4ks_assets', PROFILE='q4-profile', MODEL_ID='q4',
+            'localllm.models.orca.orca_q4ks_assets': module('orca_q4ks_assets', PROFILE='q4-profile', MODEL_ID='q4',
                                        SOURCE_COMMIT='q4-commit', RUNTIME_VERSION='0.1.39'),
-            'orca_q4ks_profile': module('orca_q4ks_profile', configure_native_context=lambda *_: None,
+            'localllm.models.orca.orca_q4ks_profile': module('orca_q4ks_profile', configure_native_context=lambda *_: None,
                                         configure_q4ks_vision=lambda *_: None,
                                         profile_root=lambda *_: Path('/tmp'), ready_q4ks=lambda *_: None,
                                         record_32k_validation=lambda *_: None,
                                         rollback_q4ks_vision=lambda *_: None),
-            'orca_q4ks_v0141_profile': module('orca_q4ks_v0141_profile'),
-            'orca_q4ks_v01441_profile': module('orca_q4ks_v01441_profile',
+            'localllm.models.orca.orca_q4ks_v0141_profile': module('orca_q4ks_v0141_profile'),
+            'localllm.models.orca.orca_q4ks_v01441_profile': module('orca_q4ks_v01441_profile',
                                                RUNTIME_VERSION='0.1.44.1',
                                                SOURCE_COMMIT='v01441-pin',
                                                ready_q4ks_v01441=lambda *_: None),
-            'iq3_s_sc117_abliterated_assets': module('iq3_s_sc117_abliterated_assets'),
-            'iq3_s_sc117_abliterated_profile': module(
+            'localllm.models.sc117.iq3_s_sc117_abliterated_assets': module('iq3_s_sc117_abliterated_assets'),
+            'localllm.models.sc117.iq3_s_sc117_abliterated_profile': module(
                 'iq3_s_sc117_abliterated_profile', PROFILE='iq3_s-sc117-abliterated',
                 RUNTIME_VERSION='0.1.39', TRIAL_RUNTIME_VERSION='0.1.45',
                 TRIAL_CANDIDATE_RUNTIME_VERSION='0.1.46', TRIAL_RUNTIME_VERSIONS=('0.1.45','0.1.46'),
@@ -65,10 +66,10 @@ class LauncherModule:
                 require_trial_binding=lambda host: None,
                 build_effective_config=lambda *_: {}, build_v01441_trial_config=lambda *_: {},
                 pinned_trial_template=lambda *_: None),
-            'prepare_iq3_s_sc117_abliterated': module(
+            'localllm.models.sc117.prepare_iq3_s_sc117_abliterated': module(
                 'prepare_iq3_s_sc117_abliterated', verify_readiness=lambda *_a, **_k: None),
-            'heretic_profile': module('heretic_profile',PROFILE='swift15-heretic-re',VERSION='0.1.46'),
-            'strata_runtime': module('strata_runtime', LEGACY_VERSION='0.1.39', VERSION='0.1.41',
+            'localllm.models.swift.heretic_profile': module('heretic_profile',PROFILE='swift15-heretic-re',VERSION='0.1.46'),
+            'localllm.strata.strata_runtime': module('strata_runtime', LEGACY_VERSION='0.1.39', VERSION='0.1.41',
                                      NEXT_VERSION='0.1.45', TEST_VERSION='0.1.46',
                                      PROFILE_BOUND_VERSIONS=('0.1.45','0.1.46'),
                                      BASE_VERSION='0.1.38', PINS={'0.1.39': 'pin','0.1.45':'pin45','0.1.46':'pin46'},
@@ -76,9 +77,14 @@ class LauncherModule:
                                      configure=lambda *_a: None),
         }
         name = '_test_strata_launcher_sc117'
-        spec = importlib.util.spec_from_file_location(name, ROOT / 'strata_launcher.py')
+        spec = importlib.util.spec_from_file_location(name, ROOT / 'localllm/strata/strata_launcher.py')
         loaded = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(sys.modules, stubs):
+        with ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(sys.modules, stubs))
+            for name, fake in stubs.items():
+                package, sep, attr = name.rpartition('.')
+                if sep:
+                    stack.enter_context(mock.patch.object(importlib.import_module(package), attr, fake, create=True))
             spec.loader.exec_module(loaded)
         return loaded, safe_error
 

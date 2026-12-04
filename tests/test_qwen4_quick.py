@@ -6,7 +6,10 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from archive.tools.qwen4 import sweep_qwen4_quick as T
+from legacy_sources import legacy_imports
+
+with legacy_imports('commission_qwen4_hive', 'qualify_qwen4_heretic'):
+    from archive.tools.qwen4 import sweep_qwen4_quick as T
 import qwen4_quick_client as B
 
 

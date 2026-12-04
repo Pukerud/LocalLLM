@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 if sys.platform != 'linux':
     raise unittest.SkipTest('Real procfs/pidfd tests require Linux')
-import engine_safety as guard
-import strata_launcher as launcher
+from localllm.core import engine_safety as guard
+from localllm.strata import strata_launcher as launcher
 
 
 class HiveLaunchToken(unittest.TestCase):

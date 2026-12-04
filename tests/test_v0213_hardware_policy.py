@@ -7,8 +7,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import strata_v0213_activation as A
-from engine_safety import SafetyError
+from localllm.strata import strata_v0213_activation as A
+from localllm.core.engine_safety import SafetyError
 
 QUERY=['nvidia-smi','--query-gpu=uuid,driver_version,memory.total','--format=csv,noheader,nounits']
 def inventory():return [[uuid,'595.91.07','24576'] for uuid in A.GPUS]

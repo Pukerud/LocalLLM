@@ -7,12 +7,12 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import hive_profile_switch as S
-import strata_launcher as L
-import strata_v0213_runtime as R
-import unsloth_v31_profile as OLD
-import unsloth_v31_v0159_profile as C
-from engine_safety import SafetyError
+from localllm.hive import hive_profile_switch as S
+from localllm.strata import strata_launcher as L
+from localllm.strata import strata_v0213_runtime as R
+from localllm.models.unsloth import unsloth_v31_profile as OLD
+from localllm.models.unsloth import unsloth_v31_v0159_profile as C
+from localllm.core.engine_safety import SafetyError
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -34,7 +34,7 @@ No API key is required on a **trusted, firewalled LAN**. Do not expose the key-f
 | Unsloth V3.1 IQ4_XS · Strata 0.1.66 | — | 24 | 12 | 2 | 524,288 via YaRN2 |
 | **Qwen4-35B-A3B Heretic Q8_0** · Strata 0.1.73 | — | **25** | **13** | **4** | **1,048,576 native** |
 
-Swift is the installation default. Qwen4 uses the exact Q8_0 weights and Q8 Engram with BF16 CPU vision. Context includes input and output; four simultaneous requests were verified, not four simultaneous full context windows. See the [Qwen4 validation](QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) and [benchmark comparison](QWEN4_HERETIC_20261204_QUICK_SLOTS.md).
+Swift is the installation default. Qwen4 uses the exact Q8_0 weights and Q8 Engram with BF16 CPU vision. Context includes input and output; four simultaneous requests were verified, not four simultaneous full context windows. See the [Qwen4 validation](docs/profiles/QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) and [benchmark comparison](docs/profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md).
 
 ## Documentation
 

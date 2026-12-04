@@ -4,8 +4,8 @@ import os,subprocess,sys,tempfile,unittest,shlex
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import hive_profile_switch as S
-from engine_safety import SafetyError
+from localllm.hive import hive_profile_switch as S
+from localllm.core.engine_safety import SafetyError
 TARGET=S.sc117_two.HIVE_PROFILE
 
 class SwitchTransaction(unittest.TestCase):

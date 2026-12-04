@@ -6,7 +6,7 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SHIM = ROOT / 'exec_with_stdin_api_key.py'
+SHIM = ROOT / 'scripts/exec_with_stdin_api_key.py'
 
 
 class StdinApiKeyExecTests(unittest.TestCase):

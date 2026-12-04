@@ -14,7 +14,7 @@ import time
 import uuid
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import qwen4_heretic_profile as P
+from localllm.qwen4 import qwen4_heretic_profile as P
 from _v0213_e2e_client import png
 
 

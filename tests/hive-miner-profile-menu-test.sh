@@ -44,9 +44,9 @@ wrapper="$ROOT/hive-llm-miner/profiles/iq3_s-sc117-abliterated-ple-q8-2slot-v014
 bash -n "$wrapper"
 for needle in owned_state_identity START_STATE_IDENTITY STRATA_LAUNCH_TOKEN HIVE_STRATA_LAUNCH_ID request_hive_stop docker_workload_info check_port_free runuser STOPPER_ARMED 'sc117_q8_two_slot' '--parallel 2 --batch-groups 2';do grep -Fq -- "$needle" "$wrapper";done
 for script in "$HOST" "$MENU" "$INSTALL" "$wrapper";do ! grep -Eq '^[[:space:]]*(pkill|killall|nvidia-smi[[:space:]]+--gpu-reset|reboot|shutdown|systemctl[[:space:]]+stop)' "$script";done
-grep -Fq 'lines != [sc117_two.READY]' "$ROOT/hive_profile_switch.py"
-grep -Fq 'Keeping OctaSpace admission running' "$ROOT/hive_profile_switch.py"
-grep -Fq "lease.get('hardware_recovery_required')" "$ROOT/hosting_lifecycle.py"
+grep -Fq 'lines != [sc117_two.READY]' "$ROOT/localllm/hive/hive_profile_switch.py"
+grep -Fq 'Keeping OctaSpace admission running' "$ROOT/localllm/hive/hive_profile_switch.py"
+grep -Fq "lease.get('hardware_recovery_required')" "$ROOT/localllm/core/hosting_lifecycle.py"
 for helper in tensorsharp_runtime.py prepare_tensorsharp.py build_tensorsharp.sh tensorsharp_bootstrap_cuda.py tensorsharp_bootstrap_sdk.py;do [[ ! -e "$ROOT/$helper" ]];done
-grep -Fq 'TensorSharp.Server.Host' "$ROOT/engine_safety.py"
+grep -Fq 'TensorSharp.Server.Host' "$ROOT/localllm/core/engine_safety.py"
 echo 'Retained-only menus, retired TensorSharp software/entries absent, exact two-slot delegated readiness, secure idle-only atomic selection and renter-first/fault-hold guards: PASS'

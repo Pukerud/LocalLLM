@@ -8,9 +8,9 @@ import sys
 import unittest
 from unittest.mock import MagicMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from engine_safety import SafetyError
-import unsloth_v31_v0159_profile as C
-import strata_v0213_activation as A
+from localllm.core.engine_safety import SafetyError
+from localllm.models.unsloth import unsloth_v31_v0159_profile as C
+from localllm.strata import strata_v0213_activation as A
 
 
 class Gate(unittest.TestCase):

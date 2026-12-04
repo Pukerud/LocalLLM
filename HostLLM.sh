@@ -214,19 +214,19 @@ heretic_profile_command() {
 }
 
 host_gpu_summary() {
-    PYTHONDONTWRITEBYTECODE=1 python3 "$SCRIPT_DIR/hostllm_menu.py" --gpus
+    PYTHONDONTWRITEBYTECODE=1 python3 "$SCRIPT_DIR/scripts/run.py" menu --gpus
 }
 
 show_workload_status() {
-    PYTHONDONTWRITEBYTECODE=1 python3 "$SCRIPT_DIR/hostllm_menu.py" --status --active "${1:-unknown}"
+    PYTHONDONTWRITEBYTECODE=1 python3 "$SCRIPT_DIR/scripts/run.py" menu --status --active "${1:-unknown}"
 }
 
 show_profile_details() {
-    PYTHONDONTWRITEBYTECODE=1 python3 "$SCRIPT_DIR/hostllm_menu.py" --details
+    PYTHONDONTWRITEBYTECODE=1 python3 "$SCRIPT_DIR/scripts/run.py" menu --details
 }
 
 show_menu() {
-    PYTHONDONTWRITEBYTECODE=1 python3 "$SCRIPT_DIR/hostllm_menu.py" --menu --active "$1" "${@:2}"
+    PYTHONDONTWRITEBYTECODE=1 python3 "$SCRIPT_DIR/scripts/run.py" menu --menu --active "$1" "${@:2}"
 }
 
 check_update() {
@@ -543,7 +543,7 @@ run_selected() {
         export -n HOSTLLM_STRATA_API_KEY
     fi
     if [[ "$launcher" == v1strata.sh && -n "$HOSTLLM_STRATA_API_KEY" &&
-          ( ! -f "$SCRIPT_DIR/exec_with_stdin_api_key.py" || -L "$SCRIPT_DIR/exec_with_stdin_api_key.py" ) ]]; then
+          ( ! -f "$SCRIPT_DIR/scripts/exec_with_stdin_api_key.py" || -L "$SCRIPT_DIR/scripts/exec_with_stdin_api_key.py" ) ]]; then
         HOSTLLM_STRATA_API_KEY=''
         echo 'Strata API-key stdin helper is missing or unsafe; no service pause was started.' >&2
         return 1
@@ -578,10 +578,10 @@ run_selected() {
         if [[ "${candidate_0441:-0}" -eq 1 || "${candidate_045:-0}" -eq 1 || "${candidate_046:-0}" -eq 1 || "${candidate_sc117_iq3s:-0}" -eq 1 || "${candidate_deepseek:-0}" -eq 1 || "${candidate_heretic:-0}" -eq 1 ]]; then
             printf '%s' "$HOSTLLM_STRATA_API_KEY" | /usr/bin/env -i "${candidate_env[@]}" \
                 "HOSTLLM_LAUNCH_LOCK_FD=$launch_fd" "HOSTLLM_LAUNCH_LEASE_ID=$lease_id" \
-                /usr/bin/python3 "$SCRIPT_DIR/exec_with_stdin_api_key.py" "$SCRIPT_DIR/$launcher" "$@" || rc=$?
+                /usr/bin/python3 "$SCRIPT_DIR/scripts/exec_with_stdin_api_key.py" "$SCRIPT_DIR/$launcher" "$@" || rc=$?
         else
             printf '%s' "$HOSTLLM_STRATA_API_KEY" | /usr/bin/python3 \
-                "$SCRIPT_DIR/exec_with_stdin_api_key.py" "$SCRIPT_DIR/$launcher" "$@" || rc=$?
+                "$SCRIPT_DIR/scripts/exec_with_stdin_api_key.py" "$SCRIPT_DIR/$launcher" "$@" || rc=$?
         fi
     elif [[ "${candidate_0441:-0}" -eq 1 || "${candidate_045:-0}" -eq 1 || "${candidate_046:-0}" -eq 1 || "${candidate_sc117_iq3s:-0}" -eq 1 || "${candidate_deepseek:-0}" -eq 1 || "${candidate_heretic:-0}" -eq 1 ]]; then
         /usr/bin/env -i "${candidate_env[@]}" \
