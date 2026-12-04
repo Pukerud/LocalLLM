@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import sc117_qualification_runner as runner
+from archive.tools.legacy_models import sc117_qualification_runner as runner
 
 
 class SC117QualificationRunnerTests(unittest.TestCase):

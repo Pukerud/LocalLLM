@@ -169,11 +169,10 @@ class Contracts(unittest.TestCase):
                             S.preflight_profile(profile)
 
     def test_readiness_suffix_in_all_real_consumers_and_owned_variant_marker(self):
-        for name in ['hive-llm-miner/profiles/' + p + '/h-run.sh' for p in A.HIVE_PROFILES]:
-            text = (REPO / name).read_text()
-            self.assertIn(A.READY_SUFFIX, text, name)
         for profile in A.HIVE_PROFILES:
-            text = (REPO / 'hive-llm-miner/profiles' / profile / 'h-run.sh').read_text()
+            path = REPO / 'archive/hive-bundles' / profile / 'h-run.sh'
+            text = path.read_text()
+            self.assertIn(A.READY_SUFFIX, text, str(path))
             self.assertIn("state.get('ple_q8') is not True", text)
             self.assertIn(A.SHA256, text)
             for action in ('--stop --ple-q8', '--check-ready --ple-q8', '--quickstart --ple-q8'):

@@ -21,7 +21,7 @@ class HiveStrataStartup(unittest.TestCase):
             stale.write_text('{"identity": {"pid": 99999999}}\n')
             original = stale.read_bytes()
             events = root / 'events'
-            script = (ROOT / 'hive-llm-miner/profiles' / profile / 'h-run.sh').read_text()
+            script = (ROOT / 'archive/hive-bundles' / profile / 'h-run.sh').read_text()
             ready = re.search(r"^expected_readiness='(.*)'$", script, re.M).group(1)
             for name, value in (('LLM_ROOT', str(root)), ('STRATA_STATE_ROOT', str(state)),
                                 ('STOP_FILE', str(root / 'stop'))):

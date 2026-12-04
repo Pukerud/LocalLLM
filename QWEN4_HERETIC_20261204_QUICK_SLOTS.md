@@ -19,7 +19,9 @@ Two repetitions of four simultaneous 3,508-token inputs, exactly 192 output toke
 
 No million-token prompt or lengthy soak was sent. The prior one-slot cold near-1M result still stands; these runs do not establish multi-slot long-context retrieval or four full windows. The four-slot recipe keeps the same vision configuration but its final LAN image, abbreviated retrieval and normal-service checks did not run.
 
-## Handoff — no restart queued
+## Historical sweep handoff
+
+This describes the state when the sweep ended, not the current service. [Same-boot recovery](QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) later cleared the ownership hold and deployed the winner without a reboot.
 
 At about 14:50 UTC, a Hive STOP marker appeared during the wide layout's startup. The coordinator stopped the sweep. The frontend continued and eventually bound loopback only, but its Hive parent had vanished and it was reparented to PID 1. It was not adopted, signaled, or sent an inference request. Healthy GPU inventory and kernel checks do not explain the lost supervisor; this is not evidence of a PCIe crash, an OOM, or a wide-layout engine failure. The temporary commissioning permit was replaced by the exact previously qualified one-slot normal grant, with only the reviewed policy hash refreshed. No lease, journal, automatic benchmark or hardware retry remains. OSN stayed active; no renter, power, clock or driver settings were changed. [24] remains intact.
 

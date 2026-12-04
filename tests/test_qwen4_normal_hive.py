@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import verify_qwen4_normal_hive as V
+from archive.tools.qwen4 import verify_qwen4_normal_hive as V
 
 
 RUN='hive-loopback-111111111111'

@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import iq3_s_sc117_abliterated_assets as assets
 import iq3_s_sc117_abliterated_profile as profile
-import sc117_qualification_runner as runner
+from archive.tools.legacy_models import sc117_qualification_runner as runner
 SafetyError = profile.SafetyError
 TEST_MACHINE = {
     'machine_id_sha256': 'm' * 64,

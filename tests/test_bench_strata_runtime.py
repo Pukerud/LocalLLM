@@ -9,7 +9,7 @@ import time
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import bench_strata_runtime as bench
+from archive.tools.legacy_models import bench_strata_runtime as bench
 
 
 class Client(unittest.TestCase):

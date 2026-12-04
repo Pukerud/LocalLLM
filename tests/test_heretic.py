@@ -13,7 +13,7 @@ import zipfile
 
 import heretic_assets as A
 import heretic_profile as H
-import prepare_heretic as P
+from archive.tools.legacy_models import prepare_heretic as P
 import strata_launcher as L
 from engine_safety import SafetyError
 
@@ -49,7 +49,7 @@ class Contract(unittest.TestCase):
 
     def test_historical_wrapper_keeps_exact_readiness_evidence(self):
         # Source provenance remains auditable; no retired profile is published.
-        self.assertIn(H.READY,(REPO/'hive-llm-miner/profiles/swift15-heretic-re/h-run.sh').read_text())
+        self.assertIn(H.READY,(REPO/'archive/hive-bundles/swift15-heretic-re/h-run.sh').read_text())
 
     def test_menu_retired_rows_absent_and_sc117_retained(self):
         result=subprocess.run([sys.executable,str(REPO/'tests/menu_render_fixture.py')],capture_output=True,text=True)

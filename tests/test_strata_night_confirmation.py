@@ -1,8 +1,12 @@
 import copy,json,os,sys,tempfile,unittest
 from pathlib import Path
 from unittest import mock
-sys.path[:0]=['/home/user/LocalLLM','/home/user/LocalLLM/tests']
-import strata_night_confirm as F
+REPO = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(REPO), str(REPO/'tests')]
+# The historical confirmation helper imports its sibling by the old name.
+# Resolve it only while importing this test fixture.
+with mock.patch.object(sys, 'path', [str(REPO/'archive/tools/strata_v0159'), *sys.path]):
+    from archive.tools.strata_v0159 import strata_night_confirm as F
 import strata_night_holdout as H
 import unsloth_v31_v0159_tuned_profile as U
 import v0159_tuned_strata_launcher as W
