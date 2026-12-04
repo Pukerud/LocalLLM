@@ -1,0 +1,40 @@
+{
+  "acceptance_measured": false,
+  "admission_preserved": true,
+  "mtp_benchmark_run": false,
+  "mtp_startup": {
+    "available_host_ram_min_mib": 23421,
+    "batch_self_commit": false,
+    "draft_quant": "Q8_0",
+    "loaded_ram_floor_mib": 24576,
+    "loaded_vram_floor_mib_per_card": 4096,
+    "max_temperature_c": 60,
+    "min_free_vram_mib_by_card": [
+      10940,
+      6594,
+      8238,
+      6591
+    ],
+    "proposals_per_slot": 1,
+    "sample_count": 109,
+    "slots_per_group": 2,
+    "two_decode_groups": true
+  },
+  "no_new_gpu_fault_or_oom_kill_observed": true,
+  "no_retry_queued": true,
+  "outcome": "mtp_loaded_but_host_ram_guard_refused_benchmark",
+  "restored_ordinary_lan": {
+    "configured_context": 1048576,
+    "engine": "0.1.74",
+    "features_passed": true,
+    "occupied_slots": 4,
+    "recipe": "quad-4-cuda74",
+    "retrieval": {
+      "input": 49149,
+      "ordered_codes": 4,
+      "output": 31,
+      "wall_s": 5.273242981995281
+    },
+    "verified_utc": "2026-12-04T22:31:20+00:00"
+  }
+}

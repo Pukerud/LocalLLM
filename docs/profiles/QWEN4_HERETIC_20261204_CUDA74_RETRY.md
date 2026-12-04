@@ -19,11 +19,13 @@ OctaSpace independently stopped/started the original `.73` during a precheck. No
 
 Two cold four-agent bursts per arm, four occupied slots each. The recent same-worker `.73` scores were reused strictly as measurement data. This was short, not randomized, and does not establish a long-run speed guarantee. `.74` passed synthetic text, reasoning, vision, tool callback, JSON, Host/Origin, uncapped default, and **49,151 input / 4 of 4 retrieval / 32 output**. In 140 `.74` resource samples: max 74 °C, min 6,587 MiB free per card and 26,821 MiB RAM available. No new current-boot GPU fault seen. No overlap/MTP inference or near-1M request in the matched comparison.
 
-## MTP: the draft loaded, but pipelined verification was disabled
+## MTP: the first launch was disabled by self-commit
+
+A [separate corrected trial](QWEN4_HERETIC_20261204_CUDA74_MTP.md) enabled both groups; the 24 GiB loaded RAM guard blocked the workload. No MTP speed result yet.
 
 The later one-proposal MTP startup loaded the exact Heretic Q8_0 draft. The engine logged `STRATA_PIPED_MTP is off: it does not combine with STRATA_BATCH_SELF_COMMIT`. Normal self-commit advances one token's state immediately; speculative verification must wait to see how many rows to keep. The controller required two active drafting groups and declined to benchmark when they were absent. There is **no MTP acceptance or speed result** for this worker. The clean owned rollback to `.73` completed before the separate plain `.74` deployment.
 
-For a future authorized comparison, keep two groups of two slots. Set `STRATA_BATCH_SELF_COMMIT=0` only in the trial and use `STRATA_PIPED_MTP=1` with `--batch-mtp`, `--spec 2` and the same Q8 draft. Require native evidence that both groups draft and accept tokens. Measure four-agent/mixed wall time and streaming gaps against plain `.74`: accepted proposals can accelerate decode, but drafting, verification and loss of self-commit have costs, and do not speed prompt ingestion by themselves. No corrected MTP test is queued.
+The corrected trial sets `STRATA_BATCH_SELF_COMMIT=0` only for the MTP recipe, alongside `STRATA_PIPED_MTP=1`, `--batch-mtp`, `--spec 2` and the same Q8 draft. The pending measurement would require native acceptance and compare four-agent/mixed wall time and streaming gaps against plain `.74`. Accepted proposals can accelerate decode, but drafting, verification and loss of self-commit have costs, and do not speed prompt ingestion by themselves. No further test is queued.
 
 ## Final service
 
