@@ -1,0 +1,251 @@
+{
+  "first_near_1m_deadline": {
+    "actual_input": 1020999,
+    "completed": false,
+    "hardware_fault": false,
+    "last_observed_read": 892928
+  },
+  "first_two_card_samples": [
+    {
+      "decode_tok_s": 127.8,
+      "input_tokens": 3508,
+      "output_tokens": 128,
+      "prefill_tok_s": 4585.0,
+      "repeats": 3,
+      "ttft_s": 0.7850391950000812,
+      "wall_s": 1.7762807010000188
+    },
+    {
+      "decode_tok_s": 120.4,
+      "input_tokens": 28588,
+      "output_tokens": 128,
+      "prefill_tok_s": 5881.3,
+      "repeats": 3,
+      "ttft_s": 4.892698602999985,
+      "wall_s": 5.947221824000053
+    }
+  ],
+  "handoff": {
+    "baseline_api_default": -1,
+    "baseline_context": 524288,
+    "baseline_engine": "0.1.66",
+    "baseline_key_free_sse_pass": true,
+    "baseline_slots": 2,
+    "baseline_ui_default": 65536,
+    "exact_qwen4_normal_grant_for_one_slot": true,
+    "no_gpu_or_operator_setting_change": true,
+    "no_trial_worker_or_lease": true,
+    "osn_active": true,
+    "renter_stopped": false,
+    "selected_and_running": 24
+  },
+  "hardware": {
+    "current_boot_gate_passed": true,
+    "max_temp_c": 66,
+    "min_free_mib_all_original_cards": [
+      2642,
+      24126,
+      2126,
+      24123
+    ],
+    "min_ram_available_mib": 61973,
+    "new_gpu_fault_observed": false,
+    "operator_reboot_verified": true,
+    "soak_case_resource_samples": 1418
+  },
+  "menu": [
+    25,
+    13
+  ],
+  "near_1m_cached": {
+    "correct_code": true,
+    "finish": "stop",
+    "input": 1021030,
+    "new_tokens": 18,
+    "output": 8,
+    "reused_tokens": 1021012,
+    "wall_s": 0.42148288899988984
+  },
+  "near_1m_cold": {
+    "cache_tokens": 0,
+    "exact_ordered_codes": 4,
+    "finish": "stop",
+    "input": 1020982,
+    "output": 31,
+    "prefill_tok_s": 994.1,
+    "ttft_s": 1027.539575754,
+    "wall_s": 1027.9252105819996
+  },
+  "normal_qwen4_lan": {
+    "api_default": -1,
+    "host_origin_guard": true,
+    "key_free": true,
+    "owned_teardown": true,
+    "swapped_vision": true,
+    "text_sse_63": true,
+    "tools_and_json": true,
+    "uid1000_verified": true,
+    "web_ui_http": true
+  },
+  "observed_utc": "2026-12-04T14:11:38.136770+00:00",
+  "one_slot_matched_samples": [
+    {
+      "decode_tok_s": 127.0,
+      "input_tokens": 3508,
+      "output_tokens": 128,
+      "prefill_tok_s": 4576.6,
+      "repeats": 3,
+      "ttft_s": 0.7858705830003601,
+      "wall_s": 1.7864501320000272
+    },
+    {
+      "decode_tok_s": 120.0,
+      "input_tokens": 28588,
+      "output_tokens": 128,
+      "prefill_tok_s": 5896.6,
+      "repeats": 3,
+      "ttft_s": 4.8804772739995315,
+      "wall_s": 5.939050127999508
+    }
+  ],
+  "recipe": "recover-2gpu",
+  "result": "QWEN4_ONE_SLOT_QUALIFIED_AND_SELECTABLE",
+  "retrieval_ladder_verified": [
+    {
+      "finish": "stop",
+      "input_tokens": 65523,
+      "output_tokens": 28,
+      "prefill_tok_s": 5117.1,
+      "wall_s": 13.065133871000057
+    },
+    {
+      "finish": "stop",
+      "input_tokens": 98299,
+      "output_tokens": 28,
+      "prefill_tok_s": 4500.5,
+      "wall_s": 22.118324140000027
+    },
+    {
+      "finish": "stop",
+      "input_tokens": 131058,
+      "output_tokens": 48,
+      "prefill_tok_s": 4018.0,
+      "wall_s": 33.09582002399998
+    },
+    {
+      "finish": "stop",
+      "input_tokens": 196592,
+      "output_tokens": 31,
+      "prefill_tok_s": 3300.9,
+      "wall_s": 59.89905155200006
+    },
+    {
+      "finish": "stop",
+      "input_tokens": 262138,
+      "output_tokens": 30,
+      "prefill_tok_s": 2800.2,
+      "wall_s": 94.00744611000005
+    },
+    {
+      "finish": "stop",
+      "input_tokens": 393202,
+      "output_tokens": 31,
+      "prefill_tok_s": 2137.8,
+      "wall_s": 184.39346661299987
+    },
+    {
+      "finish": "stop",
+      "input_tokens": 524277,
+      "output_tokens": 29,
+      "prefill_tok_s": 1723.5,
+      "wall_s": 304.74759806199995
+    },
+    {
+      "finish": "stop",
+      "input_tokens": 786426,
+      "output_tokens": 48,
+      "prefill_tok_s": 1245.0,
+      "wall_s": 632.586102344
+    }
+  ],
+  "runtime": {
+    "configured_native_context": 1048576,
+    "cpu_bf16_vision": true,
+    "engine": "0.1.73",
+    "engine_commit": "ac85058cad203cbd5aa2ea726fe2156a162eb0ef",
+    "geometry": "q4_lite",
+    "kv_resident": 32768,
+    "kv_type": "int8",
+    "model_bytes_unchanged": true,
+    "mtp": false,
+    "physical_gpu_indices": [
+      0,
+      2
+    ],
+    "prefill_chunk": 1024,
+    "slots": 1,
+    "stage_cut": 20
+  },
+  "soak": {
+    "correct_complete_sse": 89,
+    "load": "ordinary short requests following the near-1M pair",
+    "seconds": 1800.0129939050003
+  },
+  "test_regression": {
+    "python_run": 669,
+    "shell_suites": 8,
+    "skipped": 4
+  },
+  "two_slot_experiment": {
+    "cause_of_termination": "not established",
+    "first_native_free_mib": [
+      501,
+      899
+    ],
+    "first_refused": "post-load VRAM headroom guard, before requests",
+    "near_1m_actual_input": 1021000,
+    "near_1m_last_observed_read": 854016,
+    "near_1m_pass": false,
+    "pairs": [
+      {
+        "aggregate_tok_s": 54.534839191821796,
+        "mixed": false,
+        "peak_occupied": 2
+      },
+      {
+        "aggregate_tok_s": 54.01670182789695,
+        "mixed": false,
+        "peak_occupied": 2
+      },
+      {
+        "aggregate_tok_s": 16.13198343768025,
+        "mixed": true,
+        "peak_occupied": 2
+      }
+    ],
+    "promoted": false,
+    "retrieval_max_pass_input": 131062,
+    "second_slot_soak": false,
+    "solo_perf": [
+      {
+        "decode_tok_s": 100.1,
+        "input_tokens": 3508,
+        "output_tokens": 128,
+        "prefill_tok_s": 719.4,
+        "repeats": 3,
+        "ttft_s": 4.897868058999848,
+        "wall_s": 6.166520334999859
+      },
+      {
+        "decode_tok_s": 97.1,
+        "input_tokens": 28588,
+        "output_tokens": 128,
+        "prefill_tok_s": 850.1,
+        "repeats": 3,
+        "ttft_s": 33.6659283099998,
+        "wall_s": 34.973410532000344
+      }
+    ],
+    "tested_reserve_mib": 4096
+  }
+}

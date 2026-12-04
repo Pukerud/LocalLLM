@@ -139,6 +139,8 @@ def features(c):
 ROW=' The silver notebook contains ordinary meeting details about a small garden. It mentions tea and paper.\n'
 ASK='List exactly the requested archive codes in order, one code per line, with no other text.'
 CAPACITY_TARGETS=(65536,262144,524288,1_021_000)  # closest fixture may be slightly below target; still >=1,020,000
+RECOVERY_PREFIX_TARGETS=(65536,98304,131072)
+RECOVERY_LONG_TARGETS=(196608,262144,393216,524288,786432,1_021_000)
 
 
 def cache_reuse(record):
@@ -168,20 +170,21 @@ def retrieval_fixture(c,desired,tag):
     raise RuntimeError('Token-counted retrieval fixture did not approach the target')
 
 
-def retrieval(c,target):
+def retrieval(c,target,*,save_cold=None):
     m,keys,pre=retrieval_fixture(c,target,uuid.uuid4().hex)
     r=c.stream(m,128)
     have=re.findall(r'RB[A-F0-9]{6}',r['content'])
     if r['finish']!='stop' or tuple(have)!=keys or abs(r['p']-target)>180 or cache_reuse(r)!=0:
         raise RuntimeError(f'{target} context fixture failed (actual input {r["p"]}, exact ordered codes {len(set(have)&set(keys))}/4)')
+    r['cpu_count']=pre
+    r['expected_tokens']=target
     if target>1_000_000:
+        if save_cold is not None:save_cold(r)
         follow=c.stream(m+[{'role':'assistant','content':r['content']},{'role':'user','content':'Repeat only the fourth code.'}],64)
         if (r['p']<1_020_000 or follow['finish']!='stop' or cache_reuse(follow)<.99*r['p'] or
                 re.findall(r'RB[A-F0-9]{6}',follow['content'])!=[keys[3]]):
             raise RuntimeError('Near-1M cached follow-up failed')
         r['followup']=follow
-    r['cpu_count']=pre
-    r['expected_tokens']=target
     return r
 
 
@@ -202,11 +205,16 @@ def perf(c):
 
 def concurrent(c,mixed=True):
     barrier=threading.Barrier(c.slots)
-    stop=threading.Event();peaks=[]
+    stop=threading.Event();peaks=[];occupied=[]
     def watch():
         while not stop.wait(.10):
-            try:total=c.api('/metrics').get('live',{}).get('running');peaks.append(total if type(total) is int else 0)
-            except (OSError,ValueError,RuntimeError):return
+            try:
+                live=c.api('/metrics').get('live',{});total=live.get('running')
+                peaks.append(total if type(total) is int else 0)
+                slots=live.get('slots',[])
+                occupied.append(len({s.get('slot') for s in slots if type(s.get('slot')) is int
+                                     and 0<=s['slot']<c.slots and s.get('state') in ('reading','decoding')}))
+            except (OSError,ValueError,RuntimeError,TypeError):return
     def job(i):
         m=msgs(ROW*(1700 if mixed and i==0 else 175)+f'\nWrite an enumerated list of 80 tips for storing art supplies. Begin with "Desk {i}".')
         barrier.wait(timeout=20)
@@ -218,14 +226,16 @@ def concurrent(c,mixed=True):
             rs=list(pool.map(job,range(c.slots)))
     finally:stop.set();watcher.join(timeout=1)
     sec=time.monotonic()-t
-    if max(peaks or [0])<c.slots or any(x['n']<64 for x in rs):raise RuntimeError('All configured serving slots were not exercised')
-    return {'records':rs,'peak_running':max(peaks),'seconds':sec,'aggregate_output_tok_s':sum(x['n'] for x in rs)/sec,'mixed':mixed}
+    if max(peaks or [0])<c.slots or max(occupied or [0])<c.slots or any(x['n']<64 for x in rs):
+        raise RuntimeError('All configured native serving slots were not observed occupied')
+    return {'records':rs,'peak_running':max(peaks),'peak_occupied':max(occupied),'seconds':sec,
+            'aggregate_output_tok_s':sum(x['n'] for x in rs)/sec,'mixed':mixed}
 
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--case',choices=P.CASES,required=True)
-    ap.add_argument('--mode',choices=('features','capacity','perf','concurrency','soak','lan'),required=True)
+    ap.add_argument('--mode',choices=('features','capacity','recovery-prefix','recovery-long','recovery-near1m','perf','concurrency','soak','lan'),required=True)
     ap.add_argument('--out',type=Path,required=True)
     a=ap.parse_args()
     if os.geteuid()!=1000 or not a.out.is_absolute():raise SystemExit('Test client requires exact non-root UID and output path')
@@ -237,8 +247,13 @@ def main():
             out[key]=value;f.seek(0);json.dump(out,f,indent=2);f.truncate();f.flush();os.fsync(f.fileno())
         save('completed',False)
         if a.mode in ('features','lan'):save('features',features(c))
-        elif a.mode=='capacity':
-            for length in CAPACITY_TARGETS:save(str(length),retrieval(c,length))
+        elif a.mode in ('capacity','recovery-prefix','recovery-long','recovery-near1m'):
+            steps={'capacity':CAPACITY_TARGETS,'recovery-prefix':RECOVERY_PREFIX_TARGETS,'recovery-long':RECOVERY_LONG_TARGETS,
+                   'recovery-near1m':(RECOVERY_LONG_TARGETS[-1],)}[a.mode]
+            if a.mode!='capacity' and a.case not in P.RECOVERY_CASES:raise RuntimeError('Recovery ladder needs the changed placement and chunk policy')
+            for length in steps:
+                save(str(length),retrieval(c,length,save_cold=lambda rec:save('cold_before_followup',rec)))
+                if a.mode!='capacity':time.sleep(4)
         elif a.mode=='perf':save('samples',perf(c))
         elif a.mode=='concurrency':
             if c.slots<2:raise RuntimeError('Concurrency requires a multi-slot arm')

@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B Heretic Q8 — isolated qualification plan (2026-12-04)
 
-**Status:** [live baseline and fault closure](QWEN4_HERETIC_20261204_LIVE.md) supersede the [staged checkpoint](QWEN4_HERETIC_20261204.md). The CPU stage is complete, one live slot worked through 65,527-token retrieval, and a GPU bus fault during ~262K prefill ended the attempt. Remaining phases are not approved for automatic execution; no reset or long-context retry on this boot.
+**Status:** [post-reboot bounded qualification](QWEN4_HERETIC_20261204_POSTBOOT.md) supersedes the [previous boot’s fault closure](QWEN4_HERETIC_20261204_LIVE.md) and [staging checkpoint](QWEN4_HERETIC_20261204.md). Only the tested two-GPU one-slot recipe is selectable. The following is the original plan, not a queued switch or benchmark.
 
 **Scope:** the requested `synthetic0x/Qwen4-35B-A3B-Heretic-GGUF` Q8_0, its Q8 Engram and BF16 vision, native **1,048,576 tokens per chat** (no YaRN), separate SM86 runtime/state/Hive **[25] / low [13]**. Retire the old [21]–[23] / low [9]–[11] selection routes, retain their files and lifecycle detection. Keep [24] and its settings/histories as the rollback and the normal selection after qualifying [25]; no automatic promotion.
 

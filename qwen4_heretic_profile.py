@@ -53,7 +53,15 @@ CASES = {
     'pair64k': (2, 2, 4096, 65536, '10,20,30', 2, False, True),
     'pair-balanced': (2, 2, 4096, 32768, '9,20,31', 2, False, True),
     'four': (4, 2, 4096, 32768, '10,20,30', 2, False, True),
+    'recover-2gpu': (1, 1, 1024, 32768, '20', 2, False, False),
+    'recover-2gpu-mtp': (1, 1, 1024, 32768, '20', 2, True, False),
+    'recover-2gpu-pair': (2, 2, 1024, 32768, '20', 2, False, False),  # observed headroom refusal; not a commissioning choice
+    'recover-2gpu-pair-headroom': (2, 2, 1024, 32768, '20', 2, False, False),
 }
+RECOVERY_CASES=('recover-2gpu','recover-2gpu-mtp','recover-2gpu-pair','recover-2gpu-pair-headroom')
+RECOVERY_PAIR_RUN='recover-2gpu-pair-headroom'
+PAIR_RESERVE_MIB=4096
+RECOVERY_GPUS=(0,2)  # PCI 01:00 then 07:00, on the same independently verified four-card inventory
 
 
 def boot():
@@ -80,22 +88,30 @@ def configuration(case, *, trial=False):
     if case not in CASES:
         raise SafetyError('Unknown tuning recipe')
     slots,groups,prefill,resident,cuts,spec,draft,piped = CASES[case]
+    reserve=PAIR_RESERVE_MIB if case==RECOVERY_PAIR_RUN else 1536
     args = ['--pack',str(PACK),'--native',str(TRUNK),'--native-dense-gguf',str(TRUNK),
             '--ple-gguf',str(F.FOLDER/F.MODEL),'--ple-io','ram','--expert-profile',str(SEED),'--expert-cache','auto',
             '--max-context',str(CONTEXT),'--kv','int8','--kv-resident',str(resident),'--prefill',str(prefill),
-            '--vram-reserve-mib','1536','--conversation-cache-mib','16384','--conversation-cache-slots','8',
+            '--vram-reserve-mib',str(reserve),'--conversation-cache-mib','16384','--conversation-cache-slots','8',
             '--conversation-cache-min-free-mib','16384','--spec',str(spec),'--trim-stage-weights']
     env = {'CUDA_DEVICE_ORDER':'PCI_BUS_ID','STRATA_PIPED_CONCURRENT':str(int(piped)),
            'STRATA_GDN_TC':'0','STRATA_GDN_CONVL2':'0','STRATA_HC_Q8':'0','STRATA_ROUTE_TAIL_SKIP':'0',
            'STRATA_ADAPT_FETCH':'0','STRATA_QFUSE':'0','STRATA_SPLIT_CPU_SHARE':'0','STRATA_VHEAD_BITPLANE':'0',
            'STRATA_NO_ARENA_THP':'1','STRATA_PLE_COMPACT':'0','STRATA_MTP_STAGE0':'1'}
+    if case in RECOVERY_CASES:
+        # Do not alter the Q8 model or 1M context. Reduce hand-off boundaries and
+        # halve the previous allocation chunk; deliberately avoid optional overlap.
+        env.update(STRATA_HANDOFF_PIPE='0',STRATA_P2P_HANDOFF='0',STRATA_PREFILL_PIPE='0',STRATA_PREFILL_HELP='0')
+        args += ['--no-prefill-borrow']
     if slots > 1:
-        args += ['--batch-groups',str(groups),'--no-prefill-borrow']
+        args += ['--batch-groups',str(groups)]
+        if case not in RECOVERY_CASES:args += ['--no-prefill-borrow']
     if draft:
         args += ['--mtp',str(MTP)]
     return {'arch':'qwen4exp','model_name':PROFILE,'aliases':[], 'exe':str(ENGINE),'cwd':str(SOURCE),
             'lib_dirs':[str(TOOLKIT/'lib64')], 'args':args,'tokenizer':str(PACK/'tokenizer'),
-            'gpu':[0,1,2,3],'layer_split':cuts,'parallel':slots,'env':env,
+            'gpu':list(RECOVERY_GPUS) if case in RECOVERY_CASES else [0,1,2,3],
+            'layer_split':cuts,'parallel':slots,'env':env,
             'host':'127.0.0.1' if trial else '0.0.0.0','port':BENCH_PORT if trial else 8080,
             'vision':{'exe':str(VISION),'mmproj':str(F.FOLDER/F.VISION),'model':str(TRUNK),
                       'gpu':False,'max_tokens':1024,'threads':6,'elastic':False},

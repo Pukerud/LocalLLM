@@ -12,7 +12,8 @@ import hive_profile_switch as S
 import qwen4_heretic_profile as P
 import qwen4_heretic_strata_launcher as L
 import qualify_qwen4_heretic as Q
-from qwen4_heretic_client import cache_reuse
+from qwen4_heretic_client import cache_reuse, RECOVERY_PREFIX_TARGETS, RECOVERY_LONG_TARGETS
+import commission_qwen4_hive as C
 
 
 class Heretic(unittest.TestCase):
@@ -36,6 +37,40 @@ class Heretic(unittest.TestCase):
                 isolated=P.configuration(case,trial=True)
                 self.assertEqual((isolated['host'],isolated['port']),('127.0.0.1',P.BENCH_PORT))
                 self.assertEqual({**isolated,'host':cfg['host'],'port':cfg['port']},cfg)
+
+    def test_postboot_topology_chunk_and_ladder_change_without_requantization(self):
+        for case in P.RECOVERY_CASES:
+            cfg=P.configuration(case,trial=True);args=cfg['args']
+            self.assertEqual(cfg['gpu'],[0,2]);self.assertEqual(cfg['layer_split'],'20')
+            self.assertEqual(args[args.index('--prefill')+1],'1024')
+            for k in ('STRATA_HANDOFF_PIPE','STRATA_PREFILL_PIPE','STRATA_P2P_HANDOFF','STRATA_PIPED_CONCURRENT'):
+                self.assertEqual(cfg['env'][k],'0')
+            self.assertIn('--no-prefill-borrow',args)
+        self.assertNotIn('base',C.RECOVERY_MODES)
+        steps=RECOVERY_PREFIX_TARGETS+RECOVERY_LONG_TARGETS
+        self.assertEqual(tuple(sorted(set(steps))),steps)
+        self.assertLess(131072,steps[3]);self.assertGreaterEqual(steps[-1],1_020_000)
+        self.assertLess(steps[-1]+128,P.CONTEXT)
+        self.assertTrue(C.progressive_headroom({'gpu_free_mib':[1600]*4,'temp_c':[70]*4,'ram_available_mib':25000}))
+        self.assertFalse(C.progressive_headroom({'gpu_free_mib':[1500]*4,'temp_c':[70]*4,'ram_available_mib':25000}))
+
+    def test_pinned_single_slot_idle_metrics_do_not_overlap_busy_or_batch(self):
+        v={'state':'idle','phase':None,'queued':0}
+        self.assertTrue(C.idle_metrics(v,1))
+        self.assertFalse(C.idle_metrics(v,2))
+        self.assertFalse(C.idle_metrics({**v,'state':'reading'},1))
+        self.assertFalse(C.idle_metrics({**v,'queued':True},1))
+        self.assertFalse(C.idle_metrics({**v,'parallel':1},1))
+        self.assertFalse(C.idle_metrics({**v,'running':1},2))
+        self.assertTrue(C.idle_metrics({**v,'running':0,'parallel':2},2))
+        self.assertNotIn('recover-2gpu-pair',C.RECOVERY_MODES)
+        self.assertEqual(dict(C.RECOVERY_MODES[P.RECOVERY_PAIR_RUN])['recovery-near1m'],1800)
+        self.assertLess(900+sum(seconds for _,seconds in C.RECOVERY_MODES[P.RECOVERY_PAIR_RUN]),7200)
+        base=P.configuration('recover-2gpu-pair',trial=True);candidate=P.configuration(P.RECOVERY_PAIR_RUN,trial=True)
+        i=base['args'].index('--vram-reserve-mib')+1
+        self.assertEqual((base['args'][i],candidate['args'][i]),('1536','4096'))
+        base['args'][i]='4096'
+        self.assertEqual(base,candidate)
 
     def test_retirement_keeps_owned_stop_outside_selectable_routes(self):
         for p in S.RETIRED_MENU_PROFILES:
