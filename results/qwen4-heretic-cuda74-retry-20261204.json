@@ -1,0 +1,150 @@
+{
+  "configured_context": 1048576,
+  "final_normal_lan": {
+    "engine": "0.1.74",
+    "recipe": "quad-4-cuda74",
+    "verified_utc": "2026-12-04T22:05:16Z",
+    "features_passed": true,
+    "peak_occupied": 4,
+    "retrieval": {
+      "input": 49150,
+      "ordered_codes": 4,
+      "output": 30,
+      "wall_s": 5.277993913005048
+    },
+    "mtp_enabled": false
+  },
+  "later_mtp_trial": {
+    "draft_loaded": true,
+    "pipelined_drafting_enabled": false,
+    "incompatible_setting": "STRATA_BATCH_SELF_COMMIT",
+    "performance_measured": false,
+    "corrected_trial_queued": false
+  },
+  "no_near_million_rerun": true,
+  "numbers": {
+    "quad-4-cuda74": {
+      "four": [
+        {
+          "aggregate_tok_s": 145.9362638698898,
+          "last_ttft_s": 3.274073540000245,
+          "peak_occupied": 4,
+          "wall_s": 5.2625713419984095
+        },
+        {
+          "aggregate_tok_s": 150.79882881536238,
+          "last_ttft_s": 3.0834984369939775,
+          "peak_occupied": 4,
+          "wall_s": 5.0928777500012075
+        }
+      ],
+      "four_median_output_tok_s": 148.3675463426261,
+      "four_median_wall_s": 5.1777245459998085,
+      "join": {
+        "emissions_during_prefill": [
+          1,
+          1,
+          1
+        ],
+        "longest_writer_gap_s": 3.035050288999628,
+        "max_writer_gap_during_read_s": 2.918558174998907,
+        "median_writer_gap_during_read_s": 2.9051455869994243,
+        "reader_input": 28578,
+        "reader_ttft_s": 2.9764306130018667,
+        "writers_input": [
+          3506,
+          3506,
+          3506
+        ],
+        "writers_output": [
+          384,
+          384,
+          384
+        ]
+      },
+      "mixed": {
+        "aggregate_tok_s": 104.39901973498615,
+        "last_ttft_s": 5.2308151250035735,
+        "peak_occupied": 4,
+        "wall_s": 7.35639091199846
+      },
+      "resources": {
+        "max_temp_c": 74,
+        "min_available_ram_mib": 26821,
+        "min_gpu_free_mib_each": [
+          10954,
+          6590,
+          10438,
+          6587
+        ],
+        "samples": 140
+      },
+      "retrieval": {
+        "input": 49151,
+        "ordered_codes": 4,
+        "output": 32,
+        "wall_s": 5.288586880000366
+      },
+      "solo_28588": {
+        "decode_tok_s": 124.25,
+        "prefill_tok_s": 9464.099999999999
+      },
+      "weighted_latency_score_s": 5.831324455799404
+    },
+    "quad-4-pipe": {
+      "four": [
+        {
+          "aggregate_tok_s": 140.3746552024331,
+          "last_ttft_s": 3.2520208279966027,
+          "peak_occupied": 4,
+          "wall_s": 5.471073100001377
+        },
+        {
+          "aggregate_tok_s": 142.85482917228063,
+          "last_ttft_s": 3.1217059310001787,
+          "peak_occupied": 4,
+          "wall_s": 5.376087069998903
+        }
+      ],
+      "four_median_output_tok_s": 141.61474218735685,
+      "four_median_wall_s": 5.42358008500014,
+      "join": {
+        "emissions_during_prefill": [
+          1,
+          0,
+          1
+        ],
+        "longest_writer_gap_s": 3.8617111690036836,
+        "max_writer_gap_during_read_s": 3.0633984960004454,
+        "median_writer_gap_during_read_s": 2.959326050004165,
+        "reader_input": 28578,
+        "reader_ttft_s": 3.0633984960004454,
+        "writers_input": [
+          3506,
+          3506,
+          3506
+        ],
+        "writers_output": [
+          384,
+          384,
+          384
+        ]
+      },
+      "mixed": {
+        "aggregate_tok_s": 99.02988761848292,
+        "last_ttft_s": 5.387397286998748,
+        "peak_occupied": 4,
+        "wall_s": 7.755234490003204
+      },
+      "solo_28588": {
+        "decode_tok_s": 118.69999999999999,
+        "prefill_tok_s": 9526.65
+      },
+      "weighted_latency_score_s": 6.123076406501059
+    }
+  },
+  "outcome_at_retry_handoff": "0.1.74 completed performance and features; .73 was restored under the former 5% decision rule",
+  "quant": "publisher Heretic Q8_0, Q8 Engram, BF16 CPU vision",
+  "retry_completed_lan_proof_on_0_1_73": "2026-12-04T21:51:55.574969+00:00",
+  "slots": 4
+}

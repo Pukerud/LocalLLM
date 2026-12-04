@@ -6,7 +6,7 @@
 
 | Profile | Reference |
 |---|---|
-| Qwen4 Heretic Q8_0 · [25] | [Four-slot configuration and LAN validation](profiles/QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) · [Four-GPU comparison](profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md) · [0.1.74 test and fallback](profiles/QWEN4_HERETIC_20261204_CUDA74_LIVE.md) |
+| Qwen4 Heretic Q8_0 · [25] | [Four-slot configuration and LAN validation](profiles/QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) · [Four-GPU comparison](profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md) · [0.1.74 benchmark and LAN handoff](profiles/QWEN4_HERETIC_20261204_CUDA74_RETRY.md) |
 | Unsloth V3.1 IQ4_XS · [24] | [524,288 YaRN2, two slots, browser defaults](profiles/STRATA_V0166_524K_DEFAULTS_20261124.md) |
 | SC117 · [7] / [18] | [Two-slot Q8 PLE preset](profiles/SC117_Q8_2SLOT.md) · [PLE asset notes](profiles/PLE_Q8.md) |
 | Swift 1.5 Uncensored · [1] / [12] | [Two-slot profile](profiles/SWIFT15U_2SLOT_2026-09-26.md) |

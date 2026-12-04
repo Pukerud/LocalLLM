@@ -1,6 +1,6 @@
 # Qwen4 Heretic Q8: 0.1.74 comparison stopped; 0.1.73 restored
 
-**Normal Hive [25]/[13] is serving the unchanged `quad-4-pipe` recipe again.** Strata 0.1.73, exact Q8_0 and Q8 Engram, BF16 CPU vision, four slots/two groups and 1,048,576 configured positions on the same four RTX 3090s. **No 0.1.74 speed or quality result.** See [preparation](QWEN4_HERETIC_20261204_CUDA74_PREP.md) and [sanitized measurements](../../results/qwen4-heretic-cuda74-20261204.json).
+**First attempt; see the [completed retry](QWEN4_HERETIC_20261204_CUDA74_RETRY.md) for actual 0.1.74 measurements.** Normal Hive [25]/[13] was restored to the unchanged `quad-4-pipe` recipe. Strata 0.1.73, exact Q8_0 and Q8 Engram, BF16 CPU vision, four slots/two groups and 1,048,576 configured positions on the same four RTX 3090s. **No 0.1.74 speed or quality result.** See [preparation](QWEN4_HERETIC_20261204_CUDA74_PREP.md) and [sanitized measurements](../../results/qwen4-heretic-cuda74-20261204.json).
 
 ## Matched reference and interrupted candidate
 

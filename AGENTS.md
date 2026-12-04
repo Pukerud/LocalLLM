@@ -12,7 +12,7 @@ Use the [repository layout](docs/repository-layout.md), [HiveOS operating guide]
 
 ## Retained choices
 
-- **[25] / low [13]**: exact `quad-4-pipe` Qwen4 Heretic Q8_0/Q8 Engram, Strata 0.1.73, BF16 CPU vision, native 1,048,576 context configured. Four GPUs in order 0/1/3/2, cuts 8/20/32, four serving slots/two groups. No separate MTP. The [four-slot handoff](docs/profiles/QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) is dated; recheck live status rather than rerunning near-1M or trusting a prior slot/resource measurement. The prior one-slot near-1M result does not prove concurrent full windows.
+- **[25] / low [13]**: exact `quad-4-cuda74` Qwen4 Heretic Q8_0/Q8 Engram, Strata 0.1.74, BF16 CPU vision, native 1,048,576 context configured. Four GPUs in order 0/1/3/2, cuts 8/20/32, four serving slots/two groups. No separate MTP. See the [measured trial and LAN handoff](docs/profiles/QWEN4_HERETIC_20261204_CUDA74_RETRY.md). Recheck live status rather than rerunning near-1M or trusting a prior slot/resource measurement. The prior one-slot near-1M result does not prove concurrent full windows.
 - **[24] / low [12]**: retain the frozen Unsloth IQ4_XS/Q8 PLE/projection/BF16 CPU vision/MTP3/two-slot profile, separate 524,288 YaRN2 state and 65,536 browser output default. The API stays uncapped by default: 65,536 is not a hard clamp or guaranteed generation length. Do not overwrite old native state or model-specific UI preferences.
 - Swift remains the installation default. SC117 [7]/[18] remains the bounded two-slot .46 trial. [21]–[23] are not selectable; retain their exact owned-stop detection and bundle/approval dependencies. Keep retired Orca, DeepSeek, TensorSharp and older model routes out of the menu; don't redownload assets based on an archived report.
 
