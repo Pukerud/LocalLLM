@@ -1,8 +1,12 @@
 # LocalLLM — Swift, SC117, Unsloth V3.1 and Qwen4
 
-HostLLM and Hive custom-miner profiles for `.69`: four RTX 3090s and approximately 128 GB RAM. **Swift remains the installation default. Unsloth app0.2.20/engine0.1.66 Hive [24]/low [12] remains selected with 524,288 context via YaRN2, two slots, a 65,536 web-UI default and no API output cap.** The last handoff verified it running with OSN active; rentals take priority over availability.
+HostLLM and Hive custom-miner profiles for `.69`: four RTX 3090s and approximately 128 GB RAM. **Swift remains the installation default. Unsloth app0.2.20/engine0.1.66 Hive [24]/low [12] retains 524,288 context via YaRN2, two slots, a 65,536 web-UI default and no API output cap.** Rentals take priority over availability.
 
-## Latest — 2026-12-04, Qwen4 Heretic Q8 staging
+## Latest — 2026-12-04, Qwen4 live baseline and GPU fault
+
+The exact Q8 file and pack verified. **[25]** passed live text, swapped BF16 vision and a 65,527-token retrieval on one isolated Hive-owned slot. A two-card GPU bus fault during ~262K prefill ended qualification before any tuning or multiple slots. **[25] remains selected but locked, inference is down, OSN stayed active.** Failed inventory blocked [24] rollback; no reset, reboot or retry queued. See [live/fault results](QWEN4_HERETIC_20261204_LIVE.md).
+
+## Earlier — 2026-12-04, Qwen4 Heretic Q8 staging
 
 **[25]/low [13] is installed but locked.** The isolated Strata 0.1.73 `q4_lite` build from PR #7774 and BF16 CPU vision passed offline checks. The exact 59.40 GB Q8_0 model still needed download/checksum and full pack validation at this checkpoint. Native 1,048,576 context is configured, not GPU-qualified. No GPU load, measured speed, concurrent-slot capacity or normal-Hive activation for [25] yet. [21]–[23]/low [9]–[11] are retired from selection; their files, histories and owned-stop detection remain. See [staging report](QWEN4_HERETIC_20261204.md) and [qualification plan](QWEN4_HERETIC_20261204_PLAN.md).
 

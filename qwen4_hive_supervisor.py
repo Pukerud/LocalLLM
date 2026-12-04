@@ -18,9 +18,12 @@ import strata_v0213_activation as A
 def coordinate():
     if os.geteuid()!=0 or os.readlink(S.CURRENT)!='profiles/'+P.HIVE_PROFILE:
         raise E.SafetyError('Qwen4 wrapper requires normal root-owned Hive selection')
-    P.authorize_activation()
+    grant=P.authorize_activation()
+    commissioning=grant['phase']=='hive-commissioning'
+    port,root=(P.BENCH_PORT,P.TRIAL_HOME) if commissioning else (8080,P.STATE_HOME)
     P.preflight()
-    A.hardware();E.launch_gate(8080)
+    A.hardware();E.launch_gate(port)
+    if P.authorize_activation()!=grant:raise E.SafetyError('Hive commissioning grant changed before the wrapper start')
     if H.read_lease() is not None or E.active_engine()!='none' or not H.RUN.is_file() or H.RUN.is_symlink() or H.STOP.exists() or H.STOP.is_symlink():
         raise E.SafetyError('Hive marker/lease/ownership gate refused; nothing was stopped')
     os.umask(0o022)
@@ -30,7 +33,7 @@ def coordinate():
     signed=hashlib.sha256(token.encode()).hexdigest()
     # Do not use a secret from an inherited environment. The per-run token only exists for this owned family.
     env=P.cpu_environment();env.pop('CUDA_VISIBLE_DEVICES')
-    env.update(STRATA_STATE_ROOT=str(P.STATE_HOME),HIVE_STRATA_LAUNCH_ID=token)
+    env.update(STRATA_STATE_ROOT=str(root),HIVE_STRATA_LAUNCH_ID=token)
     base=['/usr/sbin/runuser','-u','user','--','/usr/bin/python3','-B',str(P.REPO/'qwen4_heretic_strata_launcher.py')]
     def signal_request(_sig,_frame):
         nonlocal pending
@@ -55,7 +58,7 @@ def coordinate():
                 case_error=exc
                 stopping=True
             poll_at=time.monotonic()+5
-        path=P.STATE_HOME/'server.json'
+        path=root/'server.json'
         try:
             state=P.checked_json(path,1000,private=True)
         except FileNotFoundError:
@@ -63,7 +66,7 @@ def coordinate():
         if state is not None:
             ident=state.get('identity',{})
             live=E.proc(ident.get('pid',0))
-            if live is not None and (state.get('profile'),state.get('runtime_version'),state.get('port'),state.get('hive_launch_id_sha256'),ident.get('uid'))==(P.PROFILE,P.VERSION,8080,signed,1000):
+            if live is not None and (state.get('profile'),state.get('runtime_version'),state.get('port'),state.get('hive_launch_id_sha256'),ident.get('uid'))==(P.PROFILE,P.VERSION,port,signed,1000):
                 L._verified_hive_process_parent(ident,token,state.get('hive_launcher_identity'))
                 if locked_identity and not E.same_process(locked_identity,ident):
                     raise E.SafetyError('Qwen4 frontend birth/executable/argv changed; no replacement stop')

@@ -124,7 +124,8 @@ def native66_authorized():
 def qwen4_authorized():
     try:
         import qwen4_heretic_profile as Q
-        return Q.authorize_activation()['case']
+        grant=Q.authorize_activation()
+        return grant['case'] if grant['phase']=='normal-hive' else None
     except (SafetyError, OSError, ValueError):
         return None
 

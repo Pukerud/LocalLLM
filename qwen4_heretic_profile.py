@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import stat
 import subprocess
+import time
 
 from engine_safety import SafetyError
 import fetch_qwen4_heretic_q8 as F
@@ -39,7 +40,7 @@ SCOPE = 'OPERATOR-APPROVED-QWEN4-HERETIC-Q8-NATIVE1M-20261204'
 POLICIES = ('qwen4_heretic_profile.py','qwen4_heretic_strata_launcher.py','qwen4_heretic_overlay.py',
             'qwen4_heretic_prepare.py','qwen4_hive_supervisor.py','prepare_qwen4_heretic_runtime.sh','fetch_qwen4_heretic_q8.py',
             'strata_launcher.py','engine_safety.py','hosting_lifecycle.py','strata_v0213_activation.py',
-            'hive_profile_switch.py','qualify_qwen4_heretic.py','tests/qwen4_heretic_client.py',
+            'hive_profile_switch.py','qualify_qwen4_heretic.py','commission_qwen4_hive.py','tests/qwen4_heretic_client.py',
             'hive-llm-miner/profiles/'+PROFILE+'/h-run.sh')
 # Test candidates change only scheduling / placement / verified draft settings. No degree of precision,
 # layer, context, expert route, n-gram or image encoder is replaced across arms.
@@ -172,6 +173,14 @@ def contract(case, *, trial=False, lease=None, boot_id=None):
             'policy':{p:F.digest(REPO/p) for p in POLICIES}}
 
 
+def commissioning_contract(case,deadline,*,boot_id):
+    # Ordinary Hive owns this one bounded launch, but no unverified LAN service or data reuse.
+    c=contract(case)
+    c.update(phase='hive-commissioning',boot=boot_id,deadline_monotonic=deadline,
+             configurations={case:configuration(case,trial=True)})
+    return c
+
+
 def authorize_activation(*, trial=False, lease=None):
     path = TRIAL_APPROVAL if trial else APPROVAL
     try:
@@ -182,7 +191,14 @@ def authorize_activation(*, trial=False, lease=None):
         grant = checked_json(path,0)
         if (not trial and grant.get('case') not in CASES) or (trial and (not lease or grant.get('boot')!=boot())):
             raise SafetyError('Qwen4 approval scope differs')
-        if grant != contract(grant['case'], trial=trial, lease=lease, boot_id=boot() if trial else None):
+        if not trial and grant.get('phase')=='hive-commissioning':
+            until=grant.get('deadline_monotonic');now=time.monotonic()
+            if type(until) is not int or not now<until<=now+7200:
+                raise SafetyError('Bounded Qwen4 commissioning approval expired or changed')
+            expected=commissioning_contract(grant['case'],until,boot_id=boot())
+        else:
+            expected=contract(grant['case'],trial=trial,lease=lease,boot_id=boot() if trial else None)
+        if grant!=expected:
             raise SafetyError('Qwen4 exact runtime/config/lease approval differs')
         return grant
     except (OSError,ValueError,TypeError,KeyError) as exc:

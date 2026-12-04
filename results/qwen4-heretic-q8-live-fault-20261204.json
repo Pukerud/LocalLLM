@@ -1,0 +1,130 @@
+{
+  "data": {
+    "compat_tensors_exact": 80,
+    "compat_tensors_rounded": 2,
+    "full_sha256_matched": true,
+    "inventory": {
+      "fused_tensors_split": 140,
+      "q8_engram_bytes": 21760487424,
+      "q8_expert_tensors": 120,
+      "shape": "40\u00d72048, 256 experts top 8",
+      "trunk_bytes_verified": 37631218176,
+      "trunk_tensors": 1021
+    },
+    "main_sha256": "ea8d8436010048759950f20954f78be20a5fea315982053ec70a0609f214a0ab",
+    "main_size": 59402710752,
+    "pack_verified": true,
+    "publisher": "synthetic0x/Qwen4-35B-A3B-Heretic-GGUF",
+    "revision": "b5c965ca66e7d3dc12d1278b30ccd7639b48b82f"
+  },
+  "fault": {
+    "amd_vi_io_page_fault": true,
+    "cause": "unknown",
+    "max_temperature_c": 72,
+    "min_available_ram_mib": 70662,
+    "min_free_vram_mib": [
+      11712,
+      11556,
+      11712,
+      11037
+    ],
+    "n_resource_samples": 88,
+    "native_error": "prefill: the layer split's hand-off: unspecified launch failure",
+    "node_reboot_required": true,
+    "utc": "2026-12-04T11:06:45Z",
+    "xid79_pci": [
+      "04:00.0",
+      "08:00.0"
+    ]
+  },
+  "features": {
+    "high_reasoning_2021": true,
+    "host_origin_refused": true,
+    "key_free": true,
+    "ordered_images_distinguished": true,
+    "structured_json": true,
+    "synthetic_tool_callback": true,
+    "text_63": true
+  },
+  "lifecycle": {
+    "api_serving": false,
+    "automatic_retry_queued": false,
+    "candidate_locked": true,
+    "manual_reset_or_reboot_done": false,
+    "osn_active": true,
+    "prior_24_preserved": true,
+    "prior_selection_restored": false,
+    "renter_stopped": false,
+    "rollback_blocked_by_unavailable_inventory": true,
+    "selected_high": 25,
+    "selected_low": 13,
+    "test_worker_or_lease_or_journal_pending": false,
+    "trial_grant_revoked": true
+  },
+  "matched_single_slot_speed": [
+    {
+      "decode_median_tok_s": 125.5,
+      "input_tokens": 3508,
+      "observed_kv_reuse": 0,
+      "output_tokens_each": 128,
+      "pp_median_tok_s": 5048.9,
+      "repetitions": 3,
+      "ttft_median_s": 0.7145498889731243,
+      "wall_median_s": 1.7237845589406788
+    },
+    {
+      "decode_median_tok_s": 117.2,
+      "input_tokens": 28588,
+      "observed_kv_reuse": 0,
+      "output_tokens_each": 128,
+      "pp_median_tok_s": 10662.0,
+      "repetitions": 3,
+      "ttft_median_s": 2.713248733081855,
+      "wall_median_s": 3.798048425000161
+    }
+  ],
+  "not_tested": [
+    "512K or near-1M completion",
+    "tuning comparison",
+    "multislot",
+    "soak",
+    "LAN/production Qwen4"
+  ],
+  "observed_utc": "2026-12-04T11:10:07.762992+00:00",
+  "regression": {
+    "local_tests": 664,
+    "shell_suites": 8,
+    "skipped": 4,
+    "targeted_upstream_cpu_tests": 21
+  },
+  "result": "BASELINE_PARTLY_VERIFIED_THEN_HARDWARE_FAULT",
+  "retrieval": {
+    "capacity_run_completed": false,
+    "failed_actual_input_tokens": null,
+    "failed_target": 262144,
+    "near_1m_observed": false,
+    "passed": {
+      "finish": "stop",
+      "input_tokens": 65527,
+      "kv_reuse": 0,
+      "ordered_codes": 4,
+      "output_tokens": 29,
+      "pp_tok_s": 10420.6,
+      "wall_s": 6.549167071003467
+    }
+  },
+  "run": "hive-loopback-293352bdd59e",
+  "runtime": {
+    "bind": "127.0.0.1:18080",
+    "configured_context": 1048576,
+    "engine": "0.1.73",
+    "engine_source": "ac85058cad203cbd5aa2ea726fe2156a162eb0ef",
+    "explicit_separate_mtp_loaded": false,
+    "frontend_source": "411887d787fba198e1753dae8a2aa558e6eec40c",
+    "loaded_context": 1048576,
+    "loaded_slots": 1,
+    "native_shape": "q4_lite",
+    "normal_hive_ownership_verified": true,
+    "uid": 1000
+  }
+}

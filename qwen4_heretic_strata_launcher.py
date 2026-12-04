@@ -46,20 +46,42 @@ def capacity(pre_spawn):
         raise E.SafetyError('Qwen4 memory/temperature headroom guard refused; no hardware settings changed')
 
 
-def variant(state, trial):
+def require_trial_coordination(port,lease_id):
+    L.require_q4ks_candidate_lease(port,lease_id)
+    if (not H.STOP.is_file() or H.STOP.is_symlink() or H.RUN.exists() or H.RUN.is_symlink() or
+            os.readlink('/hive/miners/custom/llm-hosting/current')!='profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166' or
+            H.service_state()!='active'):
+        raise E.SafetyError('Isolated Qwen4 trial lost ordinary Hive coordination before startup')
+
+
+def variant(state, trial, commissioning=False):
     if state is None:
         return
-    expected_port=P.BENCH_PORT if trial else 8080
+    expected_port=P.BENCH_PORT if trial or commissioning else 8080
     if (state.get('profile'),state.get('runtime_version'),state.get('port'),state.get('source_commit')) != (
             P.PROFILE,P.VERSION,expected_port,P.O.SOURCE_PIN) or state.get('identity',{}).get('uid')!=1000:
         raise E.SafetyError('Wrong Qwen4 profile/runtime/owner/port, no process stopped')
     if trial:
         L.require_q4ks_candidate_lease(expected_port,state.get('hosting_lease_id'))
-    elif not state.get('hive_launch_id_sha256') or not os.environ.get('HIVE_STRATA_LAUNCH_ID'):
+    elif bool(state.get('hive_commissioning'))!=commissioning or not state.get('hive_launch_id_sha256') or not os.environ.get('HIVE_STRATA_LAUNCH_ID'):
         raise E.SafetyError('Qwen4 owned stop requires its actual inherited Hive token')
 
 
+def await_stock_hive_authorization(port, *, cancelled, timeout=15):
+    # miner-run can start h-run before the parent publishes cur_miner. Wait for
+    # the missing file only; the actual UID1000 still applies the complete gate.
+    until=time.monotonic()+timeout
+    while True:
+        if cancelled() or H.STOP.exists() or H.STOP.is_symlink() or not H.RUN.is_file() or H.RUN.is_symlink():
+            raise E.SafetyError('Owned Hive launch cancelled while awaiting its stock selection metadata')
+        if L.HIVE_CUR_MINER.is_symlink() or L.HIVE_CUR_MINER.exists() or time.monotonic()>=until:
+            return L.require_q4ks_candidate_authorization(port)
+        time.sleep(.15)
+
+
 def start(args, state_root, lock):
+    commissioning=False
+    grant=None
     if args.trial:
         case=args.trial
         inherited=H.inherited_launch_reservation_fd()
@@ -67,19 +89,24 @@ def start(args, state_root, lock):
         if inherited is None or not lease_id:
             raise E.SafetyError('Qwen4 trial requires its own inherited serialized reservation')
         P.authorize_activation(trial=True,lease=lease_id)
-        L.require_q4ks_candidate_lease(P.BENCH_PORT,lease_id)
+        require_trial_coordination(P.BENCH_PORT,lease_id)
         token=None
     else:
-        case=P.authorize_activation()['case']
+        grant=P.authorize_activation()
+        case=grant['case']
+        commissioning=(grant['phase']=='hive-commissioning')
         lease_id=None
-        claim=L.require_q4ks_candidate_authorization(8080)
+        claim=await_stock_hive_authorization(P.BENCH_PORT if commissioning else 8080,cancelled=lambda:args.interrupted)
         token=claim['launch_id']
         if os.readlink('/hive/miners/custom/llm-hosting/current')!='profiles/'+P.HIVE_PROFILE:
             raise E.SafetyError('Current Hive pointer is not Qwen4')
-    cfg=P.configuration(case,trial=bool(args.trial));port=cfg['port'];slots=cfg['parallel']
+    isolated=bool(args.trial or commissioning)
+    if state_root!=(P.TRIAL_HOME if isolated else P.STATE_HOME):
+        raise E.SafetyError('Grant and isolated Qwen4 state namespace disagree')
+    cfg=P.configuration(case,trial=isolated);port=cfg['port'];slots=cfg['parallel']
     groups=P.CASES[case][1]
     api_key=L.consume_api_key()
-    if args.trial and api_key:
+    if isolated and api_key:
         raise E.SafetyError('No API keys are used in the private loopback tests')
     headers={'Authorization':'Bearer '+api_key} if api_key else {}
     save=None;proc_state=None;child=None;identity=None
@@ -94,9 +121,10 @@ def start(args, state_root, lock):
         P.ready(full=True)
         if args.trial:
             P.authorize_activation(trial=True,lease=lease_id)
-            L.require_q4ks_candidate_lease(port,lease_id)
+            require_trial_coordination(port,lease_id)
         else:
-            P.authorize_activation()
+            if P.authorize_activation()!=grant:
+                raise E.SafetyError('Ordinary Hive launch grant changed before spawn')
             if L.require_q4ks_candidate_authorization(port)['launch_id']!=token:
                 raise E.SafetyError('Normal Hive launch authorization changed')
         if E.active_engine()!='none':
@@ -122,7 +150,7 @@ def start(args, state_root, lock):
             identity=L.capture_spawn_identity(child,P.PYTHON,cmd,timeout=4)
             proc_state={'identity':identity,'profile':P.PROFILE,'runtime_version':P.VERSION,
                         'source_commit':P.O.SOURCE_PIN,'port':port,'log':str(log),'config':str(private),
-                        'parallel':slots,'batch_groups':groups,'recipe':case,
+                        'parallel':slots,'batch_groups':groups,'recipe':case,'hive_commissioning':commissioning,
                         'allowed_executables':[str(P.PYTHON.resolve()),str(P.ENGINE),str(P.VISION)]}
             if token:
                 proc_state['hive_launcher_identity']=L._verified_hive_process_parent(identity,token)
@@ -156,12 +184,15 @@ def start(args, state_root, lock):
                     current=L.read_state()
                     if current is None or not E.same_process(current['identity'],identity) or current.get('stop_requested'):
                         break
-                    variant(current,bool(args.trial))
+                    variant(current,bool(args.trial),commissioning)
                     if token:
                         L.require_hive_launch_identity(current)
                         L.require_q4ks_candidate_authorization(port)
+                        if commissioning and P.authorize_activation()!=grant:
+                            raise E.SafetyError('Ordinary Hive commissioning grant changed or expired')
                     else:
                         P.authorize_activation(trial=True,lease=lease_id)
+                        require_trial_coordination(port,lease_id)
                     L.runtime_gate(current)
                     capacity(False)
                 next_guard=time.monotonic()+3
@@ -202,9 +233,10 @@ def main():
         P.state_check(P.STATE_HOME)
         P.state_check(P.TRIAL_HOME)
         print(READY);return
-    state=P.TRIAL_HOME if a.trial or a.stop_trial else P.STATE_HOME
+    state=E.strata_state()
+    if (a.trial or a.stop_trial) and state!=P.TRIAL_HOME:
+        raise E.SafetyError('Qwen4 isolated state required')
     P.state_check(state)
-    if E.strata_state()!=state:raise E.SafetyError('Qwen4 exact state namespace required')
     a.interrupted=False
     def interrupt(_signum,_frame):
         a.interrupted=True
@@ -214,7 +246,7 @@ def main():
     with (state/'lifecycle.lock').open('a') as lock:
         current=L.acquire_action_lock(lock,stopping=a.stop)
         if a.stop:
-            variant(current,a.stop_trial)
+            variant(current,a.stop_trial,state==P.TRIAL_HOME and not a.stop_trial)
             L.stop(expected=current)
         else:
             start(a,state,lock)

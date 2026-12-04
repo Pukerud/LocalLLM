@@ -34,7 +34,7 @@ profile_label() {
         iq3_s-sc117-abliterated-ple-q8-2slot-v0146) printf '%s' 'SC117 Q8 PLE - Strata .46 / unqualified' ;;
         qwen4-35b-a3b-heretic-q8)
             if /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
-              /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import qwen4_heretic_profile as C;C.authorize_activation()' >/dev/null 2>&1; then
+              /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import qwen4_heretic_profile as C;raise SystemExit(C.authorize_activation()["phase"] != "normal-hive")' >/dev/null 2>&1; then
                 printf '%s' 'Qwen4 Heretic Q8_0 - native 1M / BF16 CPU vision / VERIFIED'
             else
                 printf '%s' 'Qwen4 Heretic Q8_0 - native 1M / BF16 CPU vision / LOCKED'

@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import signal
 import stat
 import statistics
@@ -28,6 +29,10 @@ CLIENT=P.REPO/'tests/qwen4_heretic_client.py'
 LAUNCH=P.REPO/'qwen4_heretic_strata_launcher.py'
 OLD=S.v3166.HIVE_PROFILE
 STOP_REQUESTED=False
+HIVE_ENV_PATHS={'RIG_CONF':'/hive-config/rig.conf','WALLET_CONF':'/hive-config/wallet.conf',
+                'BUSID_FILE':'/hive-config/busid.conf','RUNNING_FLAG':'/run/hive/MINER_RUN',
+                'NVIDIA_OC_CONF':'/hive-config/nvidia-oc.conf','GPU_DETECT_JSON':'/run/hive/gpu-detect.json'}
+HIVE_HELPERS={'colors':'/hive/bin/colors','miner-run':'/hive/bin/miner-run','nvidia-oc':'/hive/sbin/nvidia-oc'}
 
 
 def mark_stop(_signum,_frame):
@@ -76,7 +81,7 @@ def owner_listener(st,port):
         raise E.SafetyError('Actual UID1000 could not prove ownership of the expected API listener')
 
 
-def token_proof(st,wrappers):
+def token_proof(st,wrappers,port=8080):
     ident=st['identity'];pid=ident['pid']
     if ident.get('uid')!=1000 or not E.same_process(ident,E.proc(pid)) or not S.belongs_to_wrapper(ident,wrappers):
         raise E.SafetyError('Live service is not the exact owned Hive frontend')
@@ -84,13 +89,13 @@ def token_proof(st,wrappers):
     if len(vals)!=1 or hashlib.sha256(vals[0].encode()).hexdigest()!=st.get('hive_launch_id_sha256'):
         raise E.SafetyError('Hive launch token was not proven from its actual process')
     L._verified_hive_process_parent(ident,vals[0],st['hive_launcher_identity'])
-    owner_listener(st,8080)
+    owner_listener(st,port)
     return ident
 
 
-def naturally_idle():
-    running=Q.local_get('metrics',8080)['live']
-    if any(type(running.get(k)) is not int or running[k]!=0 for k in ('running','queued')) or H.active_api_connections(8080):
+def naturally_idle(port=8080):
+    running=Q.local_get('metrics',port)['live']
+    if any(type(running.get(k)) is not int or running[k]!=0 for k in ('running','queued')) or H.active_api_connections(port):
         raise E.SafetyError('Live requests/connections present; they were not interrupted')
 
 
@@ -134,7 +139,17 @@ def selector_reservation():
             yield
 
 
+def require_miner_environment():
+    # The stock miner script uses these exported paths to remove/publish its real markers.
+    # Never invoke it in a stripped environment that could stop a screen yet leave MINER_RUN.
+    if (any(os.environ.get(k)!=v for k,v in HIVE_ENV_PATHS.items()) or
+            any(shutil.which(k)!=v for k,v in HIVE_HELPERS.items()) or
+            any(not x.startswith('/') for x in os.environ.get('PATH','').split(':'))):
+        raise E.SafetyError('Normal Hive miner command environment not verified; nothing stopped')
+
+
 def begin(runid):
+    require_miner_environment()
     # Verify full bytes as UID1000 with GPUs hidden before stopping the normal miner.
     health_gate();P.preflight(offline=True,full=True)
     with selector_reservation():
@@ -327,5 +342,7 @@ if __name__=='__main__':
     os.umask(0o022)
     for s in (signal.SIGINT,signal.SIGTERM):signal.signal(s,mark_stop)
     try:qualify('qualification-'+secrets.token_hex(6))
+    except subprocess.TimeoutExpired as exc:
+        ap.exit(1,f'BLOCKED: owned operation exceeded its {exc.timeout}s deadline; see private stage evidence\n')
     except (E.SafetyError,OSError,ValueError,subprocess.SubprocessError) as exc:
         ap.exit(1,f'BLOCKED: {exc}\n')

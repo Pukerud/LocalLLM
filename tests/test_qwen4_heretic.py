@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import engine_safety as E
@@ -52,11 +52,18 @@ class Heretic(unittest.TestCase):
             auth.assert_called_once();inspect.assert_not_called();run.assert_not_called()
 
     def test_full_offline_verification_precedes_any_lock_or_hive_drain(self):
-        with patch.object(Q,'health_gate'), patch.object(P,'preflight',side_effect=E.SafetyError('missing bytes')) as verify, \
+        with patch.object(Q,'require_miner_environment'),patch.object(Q,'health_gate'), \
+                patch.object(P,'preflight',side_effect=E.SafetyError('missing bytes')) as verify, \
                 patch.object(Q,'selector_reservation') as selector,patch.object(S,'stop_owned_v31') as stop:
             with self.assertRaisesRegex(E.SafetyError,'missing bytes'): Q.begin('fixture')
             verify.assert_called_once_with(offline=True,full=True)
             selector.assert_not_called();stop.assert_not_called()
+
+    def test_stripped_miner_command_environment_refuses_before_mutation(self):
+        with patch.dict(Q.os.environ,{'PATH':'/usr/bin:/bin'},clear=True), \
+                patch.object(Q,'health_gate') as health,patch.object(S,'stop_owned_v31') as stop:
+            with self.assertRaisesRegex(E.SafetyError,'miner command environment'):Q.begin('fixture')
+            health.assert_not_called();stop.assert_not_called()
 
     def test_range_resume_uses_only_the_exact_missing_bytes(self):
         class Response(io.BytesIO):
@@ -132,6 +139,32 @@ class Heretic(unittest.TestCase):
             with self.assertRaises(E.SafetyError):P.authorize_activation(trial=True,lease='b'*64)
         with patch.object(P,'checked_json',return_value={'phase':'qualification','case':'base'}),patch.object(P,'contract',return_value={'phase':'normal-hive','case':'base'}):
             with self.assertRaises(E.SafetyError):P.authorize_activation()
+
+    def test_stock_hive_selection_waits_only_for_missing_metadata_then_checks_real_gate(self):
+        selection=Mock();selection.is_symlink.return_value=False;selection.exists.side_effect=[False,True]
+        stop=Mock();stop.exists.return_value=False;stop.is_symlink.return_value=False
+        run=Mock();run.is_file.return_value=True;run.is_symlink.return_value=False
+        with patch.object(L.H,'RUN',run),patch.object(L.H,'STOP',stop),patch.object(L.L,'HIVE_CUR_MINER',selection), \
+                patch.object(L.L,'require_q4ks_candidate_authorization',return_value={'launch_id':'fixture'}) as gate, \
+                patch.object(L.time,'sleep') as sleep:
+            self.assertEqual(L.await_stock_hive_authorization(P.BENCH_PORT,cancelled=lambda:False),{'launch_id':'fixture'})
+            sleep.assert_called_once();gate.assert_called_once_with(P.BENCH_PORT)
+            gate.reset_mock()
+            with self.assertRaisesRegex(E.SafetyError,'cancelled'):L.await_stock_hive_authorization(P.BENCH_PORT,cancelled=lambda:True)
+            gate.assert_not_called()
+
+    def test_commissioning_is_loopback_expiring_and_binds_current_boot(self):
+        with patch.object(P,'contract',return_value={'case':'base'}):
+            receipt=P.commissioning_contract('base',3100,boot_id='this-boot')
+        self.assertEqual(receipt['configurations']['base'],P.configuration('base',trial=True))
+        self.assertEqual(receipt['phase'],'hive-commissioning')
+        for now,boot,want in [(1000,'this-boot',True),(3100,'this-boot',False),(1000,'other-boot',False)]:
+            with self.subTest(now=now,boot=boot),patch.object(P,'checked_json',return_value=receipt), \
+                    patch.object(P,'contract',return_value={'case':'base'}),patch.object(P,'boot',return_value=boot), \
+                    patch.object(P.time,'monotonic',return_value=now):
+                if want:self.assertEqual(P.authorize_activation(),receipt)
+                else:
+                    with self.assertRaises(E.SafetyError):P.authorize_activation()
 
     def test_no_reuse_of_flash_next_projection_or_existing_environs(self):
         env=P.serving_environment(P.STATE_HOME,'fixture')
