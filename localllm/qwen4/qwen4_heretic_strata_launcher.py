@@ -29,9 +29,9 @@ def local_get(path,port,headers=None):
         return json.load(res)
 
 
-def normalized_health(port, slots, headers=None):
+def normalized_health(port, slots, headers=None, *, version=P.VERSION):
     status=local_get('v1/status',port,headers)
-    if (status.get('loaded') is not True or status.get('model')!=P.PROFILE or status.get('engine')!=P.VERSION or
+    if (status.get('loaded') is not True or status.get('model')!=P.PROFILE or status.get('engine')!=version or
             status.get('context',{}).get('max_positions')!=P.CONTEXT or status.get('concurrency',{}).get('serving')!=slots):
         raise E.SafetyError('Loaded Qwen4 engine, native 1M or slots differ from the exact profile')
     return status
@@ -57,9 +57,14 @@ def require_trial_coordination(port,lease_id):
 def variant(state, trial, commissioning=False):
     if state is None:
         return
-    expected_port=P.BENCH_PORT if trial or commissioning else 8080
-    if (state.get('profile'),state.get('runtime_version'),state.get('port'),state.get('source_commit')) != (
-            P.PROFILE,P.VERSION,expected_port,P.O.SOURCE_PIN) or state.get('identity',{}).get('uid')!=1000:
+    isolated=bool(trial or commissioning)
+    case=state.get('recipe')
+    version,source,engine=P.case_runtime(case)
+    expected_port=P.BENCH_PORT if isolated else 8080
+    if ((state.get('profile'),state.get('runtime_version'),state.get('port'),state.get('source_commit')) != (
+            P.PROFILE,version,expected_port,source) or state.get('identity',{}).get('uid')!=1000 or
+            (case in P.C74.CASES and (trial or P.case_state(case,isolated)!=E.strata_state() or
+             state.get('allowed_executables')!=[str(P.PYTHON.resolve()),str(engine),str(P.VISION)]))):
         raise E.SafetyError('Wrong Qwen4 profile/runtime/owner/port, no process stopped')
     if trial:
         L.require_q4ks_candidate_lease(expected_port,state.get('hosting_lease_id'))
@@ -101,10 +106,11 @@ def start(args, state_root, lock):
         if os.readlink('/hive/miners/custom/llm-hosting/current')!='profiles/'+P.HIVE_PROFILE:
             raise E.SafetyError('Current Hive pointer is not Qwen4')
     isolated=bool(args.trial or commissioning)
-    if state_root!=(P.TRIAL_HOME if isolated else P.STATE_HOME):
+    if state_root!=P.case_state(case,isolated):
         raise E.SafetyError('Grant and isolated Qwen4 state namespace disagree')
     cfg=P.configuration(case,trial=isolated);port=cfg['port'];slots=cfg['parallel']
-    groups=P.CASES[case][1]
+    groups=P.case_recipe(case)[1]
+    version,source,engine=P.case_runtime(case)
     api_key=L.consume_api_key()
     if isolated and api_key:
         raise E.SafetyError('No API keys are used in the private loopback tests')
@@ -118,7 +124,7 @@ def start(args, state_root, lock):
             raise E.SafetyError('Another LLM exists; Qwen4 will not start')
         E.launch_gate(port)
         print('Checking exact model/runtime/vision bytes before spawn.',flush=True)
-        P.ready(full=True)
+        P.case_ready(case,full=True)
         if args.trial:
             P.authorize_activation(trial=True,lease=lease_id)
             require_trial_coordination(port,lease_id)
@@ -148,10 +154,10 @@ def start(args, state_root, lock):
                 child=subprocess.Popen(cmd,cwd=P.SOURCE,env=P.serving_environment(state_root,token),
                                        stdout=out,stderr=subprocess.STDOUT,start_new_session=True)
             identity=L.capture_spawn_identity(child,P.PYTHON,cmd,timeout=4)
-            proc_state={'identity':identity,'profile':P.PROFILE,'runtime_version':P.VERSION,
-                        'source_commit':P.O.SOURCE_PIN,'port':port,'log':str(log),'config':str(private),
+            proc_state={'identity':identity,'profile':P.PROFILE,'runtime_version':version,
+                        'source_commit':source,'port':port,'log':str(log),'config':str(private),
                         'parallel':slots,'batch_groups':groups,'recipe':case,'hive_commissioning':commissioning,
-                        'allowed_executables':[str(P.PYTHON.resolve()),str(P.ENGINE),str(P.VISION)]}
+                        'allowed_executables':[str(P.PYTHON.resolve()),str(engine),str(P.VISION)]}
             if token:
                 proc_state['hive_launcher_identity']=L._verified_hive_process_parent(identity,token)
                 proc_state['hive_launch_id_sha256']=hashlib.sha256(token.encode()).hexdigest()
@@ -198,9 +204,9 @@ def start(args, state_root, lock):
                 next_guard=time.monotonic()+3
             if not ready:
                 try:
-                    normalized_health(port,slots,headers)
+                    normalized_health(port,slots,headers,version=version)
                     L.require_frontend_listener(proc_state,port)
-                    L.verify_batch_groups(proc_state,P.VERSION,slots,groups)
+                    L.verify_batch_groups(proc_state,version,slots,groups)
                 except (urllib.error.URLError,TimeoutError,ConnectionError):
                     if time.monotonic()>=deadline:
                         raise E.SafetyError('Qwen4 did not expose the expected loaded API before the deadline')
@@ -222,16 +228,19 @@ def main():
     g.add_argument('--trial',choices=P.CASES)
     ap.add_argument('--stop-trial',action='store_true')
     ap.add_argument('--full-readiness',action='store_true')
+    ap.add_argument('--case-ready',choices=(*P.CASES,*P.C74.CASES))
     a=ap.parse_args()
     if a.stop_trial and not a.stop:ap.error('--stop-trial requires --stop')
-    if a.full_readiness and not a.check_ready:ap.error('--full-readiness requires --check-ready')
+    if (a.full_readiness or a.case_ready) and not a.check_ready:ap.error('Readiness options require --check-ready')
     if os.geteuid()!=1000 or Path.home()!=P.HOME:raise E.SafetyError('Qwen4 launcher requires actual UID1000')
     os.umask(0o077)
     if a.check_ready:
         if os.environ.get('CUDA_VISIBLE_DEVICES')!='':raise E.SafetyError('Readiness requires GPUs hidden')
-        P.ready(full=a.full_readiness)
-        P.state_check(P.STATE_HOME)
-        P.state_check(P.TRIAL_HOME)
+        P.case_ready(a.case_ready,full=a.full_readiness)
+        P.state_check(P.case_state(a.case_ready,False))
+        P.state_check(P.case_state(a.case_ready,True))
+        if a.case_ready in P.C74.CASES:
+            P.C74.cpu_probe({**P.cpu_environment(),'LD_LIBRARY_PATH':str(P.TOOLKIT/'lib64')})
         print(READY);return
     state=E.strata_state()
     if (a.trial or a.stop_trial) and state!=P.TRIAL_HOME:
@@ -246,7 +255,7 @@ def main():
     with (state/'lifecycle.lock').open('a') as lock:
         current=L.acquire_action_lock(lock,stopping=a.stop)
         if a.stop:
-            variant(current,a.stop_trial,state==P.TRIAL_HOME and not a.stop_trial)
+            variant(current,a.stop_trial,state in (P.TRIAL_HOME,P.CUDA74_TRIAL_HOME) and not a.stop_trial)
             L.stop(expected=current)
         else:
             start(a,state,lock)

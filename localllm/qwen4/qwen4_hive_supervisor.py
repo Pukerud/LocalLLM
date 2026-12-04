@@ -20,8 +20,11 @@ def coordinate():
         raise E.SafetyError('Qwen4 wrapper requires normal root-owned Hive selection')
     grant=P.authorize_activation()
     commissioning=grant['phase']=='hive-commissioning'
-    port,root=(P.BENCH_PORT,P.TRIAL_HOME) if commissioning else (8080,P.STATE_HOME)
-    P.preflight()
+    case=grant['case']
+    port=P.BENCH_PORT if commissioning else 8080
+    root=P.case_state(case,commissioning)
+    version, source, _=P.case_runtime(case)
+    P.preflight(case=case)
     A.hardware();E.launch_gate(port)
     if P.authorize_activation()!=grant:raise E.SafetyError('Hive commissioning grant changed before the wrapper start')
     if H.read_lease() is not None or E.active_engine()!='none' or not H.RUN.is_file() or H.RUN.is_symlink() or H.STOP.exists() or H.STOP.is_symlink():
@@ -66,7 +69,7 @@ def coordinate():
         if state is not None:
             ident=state.get('identity',{})
             live=E.proc(ident.get('pid',0))
-            if live is not None and (state.get('profile'),state.get('runtime_version'),state.get('port'),state.get('hive_launch_id_sha256'),ident.get('uid'))==(P.PROFILE,P.VERSION,port,signed,1000):
+            if live is not None and (state.get('profile'),state.get('runtime_version'),state.get('source_commit'),state.get('recipe'),state.get('port'),state.get('hive_launch_id_sha256'),ident.get('uid'))==(P.PROFILE,version,source,case,port,signed,1000):
                 L._verified_hive_process_parent(ident,token,state.get('hive_launcher_identity'))
                 if locked_identity and not E.same_process(locked_identity,ident):
                     raise E.SafetyError('Qwen4 frontend birth/executable/argv changed; no replacement stop')

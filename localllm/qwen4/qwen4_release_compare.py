@@ -1,0 +1,431 @@
+#!/usr/bin/env python3
+"""Explicit, bounded .73 vs .74 Qwen4 window; no preparation or action on import.
+
+Run only from the installed checkout after fresh operator confirmation. Test
+on loopback. Keep the current weights, frontend, devices, slots and context.
+Ordinary Hive owns every server. A hardware, rental or identity change stops
+the experiment, not the other workload. Receipts are never authority.
+"""
+import argparse
+import csv
+import os
+from pathlib import Path
+import re
+import secrets
+import signal
+import statistics
+import subprocess
+import time
+import urllib.error
+
+from localllm.core import engine_safety as E, hosting_lifecycle as H
+from localllm.hive import hive_profile_switch as S
+from localllm.qwen4 import commission_qwen4_hive as C, qualify_qwen4_heretic as Q
+from localllm.qwen4 import qwen4_heretic_profile as P, qwen4_heretic_strata_launcher as Launch
+
+V = P.C74
+PRIVATE = Path('/var/lib/localllm-strata/qwen4-v0174-20261204')
+CAL = P.F.DATA / 'calibration/qwen4-v0174-20261204'
+CLIENT = P.REPO / 'tests/qwen4_release_client.py'
+LAN = 8080
+EXPECTED_CHECKOUT = Path('/home/user/LocalLLM')
+
+
+def need(ok, message):
+    if not ok:
+        raise E.SafetyError(message)
+
+
+def presence(path):
+    return path.exists() or path.is_symlink()
+
+
+def replace_grant(prior, new):
+    """Caller owns the normal selector and lifecycle locks. Replace only our exact value/inode."""
+    path = P.APPROVAL
+    st = path.lstat()
+    need(P.checked_json(path,0)==prior,'Current Qwen4 grant changed; not overwritten')
+    tmp = path.with_name('.cuda74-'+secrets.token_hex(12))
+    r = Q.start_grant(tmp,new)
+    try:
+        x = path.lstat()
+        need((st.st_dev,st.st_ino)==(x.st_dev,x.st_ino) and P.checked_json(path,0)==prior,
+             'Qwen4 grant inode or content changed; not overwritten')
+        os.replace(tmp,path)
+    finally:
+        if tmp.exists():Q.remove_grant(tmp,r)
+
+
+def stock_screen(wrappers):
+    # The stock CLI addresses miner screens, not numeric Linux PIDs. Prove
+    # exactly one ordinary screen and its one direct custom miner-run first.
+    z=subprocess.run(['/usr/bin/screen','-ls','miner'],text=True,capture_output=True,timeout=4)
+    rows=re.findall(r'^\s*(\d+)\.miner\s+[^\n]*\((?:Attached|Detached)\)\s*$',z.stdout,re.M)
+    need(not re.search(r'\d+\.miner[^\s]',z.stdout),'Another miner screen query/session is present; no stock command')
+    if not wrappers:
+        need(not rows and z.returncode==1 and re.search(r'No Sockets found',z.stdout,re.I),
+             'Stock miner screen did not drain; no duplicate start')
+        return None
+    need(len(wrappers)==len(rows)==1 and z.returncode==0,'Expected one ordinary stock miner screen; no stop')
+    sid=int(rows[0]); p=E.proc(sid)
+    need(p and p['uid']==0 and p['exe']=='/usr/bin/screen' and '/hive/etc/screenrc.miner' in p['cmd'],
+         'Screen process does not match the normal Hive launcher')
+    current=next(iter(wrappers.values())); child=None
+    for _ in range(10):
+        live=E.proc(current['pid'])
+        if not E.same_process(current,live) or live['ppid']!=current['ppid']:break
+        if live['ppid']==sid:
+            child=live;break
+        if live['ppid']<=1:break
+        current=E.proc(live['ppid'])
+        if not current:break
+    need(child and child['uid']==0 and child['exe'] in ('/usr/bin/bash','/bin/bash') and
+         child['cmd'][1:]==['/hive/bin/miner-run','custom','1'] and E.same_process(p,E.proc(sid)),
+         'Wrappers do not descend from one exact ordinary custom miner-run')
+    direct=set()
+    for procdir in Path('/proc').iterdir():
+        if not procdir.name.isdecimal():continue
+        try:fields=(procdir/'stat').read_text().rsplit(')',1)[1].split()
+        except FileNotFoundError:continue
+        if fields[0] not in ('Z','X','x') and int(fields[1])==sid:direct.add(int(procdir.name))
+    end=E.proc(child['pid'])
+    need(direct=={child['pid']} and E.same_process(child,end) and end['ppid']==sid and E.same_process(p,E.proc(sid)),
+         'Unexpected stock miner screen window or changed parent; no stock command')
+    return p
+
+
+def placement(st, case):
+    cfg = P.configuration(case,trial=st['port']!=LAN)
+    _,_,engine=P.case_runtime(case)
+    exact=[x for x in Q.L.family(st) if x['exe']==str(engine)]
+    need(len(exact)==1,'One exact Qwen4 native engine was not proved')
+    p,=exact
+    argv=p['cmd']
+    flags=('--max-context','--native','--native-dense-gguf','--pack','--ple-gguf','--ple-io','--prefill','--kv',
+           '--kv-resident','--vram-reserve-mib','--spec')
+    want={k:cfg['args'][cfg['args'].index(k)+1] for k in flags}
+    want.update({'--batch':'4','--batch-groups':'2','--layer-split':cfg['layer_split']})
+    if case==V.MTP:
+        want['--mtp']=str(P.MTP)
+    need(all(argv.count(k)==1 and argv[argv.index(k)+1:argv.index(k)+2]==[v] for k,v in want.items()) and
+         not any(k in argv for k in ('--rope-scaling','--rope-scale','--control-vector','--loop-adapter')) and
+         '--no-prefill-borrow' in argv and ('--mtp' in argv)==(case==V.MTP) and ('--batch-mtp' in argv)==(case==V.MTP),
+         'Exact live Qwen4 weights/context/scheduling flags differ')
+    env=(Path('/proc')/str(p['pid'])/'environ').read_bytes().split(b'\0')
+    checks={**cfg['env'],'CUDA_VISIBLE_DEVICES':','.join(map(str,cfg['gpu']))}
+    need(all(f'{k}={v}'.encode() in env for k,v in checks.items()),'Exact Qwen4 placement/experiment environment differs')
+    rows=E.command_output(['nvidia-smi','--query-compute-apps=gpu_uuid,pid,used_gpu_memory','--format=csv,noheader,nounits'])
+    used={u.strip() for u,pid,mem in csv.reader(rows.splitlines(),skipinitialspace=True)
+          if pid==str(p['pid']) and mem.strip().isdecimal() and int(mem)>1000}
+    need(used==set(Q.A.GPUS) and E.same_process(p,E.proc(p['pid'])),'All four physical GPUs not verified on the exact candidate')
+    if case==V.MTP:
+        engine_log=Path(st['log']); engine_log=engine_log.with_name(engine_log.stem+'-engine.log')
+        with engine_log.open(errors='replace') as f:
+            enable=any(re.search(r'\bSTRATA_PIPED_MTP: 2 pipelined groups of 2 slots draft up to 1 MTP proposal per slot',line)
+                       for line in f)
+        need(enable,'MTP was requested but two native drafting groups were not reported; no benchmark')
+    return {'order':cfg['gpu'],'cuts':cfg['layer_split'],'groups':2,'slots':4}
+
+
+def idle(port):
+    need(C.idle_metrics(Launch.local_get('metrics',port)['live'],4) and not H.active_api_connections(port),
+         'Live requests/connections present; no stop or synthetic client')
+
+
+def resource_ok(s, *, for_mtp=False):
+    return (len(s['gpu_free_mib'])==len(s['temp_c'])==4 and min(s['gpu_free_mib'])>=(6144 if for_mtp else 4096)
+            and s['ram_available_mib']>=(26 if for_mtp else 24)*1024 and max(s['temp_c'])<79)
+
+
+def score(row):
+    return .70*statistics.median(x['wall_s'] for x in row['four'])+.30*row['mixed']['wall_s']
+
+
+def solo(row, n):
+    return statistics.median(x['seconds'] for x in row['solo'] if x['lines']==n)
+
+
+def compare(rows):
+    """Modest noise band and no solo/short burst regression. Test scheduler vs plain .74."""
+    base=rows[V.BASE]
+    winners=[V.BASE]
+    for case in (V.PLAIN,V.MTP):
+        if case not in rows:continue
+        r=rows[case]
+        if (score(r)<=.95*score(base) and all(solo(r,n)<=1.05*solo(base,n) for n in (180,1500)) and
+                r['mixed']['last_ttft_s']<=1.10*base['mixed']['last_ttft_s'] and r.get('features') is True):
+            winners.append(case)
+    winner=min(winners,key=lambda c:score(rows[c]))
+    if V.OVERLAP in rows and V.PLAIN in rows:
+        a,b=rows[V.PLAIN],rows[V.OVERLAP]
+        j0,j1=a['join'],b['join']
+        if (b.get('features') is True and b.get('observed_concurrent_native_rows',0)>0 and
+                (V.PLAIN in winners or score(b)<=.95*score(base)) and
+                score(b)<=1.03*score(rows[winner]) and
+                all(solo(b,n)<=1.05*solo(base,n) for n in (180,1500)) and
+                j0['max_writer_gap_during_read_s']>.25 and
+                j1['max_writer_gap_during_read_s']<=.75*j0['max_writer_gap_during_read_s'] and
+                j1['reader_ttft_s']<=1.35*j0['reader_ttft_s'] and all(x>0 for x in j1['emissions_during_prefill'])):
+            winner=V.OVERLAP
+    return winner
+
+
+class Session:
+    def __init__(self, directory):
+        self.path=directory
+        self.owner_out=CAL/directory.name
+        self.boot=P.boot()
+        self.grant=None
+        self.base=None
+        self.active=None
+        self.expected_load=None
+        self.rows={}
+        self.resources={}
+        self.winner=None
+        self.lan_confirmed=False
+        self.skip={}
+        self.stage='precheck'
+
+    def gate(self, *, markers=True):
+        Q.health_gate()
+        need(P.boot()==self.boot and H.service_state()=='active' and os.readlink(S.CURRENT)=='profiles/'+P.PROFILE and
+             S.package_current(P.PROFILE) and H.read_lease() is None and not presence(S.JOURNAL) and
+             not presence(P.TRIAL_APPROVAL),'Boot, admission, exact Qwen4 bundle or lease changed; no takeover')
+        if markers:
+            need(not presence(H.STOP) and H.RUN.is_file() and not H.RUN.is_symlink(),
+                 'Stock Hive no longer authorizes this run; no retry')
+        if self.grant is not None:
+            need(P.checked_json(P.APPROVAL,0)==self.grant,'Current Qwen4 permission was changed externally; no takeover')
+
+    def state(self, case, port):
+        p=P.case_state(case,port!=LAN)
+        st=Q.state(p)
+        if st is not None:
+            version,source,exe=P.case_runtime(case)
+            need((st.get('profile'),st.get('recipe'),st.get('runtime_version'),st.get('source_commit'),st.get('port'),
+                  st.get('parallel'),st.get('batch_groups'),st.get('hive_commissioning'))==
+                 (P.PROFILE,case,version,source,port,4,2,port!=LAN) and
+                 st.get('allowed_executables')==[str(P.PYTHON.resolve()),str(exe),str(P.VISION)],
+                 'A different frontend appeared; no replacement adoption')
+        return st
+
+    def verify(self, case, port, birth=None):
+        self.gate()
+        st=self.state(case,port)
+        need(st is not None and (birth is None or E.same_process(birth,st['identity'])),
+             'Exact measured frontend changed; no replacement accepted')
+        born=Q.token_proof(st,S.inspect_owned_workload(),port)
+        Launch.normalized_health(port,4,version=P.case_runtime(case)[0])
+        return st,born
+
+    def start(self, case, port):
+        # Initial CPU revalidation is done before the original drain; the ordinary
+        # launcher still full-hashes the chosen payload before each spawn.
+        with Q.selector_reservation():
+            self.gate(markers=False)
+            if self.active is not None:
+                previous,old_port,identity=self.active
+                self.verify(previous,old_port,identity);idle(old_port)
+                stock_screen(S.inspect_owned_workload())
+                self.verify(previous,old_port,identity);idle(old_port)
+                self.stage='draining'
+                S.stop_owned_v31(P.PROFILE)
+                self.active=None
+            need(not (S.inspect_owned_workload() or S.llm_processes() or H.gpu_jobs()) and
+                 not presence(H.RUN) and H.STOP.is_file() and not H.STOP.is_symlink() and
+                 not any(Q.state(P.case_state(c,isolated)) for c in (V.BASE,*V.CASES) for isolated in (False,True)),
+                 'Hive changed during drain or another workload remains; no start')
+            self.gate(markers=False)
+            self.stage='drained'
+            Launch.capacity(True)
+            # Both ports must be free: commissioning never takes over a LAN listener.
+            E.launch_gate(LAN);E.launch_gate(P.BENCH_PORT)
+            permission=P.contract(case) if port==LAN else P.commissioning_contract(case,int(time.monotonic())+1100,boot_id=self.boot)
+            replace_grant(self.grant,permission)
+            self.grant=permission
+            need(P.authorize_activation()==permission,'New exact grant failed verification')
+            self.gate(markers=False)
+            need(not (S.inspect_owned_workload() or presence(H.RUN)) and H.STOP.is_file() and not H.STOP.is_symlink(),
+                 'Stock Hive changed before start; no duplicate start')
+            stock_screen({})
+            self.stage='loading'
+            self.expected_load=(case,port)
+            S.run([H.MINER,'start'],timeout=75)
+        print(f'{case}: waiting for actual owned Hive listener on port {port}',flush=True)
+        deadline=time.monotonic()+620
+        observed=None
+        while time.monotonic()<deadline:
+            # Stock miner-run can publish RUN/cur_miner after 'miner start' returns.
+            self.gate(markers=False)
+            snap=Q.resource_snapshot()
+            self.resources.setdefault(case,[]).append(snap)
+            need(len(snap['gpu_free_mib'])==len(snap['temp_c'])==4 and min(snap['gpu_free_mib'])>=768 and
+                 max(snap['temp_c'])<80 and snap['ram_available_mib']>=12*1024,
+                 'Qwen4 startup headroom gate refused; no GPU retry')
+            need(not presence(H.STOP),'Hive stopped the new run; no retry')
+            st=self.state(case,port)
+            if st is not None:
+                need(observed is None or E.same_process(observed,st['identity']),'Frontend replaced while loading')
+                observed=st['identity']
+                try:Launch.normalized_health(port,4,version=P.case_runtime(case)[0])
+                except (OSError,urllib.error.URLError):pass
+                else:
+                    st,born=self.verify(case,port,observed)
+                    self.active=(case,port,born)
+                    self.expected_load=None
+                    self.stage='loaded'
+                    placement(st,case)
+                    need(resource_ok(Q.resource_snapshot()),'Candidate did not meet the loaded four-slot headroom floor')
+                    return
+            time.sleep(1.5)
+        raise E.SafetyError('Ordinary Hive candidate readiness deadline; no retry')
+
+    def sample(self, mode):
+        case,port,birth=self.active
+        st,_=self.verify(case,port,birth);idle(port)
+        log_offset=0
+        if mode=='trial' and case==V.OVERLAP:
+            f=Path(st['log']); engine_log=f.with_name(f.stem+'-engine.log')
+            log_offset=engine_log.stat().st_size
+        version=P.case_runtime(case)[0]
+        out=self.owner_out/(case+'-'+mode+'.json')
+        samples=self.resources.setdefault(case,[])
+        deadline=time.monotonic()+150
+        print(f'{case}: {mode} matched synthetic workload',flush=True)
+        with Q.private_output(self.path/(case+'-'+mode+'.log')) as log:
+            # A foreground timeout bounds our own synthetic client, not the miner.
+            cmd=Q.owner(['/usr/bin/timeout','--foreground','--kill-after=4s','140s',P.PYTHON,'-B',CLIENT,
+                         '--mode',mode,'--version',version,'--out',out])
+            job=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
+            try:
+                while job.poll() is None:
+                    self.verify(case,port,birth)
+                    samples.append(Q.resource_snapshot())
+                    need(resource_ok(samples[-1]),'Four-slot headroom fell below the fixed test floor')
+                    need(time.monotonic()<deadline,'Bounded synthetic benchmark ended without a result')
+                    time.sleep(1.25)
+            finally:
+                if job.poll() is None:
+                    ident=E.proc(job.pid)
+                    if ident and ident['uid']==0 and ident['exe']=='/usr/sbin/runuser' and ident['ppid']==os.getpid():
+                        E.signal_identity(ident,signal.SIGTERM)
+                    job.wait(timeout=25)
+            need(job.returncode==0,'Synthetic feature or speed check failed; no candidate promoted')
+        self.verify(case,port,birth)
+        row=P.checked_json(out,1000,private=True)
+        need(row.get('complete') is True and row.get('mode')==mode and row.get('status',{}).get('engine')==version,
+             'Incomplete or wrong synthetic evidence; no promotion')
+        r=row['result']
+        if mode=='trial' and case==V.OVERLAP:
+            with engine_log.open('rb') as f:
+                f.seek(log_offset); fresh=f.read(2**20)
+            rx=rb'strata batch: read ([0-9]+) tokens on a thread of its own in [0-9]+ ms \(concurrent, to [0-9]+ of [0-9]+\); the slots decoded ([0-9]+) rows meanwhile'
+            r['observed_concurrent_native_rows']=sum(int(y) for x,y in re.findall(rx,fresh) if 8192<=int(x)<=30000)
+        if mode=='trial' and case==V.MTP:
+            counts=[(q.get('draft_n'),q.get('draft_accepted')) for b in r['four'] for q in b['rows']]
+            need(any(type(n) is int and type(a) is int and 0<a<=n for n,a in counts),
+                 'No native acceptance telemetry during the four-client draft arm; no promotion')
+            r['observed_verify_counters']=[(n,a) for n,a in counts if type(n) is int and type(a) is int and 0<=a<=n]
+        return r
+
+    def run(self, *, overlap, mtp):
+        Q.require_miner_environment()
+        self.gate()
+        self.base=P.authorize_activation()
+        need(self.base==P.contract(V.BASE),'A different .73 approval is active; nothing stopped')
+        self.grant=self.base
+        need(not any(Q.state(P.case_state(c,i)) for c in V.CASES for i in (False,True)) and not Q.state(P.TRIAL_HOME),
+             'Existing Qwen4 trial/state; do not adopt or copy it')
+        self.gate()
+        P.preflight(offline=True,full=True,case=V.PLAIN)
+        st,birth=self.verify(V.BASE,LAN);placement(st,V.BASE);idle(LAN)
+        self.active=(V.BASE,LAN,birth)
+        subprocess.run(Q.owner(['/bin/mkdir','-m','700',self.owner_out]),check=True,timeout=10)
+        original=Q.resource_snapshot()
+        if resource_ok(original):
+            self.rows[V.BASE]=self.sample('baseline')
+        else:
+            # Do not benchmark a busy or memory-pressured old process, drop
+            # caches, or lower the fixed floor. The operator has approved one
+            # bounded comparison window: use an identical fresh .73 loopback
+            # reference only when RAM is the difference, with exact owned drain.
+            need(12*1024<=original['ram_available_mib']<24*1024 and
+                 resource_ok({**original,'ram_available_mib':24*1024}),
+                 'Baseline lacks safe hardware headroom; no benchmark or stop')
+            print('Current .73 RAM below benchmark floor; measuring exact fresh loopback .73 instead.',flush=True)
+            self.start(V.BASE,P.BENCH_PORT)
+            self.rows[V.BASE]=self.sample('baseline-loopback')
+        self.start(V.PLAIN,P.BENCH_PORT)
+        self.rows[V.PLAIN]=self.sample('trial')
+        if overlap:
+            if self.rows[V.PLAIN]['join']['max_writer_gap_during_read_s']>.25:
+                self.start(V.OVERLAP,P.BENCH_PORT)
+                self.rows[V.OVERLAP]=self.sample('trial')
+            else:self.skip[V.OVERLAP]='No material token pauses in the plain candidate join; no extra restart'
+        if mtp:
+            if len(self.resources.get(self.active[0],[]))>1 and resource_ok(Q.resource_snapshot(),for_mtp=True):
+                self.start(V.MTP,P.BENCH_PORT)
+                self.rows[V.MTP]=self.sample('trial')
+            else:self.skip[V.MTP]='No measured four-card draft headroom; not started'
+        self.winner=compare(self.rows)
+        self.start(self.winner,LAN)
+        proof=self.sample('lan')
+        need(proof.get('features') is True and proof.get('occupied')==4,'Winning normal LAN session did not pass')
+        self.lan_confirmed=True
+        self.stage='complete'
+        return proof
+
+    def hold_or_restore(self):
+        # Roll back only on the same healthy boot with the unchanged stock
+        # selector/metadata and a proved owned run or a fully idle drain.
+        # Never start after an unproved/changed startup or turn off admission.
+        if self.base is None or self.stage=='precheck' or self.lan_confirmed:
+            return
+        if self.expected_load is not None or self.stage not in ('drained','loaded'):
+            print('Load or drain not proved; closing only our permission, no automatic start.',flush=True)
+            return
+        if self.active and self.active[:2]==(V.BASE,LAN):
+            return
+        self.start(V.BASE,LAN)
+        print('Healthy owned rollback restored the exact .73 service configuration.',flush=True)
+
+    def close(self):
+        # Expire or close only a temporary loopback permit created by this run.
+        # On fault/unknown ownership there is no attempt to start another miner.
+        if (self.grant and self.grant!=self.base and
+                (self.grant.get('phase')=='hive-commissioning' or not self.lan_confirmed)):
+            with Q.selector_reservation():
+                replace_grant(self.grant,self.base)
+                self.grant=self.base
+
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--operator-approved-live-window',action='store_true',required=True)
+    ap.add_argument('--overlap',action='store_true',help='also test long-prompt fairness')
+    ap.add_argument('--mtp',action='store_true',help='also test one pipelined MTP proposal if headroom passes')
+    opt=ap.parse_args()
+    if os.geteuid()!=0 or P.REPO!=EXPECTED_CHECKOUT or PRIVATE.is_symlink() or not PRIVATE.is_dir() or PRIVATE.stat().st_uid or PRIVATE.stat().st_mode&0o077:
+        ap.error('Installed checkout and fresh root/operator authorization required; inactive staging is not launchable')
+    Q.require_miner_environment()
+    os.umask(0o022)
+    for s in (signal.SIGINT,signal.SIGTERM):signal.signal(s,Q.mark_stop)
+    directory=PRIVATE/('live-'+secrets.token_hex(10));directory.mkdir(mode=0o700)
+    job=Session(directory);err=None;restoration=None;proof=None
+    try:
+        proof=job.run(overlap=opt.overlap,mtp=opt.mtp)
+    except BaseException as e:
+        err=str(e) if isinstance(e,E.SafetyError) else type(e).__name__
+        try:job.hold_or_restore()
+        except (OSError,E.SafetyError,subprocess.SubprocessError,ValueError,KeyError) as post:
+            restoration=str(post) if isinstance(post,E.SafetyError) else type(post).__name__
+        raise
+    finally:
+        try:job.close()
+        finally:
+            Q.save(directory/'closed.private.json',{'winner':job.winner,'normal_lan_verified':job.lan_confirmed,'stage':job.stage,
+                   'error':err,'rollback_hold':restoration,'samples':job.rows,'resources':job.resources,'skipped':job.skip,
+                   'lan_proof':proof,'no_hardware_retry':True,'max_live_input':49332})
+
+
+if __name__=='__main__':main()

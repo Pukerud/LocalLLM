@@ -24,7 +24,8 @@ def sample(c,lines):
         if type(timing.get(field)) not in (float,int) or not 0<timing[field]<float('inf'):
             raise RuntimeError('Missing positive native token rate')
     return dict(lines=lines, p=r['p'], n=r['n'], cache=0, pp=timing['prompt_per_second'],
-                tg=timing['predicted_per_second'], ttft=r['ttft'], seconds=r['seconds'], body_sha256=r['body_sha256'])
+                tg=timing['predicted_per_second'], ttft=r['ttft'], seconds=r['seconds'], body_sha256=r['body_sha256'],
+                draft_n=timing.get('draft_n'), draft_accepted=timing.get('draft_n_accepted'))
 
 
 def occupancy(live,slots):
