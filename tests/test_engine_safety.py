@@ -427,6 +427,23 @@ class IsolatedGroupFamily(unittest.TestCase):
             with self.subTest(profile=wrong),self.assertRaisesRegex(guard.SafetyError,'unverified isolated child group'):
                 self.family()
 
+    def test_qwen4_cuda74_group_family_and_tuning_names_cannot_drift(self):
+        from localllm.qwen4 import qwen4_cuda74 as V
+        self.state.update(runtime_version=V.VERSION,profile='qwen4-35b-a3b-heretic-q8',source_commit=V.SOURCE,
+                          allowed_executables=[self.leader['exe'],str(V.ENGINE),'/candidate/vision'])
+        self.child['exe']='/candidate/vision'
+        for name in V.CASES:
+            self.state['recipe']=name
+            self.assertIn(self.child,self.family())
+        base=dict(self.state)
+        for drift in ({'recipe':V.PLAIN+'-unknown'},{'source_commit':'not-signed'},
+                      {'runtime_version':'0.1.75'}, {'allowed_executables':[self.leader['exe'],'/unknown','/candidate/vision']}):
+            self.state={**base,**drift}
+            with self.assertRaisesRegex(guard.SafetyError,'unverified isolated child group'):self.family()
+        self.state=base
+        self.child['ppid']=999
+        with self.assertRaisesRegex(guard.SafetyError,'unverified isolated child group'):self.family()
+
     def test_deepseek_051_keeps_exact_parent_and_recorded_teardown_requirements(self):
         self.state.update(runtime_version='0.1.51',profile=launcher.deepseek_profile.PROFILE)
         self.child['ppid']=999

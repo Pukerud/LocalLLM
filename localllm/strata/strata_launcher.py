@@ -683,6 +683,17 @@ def remember_children(state):
     return True
 
 
+def qwen4_cuda74_family(state):
+    # Recipe names are registered in one place; adding a reviewed arm must not
+    # drift from the family contract. This is not approval or a child allowance.
+    if state.get('profile')!='qwen4-35b-a3b-heretic-q8' or state.get('runtime_version')!='0.1.74':
+        return False
+    from localllm.qwen4 import qwen4_cuda74 as C74
+    allowed=state['allowed_executables']
+    return (state.get('source_commit')==C74.SOURCE and state.get('recipe') in C74.CASES and
+            len(allowed)==3 and allowed[1]==str(C74.ENGINE))
+
+
 def family(state):
     leader = state['identity']
     live = proc(leader['pid'])
@@ -721,13 +732,8 @@ def family(state):
                                  state.get('runtime_version') == '0.1.66') or
                                 (state.get('profile') == 'deepseek41-abiray-iq2_xxs' and
                                  state.get('runtime_version') == '0.1.51') or
-                                (state.get('profile') == 'qwen4-35b-a3b-heretic-q8' and
-                                 (state.get('runtime_version') == '0.1.73' or
-                                  (state.get('runtime_version') == '0.1.74' and
-                                   state.get('source_commit') == '119f81f2eff98c9a4516fe563c90cb51ff9fd9f3' and
-                                   state.get('recipe') in ('quad-4-cuda74','quad-4-cuda74-overlap','quad-4-cuda74-mtp1') and
-                                   len(state['allowed_executables']) == 3 and
-                                   state['allowed_executables'][1] == '/home/user/.local/share/localllm-strata/runtimes/0.1.74-qwen4-cuda12-20261204/payload/strata'))))
+                                (state.get('profile') == 'qwen4-35b-a3b-heretic-q8' and state.get('runtime_version') == '0.1.73') or
+                                qwen4_cuda74_family(state))
             if (not isolated_release or
                     p['pgid'] != p['pid'] or p['exe'] == leader['exe'] or p['exe'] not in allowed or
                     (known is not None and not same_process(known, p)) or
