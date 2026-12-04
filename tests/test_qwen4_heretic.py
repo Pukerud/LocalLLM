@@ -1,0 +1,128 @@
+"""No live service, GPU, model download, or real approval mutation."""
+import io
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import engine_safety as E
+import hive_profile_switch as S
+import qwen4_heretic_profile as P
+import qwen4_heretic_strata_launcher as L
+import qualify_qwen4_heretic as Q
+from qwen4_heretic_client import cache_reuse
+
+
+class Heretic(unittest.TestCase):
+    def test_geometry_and_assets_never_change_in_tuning(self):
+        for case in P.CASES:
+            with self.subTest(case=case):
+                cfg=P.configuration(case)
+                args=cfg['args']
+                self.assertEqual(args[args.index('--max-context')+1],'1048576')
+                self.assertEqual(args[args.index('--native')+1],str(P.TRUNK))
+                self.assertEqual(args[args.index('--ple-gguf')+1],str(P.F.FOLDER/P.F.MODEL))
+                self.assertEqual(cfg['vision']['mmproj'],str(P.F.FOLDER/P.F.VISION))
+                self.assertFalse(cfg['vision']['gpu'])
+                for x in ('--control-vector','--rope-scaling','--rope-scale'):
+                    self.assertNotIn(x,args)
+                self.assertNotIn('max_tokens',cfg['sampling'])
+                self.assertNotIn('api_key',cfg)
+                self.assertEqual(cfg['env']['STRATA_ROUTE_TAIL_SKIP'],'0')
+                self.assertEqual(cfg['parallel'],P.CASES[case][0])
+                self.assertEqual((cfg['host'],cfg['port']),('0.0.0.0',8080))
+                isolated=P.configuration(case,trial=True)
+                self.assertEqual((isolated['host'],isolated['port']),('127.0.0.1',P.BENCH_PORT))
+                self.assertEqual({**isolated,'host':cfg['host'],'port':cfg['port']},cfg)
+
+    def test_retirement_keeps_owned_stop_outside_selectable_routes(self):
+        for p in S.RETIRED_MENU_PROFILES:
+            with patch.object(S,'inspect_owned_workload') as inspect,patch.object(S,'run') as run:
+                with self.assertRaisesRegex(E.SafetyError,'retired'):
+                    S.switch_profile(p)
+                inspect.assert_not_called();run.assert_not_called()
+        self.assertIn('--stop-owned-v3166',(P.REPO/'HostLLM.sh').read_text())
+
+    def test_qwen4_locked_before_hive_or_health_changes(self):
+        with patch.object(P,'authorize_activation',side_effect=E.SafetyError('locked')) as auth,patch.object(S,'inspect_owned_workload') as inspect,patch.object(S,'run') as run:
+            with self.assertRaisesRegex(E.SafetyError,'locked'):
+                S.switch_profile(P.PROFILE)
+            auth.assert_called_once();inspect.assert_not_called();run.assert_not_called()
+
+    def test_full_offline_verification_precedes_any_lock_or_hive_drain(self):
+        with patch.object(Q,'health_gate'), patch.object(P,'preflight',side_effect=E.SafetyError('missing bytes')) as verify, \
+                patch.object(Q,'selector_reservation') as selector,patch.object(S,'stop_owned_v31') as stop:
+            with self.assertRaisesRegex(E.SafetyError,'missing bytes'): Q.begin('fixture')
+            verify.assert_called_once_with(offline=True,full=True)
+            selector.assert_not_called();stop.assert_not_called()
+
+    def test_range_resume_uses_only_the_exact_missing_bytes(self):
+        class Response(io.BytesIO):
+            status=206
+            headers={'Content-Range':'bytes 5-9/10'}
+        with tempfile.TemporaryDirectory() as d:
+            prefix=Path(d)/'candidate.partial';prefix.write_bytes(b'abc')
+            chunk=prefix.with_name('candidate.partial.3-10');chunk.write_bytes(b'de')
+            with patch.object(P.F,'require_file',side_effect=lambda p:p.stat()), \
+                    patch.object(P.F,'urlopen',return_value=Response(b'fghij')) as get:
+                P.F.range_fetch('https://example.invalid/exact',prefix,10,3)
+                self.assertEqual(get.call_args.args[0].get_header('Range'),'bytes=5-9')
+            self.assertEqual(prefix.read_bytes(),b'abcdefghij')
+            self.assertFalse(chunk.exists())
+
+    def test_range_refuses_a_full_response_instead_of_appending_it(self):
+        class Response(io.BytesIO):
+            status=200
+            headers={}
+        with tempfile.TemporaryDirectory() as d:
+            prefix=Path(d)/'candidate.partial';prefix.write_bytes(b'abc')
+            with patch.object(P.F,'urlopen',return_value=Response(b'abcdefghij')), \
+                    self.assertRaisesRegex(RuntimeError,'exact pinned byte range'):
+                P.F.range_fetch('https://example.invalid/exact',prefix,10,3)
+            self.assertEqual(prefix.read_bytes(),b'abc')
+
+    def test_cache_measurement_cannot_turn_missing_or_inconsistent_data_into_cold(self):
+        good={'p':1000,'timings':{'cache_n':0},'usage':{'prompt_tokens_details':{'cached_tokens':0}}}
+        self.assertEqual(cache_reuse(good),0)
+        for d in ({'timings':{}},{'usage':{}},{'timings':{'cache_n':1}},{'timings':{'cache_n':False}}):
+            with self.assertRaisesRegex(RuntimeError,'accounting'): cache_reuse({**good,**d})
+
+    def test_two_slot_choice_uses_measured_pair_throughput_and_solo_slowdown(self):
+        def r(wall,tps):
+            return {'perf':{'samples':[{'fixture_lines':n,'seconds':wall} for n in (180,1500)]},
+                    'concurrency':{f'pair-{i}':{'aggregate_output_tok_s':tps} for i in (0,1)}}
+        self.assertEqual(Q.choose_pair({'pair':r(1,100),'pair64k':r(1,102),'pair-balanced':r(1.15,190)}),'pair')
+        self.assertEqual(Q.choose_pair({'pair':r(1,100),'pair64k':r(1.04,110)}),'pair64k')
+
+    def test_health_rejects_context_or_parallel_downgrade(self):
+        status={'loaded':True,'model':P.PROFILE,'engine':P.VERSION,'context':{'max_positions':P.CONTEXT},'concurrency':{'serving':2}}
+        with patch.object(L,'local_get',return_value=status):self.assertEqual(L.normalized_health(18080,2),status)
+        for key,val in [('loaded',False),('model','old'),('engine','0.1.66'),('context',{'max_positions':524288}),('concurrency',{'serving':1})]:
+            with self.subTest(key=key),patch.object(L,'local_get',return_value={**status,key:val}),self.assertRaises(E.SafetyError):
+                L.normalized_health(18080,2)
+
+    def test_stop_requires_exact_candidate_and_no_archive_identity(self):
+        state={'profile':P.PROFILE,'runtime_version':P.VERSION,'source_commit':P.O.SOURCE_PIN,'port':8080,'identity':{'uid':1000}}
+        with patch.dict(L.os.environ,{},clear=True),self.assertRaisesRegex(E.SafetyError,'token'):L.variant(state,False)
+        with self.assertRaisesRegex(E.SafetyError,'Wrong'):L.variant({**state,'profile':S.v3166.HIVE_PROFILE},False)
+        with self.assertRaisesRegex(E.SafetyError,'Wrong'):L.variant(state,True)
+
+    def test_stale_or_unscoped_authorization_refused(self):
+        with patch.object(P,'checked_json',return_value={'phase':'qualification','case':'base','boot':'old'}), patch.object(P,'boot',return_value='current'):
+            with self.assertRaises(E.SafetyError):P.authorize_activation(trial=True,lease='b'*64)
+        with patch.object(P,'checked_json',return_value={'phase':'qualification','case':'base'}),patch.object(P,'contract',return_value={'phase':'normal-hive','case':'base'}):
+            with self.assertRaises(E.SafetyError):P.authorize_activation()
+
+    def test_no_reuse_of_flash_next_projection_or_existing_environs(self):
+        env=P.serving_environment(P.STATE_HOME,'fixture')
+        self.assertEqual(env['STRATA_EXTERNAL_LIFECYCLE'],'1')
+        self.assertEqual(env['STRATA_START_RETRIES'],'0')
+        self.assertEqual(env['STRATA_KEEP_LEFTOVERS'],'1')
+        self.assertNotIn('STRATA_API_KEY',env)
+        self.assertNotIn('STRATA_MODEL',env)
+        self.assertEqual(set(P.CASES)&{'base','pair','four'},{'base','pair','four'})
+
+
+if __name__=='__main__':unittest.main()

@@ -38,8 +38,10 @@ class Menu(unittest.TestCase):
     def test_all_stable_ids_and_clear_lock_are_visible(self):
         for width in (54, 80, 92):
             text = M.render_menu(DATA, width=width, color=False, unicode=False)
-            for n in (1, 7, 9, 10, 11, 12, 18, 21, 22, 23, 24):
+            for n in (1, 7, 9, 10, 11, 12, 18, 24, 25):
                 self.assertIn(f'[{n}]', text)
+            for n in (21,22,23):
+                self.assertNotIn(f'[{n}]', text)
             self.assertIn('LOCKED', text)
             self.assertIn('SELECTED', text)
             self.assertNotIn('0.1.46/source/engine', text)
@@ -59,38 +61,24 @@ class Menu(unittest.TestCase):
             self.assertIn(state, text)
             self.assertIn('VRAM    UNKNOWN', text)
 
-    def test_authorized_trial_is_not_mislabeled_locked_or_qualified(self):
-        d = {**DATA, 'candidate_authorized': True, 'selected': M.CANDIDATE}
-        for width in (54, 66, 70, 80):
-            text = M.render_menu(d, width=width, color=False, unicode=False)
-            self.assertIn('TRIAL AUTHORIZED', text)
-            self.assertIn('SELECTED', text)
-            candidate_region = text.split('[22]', 1)[1].split('[23]', 1)[0]
-            self.assertNotIn('LOCKED', candidate_region)  # A separate locked[23] must stay honestly locked.
-            self.assertNotIn('QUALIFIED', text)
+    def test_historical_profiles_recognized_but_not_selectable(self):
+        for key in (M.CANDIDATE, M.TUNED, 'unsloth-v31-iq4xs-q8-cvec-2slot-v0146'):
+            self.assertIn(key, M.PROFILES)
+            text = M.render_menu({**DATA,'selected':key}, width=92, color=False, unicode=False)
+            self.assertNotIn('SELECTED',text)
 
-    def test_tuned_and_original_permissions_are_independent(self):
-        d = {**DATA, 'candidate_authorized': False, 'tuned_authorized': True, 'selected': M.TUNED}
-        text = M.render_menu(d, width=92, color=False, unicode=False)
-        self.assertIn('LOCKED', text.split('[22]', 1)[1].split('[23]', 1)[0])
-        tuned_region = text.split('[23]', 1)[1].split('[24]', 1)[0]
-        self.assertIn('TRIAL AUTHORIZED', tuned_region)
-        self.assertIn('SELECTED', tuned_region)
-        self.assertNotIn('LOCKED', tuned_region)
-
-    def test_native66_does_not_borrow_tuned_authorization(self):
-        d = {**DATA, 'native66_authorized': True, 'tuned_authorized': False, 'selected': M.NATIVE66}
-        text = M.render_menu(d, width=92, color=False, unicode=False)
-        self.assertIn('LOCKED', text.split('[23]', 1)[1].split('[24]', 1)[0])
-        region = text.split('[24]', 1)[1].split('LOCAL HOSTING', 1)[0]
-        self.assertIn('TRIAL AUTHORIZED', region)
-        self.assertIn('SELECTED', region)
-        self.assertNotIn('LOCKED', region)
-
-    def test_draft_is_not_mislabeled_prepared(self):
-        text = M.render_menu({**DATA, 'prepared': False}, color=False, unicode=False)
-        self.assertIn('DRAFT', text)
-        self.assertNotIn('PREPARED', text)
+    def test_native66_and_qwen4_approvals_are_independent(self):
+        data={**DATA,'selected':M.NATIVE66,'native66_authorized':True,'qwen4_case':None}
+        text=M.render_menu(data,width=92,color=False,unicode=False)
+        current,candidate=text.split('[24]',1)[1].split('[25]',1)
+        self.assertIn('TRIAL AUTHORIZED',current)
+        self.assertIn('SELECTED',current)
+        self.assertIn('LOCKED',candidate)
+        text=M.render_menu({**data,'native66_authorized':False,'qwen4_case':'pair','selected':M.QWEN4},width=92,color=False,unicode=False)
+        current,candidate=text.split('[24]',1)[1].split('[25]',1)
+        self.assertIn('LOCKED',current)
+        self.assertIn('VERIFIED',candidate)
+        self.assertIn('SELECTED',candidate)
 
     def test_render_is_pure_no_external_command_or_live_state(self):
         with patch.object(M, 'query', side_effect=AssertionError('No real command')), patch.object(M, 'selected_profile', side_effect=AssertionError('No real state')):

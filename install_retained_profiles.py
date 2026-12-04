@@ -50,8 +50,11 @@ def publish():
   docker_empty();S.inspect_owned_workload();before=stable()
   active=Path(before['current']).name
   validate_active_selection(active)
-  for profile in S.PROFILES:S.preflight_profile(profile)
-  for profile in S.PREPARED_PROFILES:S.preflight_profile(profile,offline=True)
+  profiles=tuple(p for p in S.PROFILES+S.PREPARED_PROFILES if p not in S.RETIRED_MENU_PROFILES)
+  for profile in profiles:
+   if profile==S.q4h.HIVE_PROFILE and not S.q4h.APPROVAL.exists():
+    continue  # only an inactive, locked metadata bundle on hosts still preparing Qwen4
+   S.preflight_profile(profile,offline=profile in S.PREPARED_PROFILES)
   candidates={}
   for profile in RETIRED:
    path=U.ROOT/'profiles'/profile
@@ -61,7 +64,7 @@ def publish():
    candidates[profile]={n:U.checked_file(path/n,installed=True) for n in U.FILES}
   unused([U.ROOT/'profiles'/p for p in candidates]);docker_empty()
   if stable()!=before:raise SafetyError('Active/selection/cloud state changed before publication')
-  added={p:U.install_inactive_profile(U.SOURCE/'profiles'/p,U.ROOT/'profiles'/p) for p in S.PROFILES+S.PREPARED_PROFILES if p!=active}
+  added={p:U.install_inactive_profile(U.SOURCE/'profiles'/p,U.ROOT/'profiles'/p) for p in profiles if p!=active}
   if any(U.checked_file(U.SOURCE/'profiles'/active/n)!=U.checked_file(U.ROOT/'profiles'/active/n,installed=True) for n in U.FILES):
    raise SafetyError('Active bundle differs; no hot overwrite allowed')
   if stable()!=before:raise SafetyError('Active state changed; selector not published')

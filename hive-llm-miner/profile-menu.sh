@@ -9,7 +9,7 @@ CURRENT_LINK="$CUSTOM_DIR/current"
 LOCK_FILE='/run/llm-hosting-profile-menu.lock'
 LLM_ROOT='/home/user/LocalLLM'
 PORTS=(8080 18080)
-PROFILES=(swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0159 unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned unsloth-v31-iq4xs-q8-cvec-2slot-v0166)
+PROFILES=(swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0166 qwen4-35b-a3b-heretic-q8)
 say() { printf '[llm-hosting-profile] %s\n' "$*"; }
 fail() { say "ERROR: $*" >&2; exit 1; }
 secure_root_dir() {
@@ -32,20 +32,12 @@ profile_label() {
     case "$1" in
         swift15u-q8) printf '%s' 'Swift 1.5 Uncensored Q8 - DEFAULT' ;;
         iq3_s-sc117-abliterated-ple-q8-2slot-v0146) printf '%s' 'SC117 Q8 PLE - Strata .46 / unqualified' ;;
-        unsloth-v31-iq4xs-q8-cvec-2slot-v0146) printf '%s' 'Unsloth V3.1 IQ4_XS - Strata .46 / trial' ;;
-        unsloth-v31-iq4xs-q8-cvec-2slot-v0159)
+        qwen4-35b-a3b-heretic-q8)
             if /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
-              /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import unsloth_v31_v0159_profile as C;C.authorize_activation()' >/dev/null 2>&1; then
-                printf '%s' 'Unsloth V3.1 IQ4_XS - Strata .59 / TRIAL AUTHORIZED'
+              /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import qwen4_heretic_profile as C;C.authorize_activation()' >/dev/null 2>&1; then
+                printf '%s' 'Qwen4 Heretic Q8_0 - native 1M / BF16 CPU vision / VERIFIED'
             else
-                printf '%s' 'Unsloth V3.1 IQ4_XS - Strata .59 / LOCKED'
-            fi ;;
-        unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned)
-            if /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
-              /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import unsloth_v31_v0159_tuned_profile as C;C.authorize_activation()' >/dev/null 2>&1; then
-                printf '%s' 'Unsloth V3.1 IQ4_XS - Strata .59 TUNED / TRIAL AUTHORIZED'
-            else
-                printf '%s' 'Unsloth V3.1 IQ4_XS - Strata .59 TUNED / LOCKED'
+                printf '%s' 'Qwen4 Heretic Q8_0 - native 1M / BF16 CPU vision / LOCKED'
             fi ;;
         unsloth-v31-iq4xs-q8-cvec-2slot-v0166)
             if /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
@@ -62,7 +54,7 @@ read_current_profile() {
     [[ -L "$CURRENT_LINK" ]] || return 1
     target="$(readlink -- "$CURRENT_LINK")"
     case "$target" in
-        profiles/swift15u-q8|profiles/iq3_s-sc117-abliterated-ple-q8-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166) printf '%s' "${target#profiles/}" ;;
+        profiles/swift15u-q8|profiles/iq3_s-sc117-abliterated-ple-q8-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166|profiles/qwen4-35b-a3b-heretic-q8) printf '%s' "${target#profiles/}" ;;
         *) return 1 ;;
     esac
 }
@@ -86,10 +78,8 @@ show_profiles() {
     printf 'Current profile: %s\n' "$(read_current_profile)"
     printf '  [1] %s\n' "$(profile_label swift15u-q8)"
     printf '  [8] %s\n' "$(profile_label iq3_s-sc117-abliterated-ple-q8-2slot-v0146)"
-    printf '  [9] %s\n' "$(profile_label unsloth-v31-iq4xs-q8-cvec-2slot-v0146)"
-    printf ' [10] %s\n' "$(profile_label unsloth-v31-iq4xs-q8-cvec-2slot-v0159)"
-    printf ' [11] %s\n' "$(profile_label unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned)"
     printf ' [12] %s\n' "$(profile_label unsloth-v31-iq4xs-q8-cvec-2slot-v0166)"
+    printf ' [13] %s\n' "$(profile_label qwen4-35b-a3b-heretic-q8)"
 }
 check_selected_profile_ready() {
     local effective="$1"
@@ -132,22 +122,16 @@ case "${1:-}" in
         case "${choice//[[:space:]]/}" in
             1|swift15u-q8) target=swift15u-q8 ;;
             8|iq3_s-sc117-abliterated-ple-q8-2slot-v0146) target=iq3_s-sc117-abliterated-ple-q8-2slot-v0146 ;;
-            9|unsloth-v31-iq4xs-q8-cvec-2slot-v0146) target=unsloth-v31-iq4xs-q8-cvec-2slot-v0146 ;;
-            10|unsloth-v31-iq4xs-q8-cvec-2slot-v0159) target=unsloth-v31-iq4xs-q8-cvec-2slot-v0159 ;;
-            11|unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned) target=unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned ;;
             12|unsloth-v31-iq4xs-q8-cvec-2slot-v0166) target=unsloth-v31-iq4xs-q8-cvec-2slot-v0166 ;;
+            13|qwen4-35b-a3b-heretic-q8) target=qwen4-35b-a3b-heretic-q8 ;;
             q|Q|'') exit 0 ;;
             *) fail 'invalid/retired selection; no files changed' ;;
         esac ;;
     *) fail 'unknown option' ;;
 esac
-if [[ "$target" == unsloth-v31-iq4xs-q8-cvec-2slot-v0159 ]]; then
+if [[ "$target" == qwen4-35b-a3b-heretic-q8 ]]; then
     /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
-      /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import unsloth_v31_v0159_profile as C;C.authorize_activation()' || fail 'candidate locked; no pointer/marker/process/service action'
-fi
-if [[ "$target" == unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned ]]; then
-    /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
-      /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import unsloth_v31_v0159_tuned_profile as C;C.authorize_activation()' || fail 'tuned candidate locked; no pointer/marker/process/service action'
+      /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import qwen4_heretic_profile as C;C.authorize_activation()' || fail 'Qwen4 locked; no pointer/marker/process/service action'
 fi
 if [[ "$target" == unsloth-v31-iq4xs-q8-cvec-2slot-v0166 ]]; then
     /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \

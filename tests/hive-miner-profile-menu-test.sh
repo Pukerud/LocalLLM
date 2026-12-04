@@ -8,7 +8,8 @@ INSTALL="$ROOT/install-hive-llm-miner.sh"
 scratch="$(mktemp -d)";trap 'rm -rf -- "$scratch"' EXIT
 for script in "$HOST" "$MENU" "$INSTALL" "$ROOT/uninstall-hive-llm-miner.sh";do bash -n "$script";done
 PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/tests/menu_render_fixture.py" > "$scratch/rendered-menu"
-for expected in '[1] Swift 1.5 Uncensored' '[7] SC117 Q8 PLE' '[9] Stop owned' '[12] Swift' '[18] SC117 Q8 PLE' '[21] Unsloth' '[22] Unsloth' 'LOCKED';do grep -Fq "$expected" "$scratch/rendered-menu";done
+for expected in '[1] Swift 1.5 Uncensored' '[7] SC117 Q8 PLE' '[9] Stop owned' '[12] Swift' '[18] SC117 Q8 PLE' '[24] Unsloth' '[25] Qwen4' 'LOCKED';do grep -Fq "$expected" "$scratch/rendered-menu";done
+! grep -Eq '\[(21|22|23)\]' "$scratch/rendered-menu"
 for retired in 2 3 4 5 6 8 13 14 15 16 17 19;do ! grep -Eq "^[[:space:]]*echo .*\\[$retired\\]" "$HOST";done
 grep -Fq '12|18)' "$HOST"
 ! grep -Fq 'TensorSharp' "$HOST"
@@ -31,7 +32,7 @@ PY
 source "$scratch/labels.sh"
 profile_label swift15u-q8 | grep -Fq 'DEFAULT'
 profile_label iq3_s-sc117-abliterated-ple-q8-2slot-v0146 | grep -Fq 'unqualified'
-for retired in hauhau-q8-fastmtp-q4kv-xhigh swift15-heretic-re iq3_s-sc117-abliterated iq3_s-sc117-abliterated-v0146 swift15-heretic-re-ple-q8 iq3_s-sc117-abliterated-ple-q8-v0146 orca-q4_k_s deepseek41-abiray-iq2_xxs swift15u-q8-tensorsharp;do
+for retired in unsloth-v31-iq4xs-q8-cvec-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0159 unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned hauhau-q8-fastmtp-q4kv-xhigh swift15-heretic-re iq3_s-sc117-abliterated iq3_s-sc117-abliterated-v0146 swift15-heretic-re-ple-q8 iq3_s-sc117-abliterated-ple-q8-v0146 orca-q4_k_s deepseek41-abiray-iq2_xxs swift15u-q8-tensorsharp;do
  if profile_label "$retired";then echo 'Retired/failed profile selectable' >&2;exit 1;fi
 done
 for needle in secure_root_dir assert_secure_layout assert_idle 'check_selected_profile_ready "$target"' 'mv -Tf -- "$temporary" "$CURRENT_LINK"' 'PORTS=(8080 18080)' 'docker ps' 'nvidia-smi' 'hosting_lifecycle.py" lease-path' 'flock -n 9' 'S.preflight_profile(sys.argv[1])';do grep -Fq "$needle" "$MENU";done

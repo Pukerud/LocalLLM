@@ -21,6 +21,7 @@ CURRENT = Path('/hive/miners/custom/llm-hosting/current')
 CANDIDATE = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0159'
 TUNED = CANDIDATE + '-tuned'
 NATIVE66 = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166'
+QWEN4 = 'qwen4-35b-a3b-heretic-q8'
 PROFILES = {
     'swift15u-q8': 'Swift 1.5 Uncensored Q8',
     'iq3_s-sc117-abliterated-ple-q8-2slot-v0146': 'SC117 Q8 PLE / Strata 0.1.46',
@@ -28,6 +29,7 @@ PROFILES = {
     CANDIDATE: 'Unsloth V3.1 IQ4_XS / Strata 0.1.59',
     TUNED: 'Unsloth V3.1 IQ4_XS / Strata 0.1.59 TUNED',
     NATIVE66: 'Unsloth V3.1 IQ4_XS / .66 / 512K YaRN2 / UI64K',
+    QWEN4: 'Qwen4-35B-A3B Heretic Q8 / native 1M',
 }
 STATES = (
     ('unsloth-v31-iq4xs-q8-cvec-2slot-trial', 'unsloth-v31-iq4xs-q8-cvec-2slot', 'Unsloth V3.1 IQ4_XS / Strata 0.1.46'),
@@ -35,6 +37,7 @@ STATES = (
     (TUNED + '-trial', TUNED, 'Unsloth V3.1 IQ4_XS / Strata 0.1.59 TUNED'),
     (NATIVE66 + '-trial', NATIVE66, 'Unsloth .66 retained native262K state'),
     (NATIVE66 + '-yarn2-524k-trial', NATIVE66, 'Unsloth .66 / 512K YaRN2 / UI64K'),
+    (QWEN4, QWEN4, 'Qwen4 Heretic Q8 / native 1M / BF16 vision'),
     ('sc117-iq3s-ple-q8-2slot-trial', 'sc117-q8-2slot', 'SC117 Q8 PLE / Strata 0.1.46'),
 )
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
@@ -109,36 +112,6 @@ def gpu_summary(raw):
     return '  VRAM GiB ' + ('UNKNOWN' if rows is None else ' | '.join(f'GPU{i} {u/1024:.1f}/{t/1024:.0f}' for i, u, t in rows))
 
 
-def offline_prepared():
-    """Display hint only. Real readiness/activation use their independent fail-closed checks."""
-    try:
-        path = DATA / 'profiles' / CANDIDATE / 'prepared.json'
-        if path.is_symlink() or path.stat().st_size > 65536:
-            return False
-        d = json.loads(path.read_text())
-        return (d.get('phase'), d.get('activation_allowed'), d.get('gpu_inference_tested')) == ('OFFLINE-PREPARED-LOCKED', False, False)
-    except (OSError, ValueError, TypeError):
-        return False
-
-
-def candidate_authorized():
-    try:
-        import unsloth_v31_v0159_profile as C
-        C.authorize_activation()
-        return True
-    except SafetyError:
-        return False
-
-
-def tuned_authorized():
-    try:
-        import unsloth_v31_v0159_tuned_profile as U
-        U.authorize_activation()
-        return True
-    except (SafetyError, OSError, ValueError):
-        return False
-
-
 def native66_authorized():
     try:
         import unsloth_v31_v0166_profile as P
@@ -146,6 +119,14 @@ def native66_authorized():
         return True
     except (SafetyError, OSError, ValueError):
         return False
+
+
+def qwen4_authorized():
+    try:
+        import qwen4_heretic_profile as Q
+        return Q.authorize_activation()['case']
+    except (SafetyError, OSError, ValueError):
+        return None
 
 
 def snapshot(active):
@@ -159,8 +140,7 @@ def snapshot(active):
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
         'gpus': gpu_rows(query(['nvidia-smi', '--query-gpu=index,memory.used,memory.total', '--format=csv,noheader,nounits'])),
-        'prepared': offline_prepared(), 'candidate_authorized': candidate_authorized(),
-        'tuned_authorized': tuned_authorized(), 'native66_authorized': native66_authorized(),
+        'native66_authorized': native66_authorized(), 'qwen4_case': qwen4_authorized(),
     }
 
 
@@ -264,32 +244,19 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     p.edge('mid')
     p.section('HIVE MINERS', 'safe owned switch')
     choices = ((12, 'Swift 1.5 Uncensored Q8', 'default', 'swift15u-q8'),
-               (18, 'SC117 Q8 PLE', '.46 / trial', 'iq3_s-sc117-abliterated-ple-q8-2slot-v0146'),
-               (21, 'Unsloth V3.1 IQ4_XS', '.46', 'unsloth-v31-iq4xs-q8-cvec-2slot-v0146'))
+               (18, 'SC117 Q8 PLE', '.46 / trial', 'iq3_s-sc117-abliterated-ple-q8-2slot-v0146'))
     for number, label, note, key in choices:
         selected = data['selected'] == key
         p.option(number, label, note + (' / SELECTED' if selected else ''), selected=selected)
-    authorized = data.get('candidate_authorized', False)
-    selected_candidate = data['selected'] == CANDIDATE
-    note = '.59 / ' + ('TRIAL AUTHORIZED' if authorized else (('PREPARED' if data['prepared'] else 'DRAFT') + ' / LOCKED'))
-    if selected_candidate:
-        note += ' / SELECTED'
-    p.option(22, 'Unsloth V3.1 IQ4_XS', note, selected=selected_candidate, locked=not authorized)
-    tuned_ok = data.get('tuned_authorized', False)
-    tuned_selected = data['selected'] == TUNED
-    tuned_note = '.59 TUNED / ' + ('TRIAL AUTHORIZED' if tuned_ok else 'LOCKED')
-    if tuned_selected:
-        tuned_note += ' / SELECTED'
-    p.option(23, 'Unsloth V3.1 IQ4_XS', tuned_note, selected=tuned_selected, locked=not tuned_ok)
     native_ok = data.get('native66_authorized', False)
     native_selected = data['selected'] == NATIVE66
-    native_note = '.66 / 512K YaRN2 / UI64K / ' + ('TRIAL AUTHORIZED' if native_ok else 'LOCKED')
-    if native_selected:
-        native_note += ' / SELECTED'
+    native_note = ('SELECTED / ' if native_selected else '') + '.66 / 512K YaRN2 / UI64K / ' + ('TRIAL AUTHORIZED' if native_ok else 'LOCKED')
     p.option(24, 'Unsloth V3.1 IQ4_XS', native_note, selected=native_selected, locked=not native_ok)
-    p.row(p.ink('        Unsloth: Q8 PLE / projection ON / CPU vision / MTP', 'muted'))
-    p.row(p.ink('        [21-23]: native 262K / [24]: 512K YaRN2', 'muted'))
-    p.row(p.ink('        2 chats / 2 groups / 16 GiB / 8 cached histories', 'muted'))
+    qwen4_case = data.get('qwen4_case')
+    q4_selected = data['selected'] == QWEN4
+    q4_note = ('SELECTED / ' if q4_selected else '') + 'native 1M / BF16 vision / ' + ('VERIFIED' if qwen4_case else 'LOCKED')
+    p.option(25, 'Qwen4 Heretic Q8_0', q4_note,
+             selected=q4_selected, locked=not qwen4_case)
     p.row()
     p.section('LOCAL HOSTING')
     if p.width >= 70:
@@ -304,12 +271,8 @@ def render_menu(data, *, width=80, color=False, unicode=True):
         p.row(p.ink('[9]', 'accent') + ' Stop owned LLM  ' + p.ink('[10]', 'accent') + ' Update')
         p.row(p.ink('[d]', 'accent') + ' Details  ' + p.ink('[11]', 'accent') + ' Exit / q')
     p.row(p.ink('Renters first. Admission stays on. Trusted, firewalled LAN only.', 'muted'))
-    if tuned_ok:
-        p.row(p.ink('[23] Frozen tuned recipe; bounded quality/context/feature evidence.', 'muted'))
-    if authorized:
-        p.row(p.ink('[22] Explicit trial permission; GPU/feature results are separate.', 'warn'))
-    else:
-        p.row(p.ink('[22] Awaiting operator OK. No activation or GPU test authorized.', 'warn'))
+    if not qwen4_case:
+        p.row(p.ink('[25] Locked pending separate GPU qualification.', 'warn'))
     p.edge('bottom')
     return '\n'.join(p.lines)
 
@@ -318,29 +281,15 @@ def details():
     print('HostLLM / profile details (read-only)')
     print('  [1]/[12] Swift: llama.cpp, Q8_K_XL, BF16 vision, MTP, xhigh.')
     print('  [7]/[18] SC117: Strata .46, Q8 PLE, CPU vision, solo MTP; trial.')
-    print('  [21] Unsloth V3.1 IQ4_XS: Strata .46; retained rollback trial.')
-    print('  [22] Same exact GGUFs/Q8 PLE/projection, Strata .59 (app .2.13).')
-    print('       ' + ('Explicit trial permission present; not a quality/speed claim.' if candidate_authorized() else
-                      'OFFLINE ONLY / LOCKED pending explicit operator OK + GPU tests.'))
-    print('  [23] Frozen .59 tuned recipe: Q5_0 MMQ, buffer reuse, balanced')
-    print('       GPU layers and fit-checked solo pipeline; same immutable assets.')
-    print('       Separate state/root permission; [22] official rollback retained.')
-    print('       Bounded regression/native-context/feature evidence, not universal IQ.')
-    print('  Unsloth [21]/[22]/[23]: projection ON, original-Qwen layers 4-44;')
-    print('       CPU BF16 vision, stock Strata MTP depth 3, INT8/32768 KV,')
-    print('       2 chats x native 262144, 2 groups, 16 GiB / 8 cached histories.')
-    print('       Eight histories are not eight simultaneous/full-context chats.')
-    print('  [22] tests scheduling + exact IQ4/scorer kernels; no lower quant,')
-    print('       routing bias, DFlash2, new output cap or context reduction.')
-    print('       Rounding-changing GDN/HC defaults and extra pipeline VRAM off.')
-    print('  Functional smoke is not full-context/quality/speed qualification.')
-    print('  Long-prefill pauses remain possible. Current .46 ignores its')
-    print('       pipeline-windows=2 with batch slots; its two groups still run.')
+    print('  The older .46/.59 Unsloth menu numbers are retired; their files are retained.')
+    print('  [25] Qwen4 Heretic Q8_0 / Q8 Engram / BF16 CPU vision / .73 q4_lite.')
+    print('       Native 1048576 per chat; no Flash-Next projection, drafter or state reuse.')
+    print('       ' + ('Exact Qwen4 grant present; see bounded validation.' if qwen4_authorized() else 'LOCKED pending real Qwen4 qualification.'))
     print('  [24] .66: 524288 per chat via YaRN2 (trained262144); UI output65536.')
     print('       Separate long-context state; native state retained. API default unlimited.')
     print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')
-    print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[21]/[22]/[23]/[24].')
+    print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[24]/[25].')
 
 
 def main():

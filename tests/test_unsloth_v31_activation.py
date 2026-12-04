@@ -113,17 +113,18 @@ class Activation(unittest.TestCase):
                 wait.assert_called_once_with(['exact'],timeout=120)
                 self.assertEqual((Path(d)/'stop').read_text(),'1\n')
 
-    def test_hive_menu_new_number_and_no_retired_number_reuse(self):
+    def test_hive_menu_old_number_retired_and_not_reused(self):
         text=(ROOT/'HostLLM.sh').read_text()
         rendered=subprocess.run([sys.executable,str(ROOT/'tests/menu_render_fixture.py')],capture_output=True,text=True)
         self.assertEqual(rendered.returncode,0,rendered.stderr)
-        self.assertIn('[21] Unsloth V3.1 IQ4_XS',rendered.stdout)
+        self.assertNotIn('[21]',rendered.stdout)
+        self.assertIn('[24] Unsloth V3.1 IQ4_XS',rendered.stdout)
         self.assertIn('hostllm_menu.py',text)
-        self.assertIn('21) set_next_hive_profile '+F.HIVE_PROFILE,text)
+        self.assertNotIn('21) set_next_hive_profile '+F.HIVE_PROFILE,text)
         for n in (2,3,4,5,6,8,13,14,15,16,17,19):self.assertNotRegex(text,rf'echo .*\[{n}\]')
         low=(ROOT/'hive-llm-miner/profile-menu.sh').read_text()
-        self.assertIn("printf '  [9] %s",low)
-        self.assertIn(F.HIVE_PROFILE,low)
+        self.assertNotIn("printf '  [9] %s",low)
+        self.assertNotIn('9|'+F.HIVE_PROFILE,low)
         self.assertIn('assert_idle',low)
 
 if __name__=='__main__':unittest.main()

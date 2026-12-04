@@ -720,7 +720,9 @@ def family(state):
                                 (state.get('profile') == 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166' and
                                  state.get('runtime_version') == '0.1.66') or
                                 (state.get('profile') == 'deepseek41-abiray-iq2_xxs' and
-                                 state.get('runtime_version') == '0.1.51'))
+                                 state.get('runtime_version') == '0.1.51') or
+                                (state.get('profile') == 'qwen4-35b-a3b-heretic-q8' and
+                                 state.get('runtime_version') == '0.1.73'))
             if (not isolated_release or
                     p['pgid'] != p['pid'] or p['exe'] == leader['exe'] or p['exe'] not in allowed or
                     (known is not None and not same_process(known, p)) or

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HostLLM: compact retained-model picker; stable IDs and a locked .59 candidate.
+# HostLLM: retained-model picker with stable IDs and independently gated candidates.
 # Owned lifecycle only; rental admission remains running.
 # Rental containers/unidentified GPU workloads are never stopped.
 set -uo pipefail
@@ -256,6 +256,9 @@ stop_owned_engines() {
             profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166)
                 run_as_root /usr/bin/python3 "$SCRIPT_DIR/hive_profile_switch.py" --stop-owned-v3166
                 ;;
+            profiles/qwen4-35b-a3b-heretic-q8)
+                run_as_root /usr/bin/python3 "$SCRIPT_DIR/hive_profile_switch.py" --stop-owned-qwen4-heretic
+                return "$?" ;;
             profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned)
                 run_as_root /usr/bin/python3 "$SCRIPT_DIR/hive_profile_switch.py" --stop-owned-v3159-tuned
                 return "$?" ;;
@@ -732,10 +735,9 @@ main() {
                         run_selected v1strata.sh --quickstart --profile "$profile" --runtime 0.1.46 --parallel 2 --batch-groups 2
                 fi
                 ;;
-            21) set_next_hive_profile unsloth-v31-iq4xs-q8-cvec-2slot-v0146 ;;
-            22) set_next_hive_profile unsloth-v31-iq4xs-q8-cvec-2slot-v0159 ;;
-            23) set_next_hive_profile unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned ;;
+            21|22|23) echo 'Retired menu number; nothing changed.' ;;
             24) set_next_hive_profile unsloth-v31-iq4xs-q8-cvec-2slot-v0166 ;;
+            25) set_next_hive_profile qwen4-35b-a3b-heretic-q8 ;;
             d|D) show_profile_details ;;
             q|Q) return 0 ;;
             9) stop_owned_engines ;;
@@ -768,11 +770,9 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     if [[ "${1:-}" == --apply-hive-profile ]]; then
         [[ "$EUID" -eq 0 && "$#" -eq 2 ]] || { echo '--apply-hive-profile requires root and one profile' >&2; exit 2; }
         case "$2" in
-            swift15u-q8|iq3_s-sc117-abliterated-ple-q8-2slot-v0146|unsloth-v31-iq4xs-q8-cvec-2slot-v0146) ;;
-            unsloth-v31-iq4xs-q8-cvec-2slot-v0159)
-                PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]);import unsloth_v31_v0159_profile as C;C.authorize_activation()' "$SCRIPT_DIR" || exit 1 ;;
-            unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned)
-                PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]);import unsloth_v31_v0159_tuned_profile as C;C.authorize_activation()' "$SCRIPT_DIR" || exit 1 ;;
+            swift15u-q8|iq3_s-sc117-abliterated-ple-q8-2slot-v0146) ;;
+            qwen4-35b-a3b-heretic-q8)
+                PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]);import qwen4_heretic_profile as C;C.authorize_activation()' "$SCRIPT_DIR" || exit 1 ;;
             unsloth-v31-iq4xs-q8-cvec-2slot-v0166)
                 PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]);import unsloth_v31_v0166_profile as C;C.authorize_activation()' "$SCRIPT_DIR" || exit 1 ;;
             *) echo 'Unknown Hive profile; no files changed.' >&2; exit 2 ;;

@@ -20,13 +20,13 @@ class TunedIntegration(unittest.TestCase):
         self.assertIs(S.prepared_profile_module(U.HIVE_PROFILE),U)
         self.assertIs(S.prepared_profile_module(S.v3159.HIVE_PROFILE),S.v3159)
         with self.assertRaises(SafetyError):S.prepared_profile_module('unknown')
-    def test_tuned_lock_refuses_before_inspection_or_action(self):
-        with mock.patch.object(U,'authorize_activation',side_effect=SafetyError('TUNED LOCKED')) as auth,mock.patch.object(S,'inspect_owned_workload') as inspect,mock.patch.object(S,'run') as run,mock.patch.object(S,'write_journal') as journal:
-            with self.assertRaisesRegex(SafetyError,'TUNED LOCKED'):S.switch_profile(U.HIVE_PROFILE)
-            auth.assert_called_once();inspect.assert_not_called();run.assert_not_called();journal.assert_not_called()
+    def test_retired_tuned_refuses_before_approval_or_lifecycle(self):
+        with mock.patch.object(U,'authorize_activation') as auth,mock.patch.object(S,'inspect_owned_workload') as inspect,mock.patch.object(S,'run') as run,mock.patch.object(S,'write_journal') as journal:
+            with self.assertRaisesRegex(SafetyError,'retired'):S.switch_profile(U.HIVE_PROFILE)
+            auth.assert_not_called();inspect.assert_not_called();run.assert_not_called();journal.assert_not_called()
     def test_original_does_not_borrow_tuned_grant(self):
         with mock.patch.object(S.v3159,'authorize_activation',side_effect=SafetyError('ORIGINAL LOCKED')),mock.patch.object(U,'authorize_activation') as other,mock.patch.object(S,'inspect_owned_workload') as inspect:
-            with self.assertRaisesRegex(SafetyError,'ORIGINAL LOCKED'):S.switch_profile(S.v3159.HIVE_PROFILE)
+            with self.assertRaisesRegex(SafetyError,'retired'):S.switch_profile(S.v3159.HIVE_PROFILE)
             other.assert_not_called();inspect.assert_not_called()
     def test_tool_compat_is_only_additional_serving_setting(self):
         recipe={'case':'batch-pipeline','spec':U.T.registry()['batch-pipeline']}
@@ -78,15 +78,12 @@ class TunedIntegration(unittest.TestCase):
         (root/'server.json').write_text(json.dumps({'identity':identity,'profile':U.PROFILE}))
         with mock.patch.object(E,'owner_home',return_value=base),mock.patch.object(E,'strata_state',return_value=base/'unused'),mock.patch.object(E,'proc',return_value=identity):
             self.assertEqual(E.active_engine(),'strata')
-    def test_selector_high_low_ids_and_early_tuned_gate(self):
+    def test_retired_ids_do_not_dispatch_but_owned_stop_is_retained(self):
         root=S.SCRIPT_ROOT
         text=(root/'hive-llm-miner/profile-menu.sh').read_text()
-        gate=text.index('if [[ "$target" == '+U.HIVE_PROFILE+' ]]')
-        lock=text.index('umask 077; exec 9>')
-        self.assertLess(gate,lock)
-        self.assertIn('11|'+U.HIVE_PROFILE,text)
+        self.assertNotIn('11|'+U.HIVE_PROFILE,text)
         host=(root/'HostLLM.sh').read_text()
-        self.assertIn('23) set_next_hive_profile '+U.HIVE_PROFILE,host)
+        self.assertNotIn('23) set_next_hive_profile '+U.HIVE_PROFILE,host)
         self.assertIn('--stop-owned-v3159-tuned',host)
     def test_family_extension_not_broad_session_adoption(self):
         text=(S.SCRIPT_ROOT/'strata_launcher.py').read_text()

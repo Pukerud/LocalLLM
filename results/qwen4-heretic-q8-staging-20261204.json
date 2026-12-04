@@ -1,0 +1,139 @@
+{
+  "active_gpu_test_grant": false,
+  "context_configured": 1048576,
+  "cpu_continuation": {
+    "gpu_queued": false,
+    "gpus_hidden": true,
+    "log_relative_to_data_root": "calibration/qwen4-heretic-20261204/cpu-stage.log",
+    "pack_deadline_s": 2700,
+    "transfer_deadline_s": 10800,
+    "uid": 1000
+  },
+  "existing_hive24": {
+    "lan": {
+      "api_default_max_tokens": -1,
+      "api_key": false,
+      "context": 524288,
+      "engine": "0.1.66",
+      "finish": "stop",
+      "model_output": "63",
+      "serving_slots": 2,
+      "sse_complete": true
+    },
+    "no_grant_lease_journal": true,
+    "no_stop_marker": true,
+    "observed_utc": "2026-12-04T09:38:52.316294+00:00",
+    "osn": "active",
+    "same_live_identity": true,
+    "selected": 24,
+    "uid_1000_hive_token_parent_and_listener_verified": true
+  },
+  "header_cpu_fixture": {
+    "gpu_used": false,
+    "header_only_not_weight_verification": true,
+    "native_context_metadata": 1048576,
+    "normalized_counts": [
+      [
+        65536,
+        65526
+      ],
+      [
+        262144,
+        262138
+      ],
+      [
+        524288,
+        524281
+      ],
+      [
+        1021000,
+        1020998
+      ]
+    ],
+    "q8_engram_bytes": 21760487424,
+    "q8_expert_tensors": 120,
+    "raw_template_sha256": "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f",
+    "text_sse_scripted_only": true,
+    "vocab": 248320
+  },
+  "menu": {
+    "hive_low": 13,
+    "hostllm_hive": 25,
+    "locked": true,
+    "retired_files_removed": false,
+    "retired_hostllm": [
+      21,
+      22,
+      23
+    ],
+    "retired_low": [
+      9,
+      10,
+      11
+    ]
+  },
+  "model": {
+    "assembled_prefix_bytes": 25718276096,
+    "attachment_assets": [
+      {
+        "name": "mmproj-Qwen4-35B-A3B-Heretic-BF16.gguf",
+        "sha256": "52b5772e3d014de618001015fda403c6ce68738bf244c4ee2f6bee2c2b2ac4d1",
+        "size": 902822464,
+        "verified": true
+      },
+      {
+        "name": "mtp-Qwen4-35B-A3B-Heretic-Q8_0.gguf",
+        "sha256": "347fefe44de6260499b87a43fb9cda0feadec82f17ed2c84f4d8f43db527dafd",
+        "size": 2001707936,
+        "verified": true
+      }
+    ],
+    "draft_converted": true,
+    "draft_on_first_load": false,
+    "expected_model_bytes": 59402710752,
+    "expected_sha256": "ea8d8436010048759950f20954f78be20a5fea315982053ec70a0609f214a0ab",
+    "model_file": "Qwen4-35B-A3B-Heretic-Q8_0.gguf",
+    "publisher": "synthetic0x/Qwen4-35B-A3B-Heretic-GGUF",
+    "revision": "b5c965ca66e7d3dc12d1278b30ccd7639b48b82f",
+    "sha256_verified": false
+  },
+  "no_gpu_setting_or_reset": true,
+  "no_renter_or_service_lifecycle_action": true,
+  "observed_utc": "2026-12-04T09:42:30.048180+00:00",
+  "rope_extension": null,
+  "runtime": {
+    "build_gpu_used": false,
+    "compiled_geometry": "q4_lite",
+    "compute_arch": "86-real",
+    "cuda": "12.9",
+    "engine_pr": 7774,
+    "engine_source": "ac85058cad203cbd5aa2ea726fe2156a162eb0ef",
+    "frontend_pr": 7782,
+    "frontend_source": "411887d787fba198e1753dae8a2aa558e6eec40c",
+    "uid": 1000,
+    "version": "0.1.73"
+  },
+  "stage": "CPU_DATA_TRANSFER_IN_PROGRESS__QWEN4_GPU_NOT_TESTED",
+  "verification": {
+    "cpu_frontend_key_free_host_origin_and_lifecycle_guards": true,
+    "local_python_run": 659,
+    "local_python_skipped": 4,
+    "local_shell_suites": 8,
+    "main_pack_complete": false,
+    "measured_tuning": false,
+    "multi_slot_qualification": false,
+    "near_1m_retrieval": false,
+    "new_model_gpu_load": false,
+    "new_model_live_vision": false,
+    "normal_hive25": false,
+    "soak": false,
+    "upstream_cpu_tests": 21
+  },
+  "vision_cpu": {
+    "multimodal_inference_tested": false,
+    "reader": "own",
+    "red_blue_distinct_finite": true,
+    "tokens": 9,
+    "width": 2048
+  }
+}

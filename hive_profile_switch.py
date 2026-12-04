@@ -23,6 +23,7 @@ import unsloth_v31_profile as v31
 import unsloth_v31_v0159_profile as v3159
 import unsloth_v31_v0159_tuned_profile as v3159_tuned
 import unsloth_v31_v0166_profile as v3166
+import qwen4_heretic_profile as q4h
 
 SCRIPT_ROOT = Path(__file__).resolve().parent
 WRAPPER = Path('/hive/miners/custom/llm-hosting/h-run.sh')
@@ -31,7 +32,8 @@ CUR_MINER = Path('/run/hive/cur_miner')
 JOURNAL = hosting.ROOT / 'hive-profile-switch.json'
 HERETIC_PROFILE = 'swift15-heretic-re'
 PROFILES = ('swift15u-q8', sc117_two.HIVE_PROFILE, v31.HIVE_PROFILE)
-PREPARED_PROFILES = (v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE)  # Each requires its OWN exact permission, never membership-only authority.
+PREPARED_PROFILES = (v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE, q4h.HIVE_PROFILE)  # Independently approved, including historical bundles.
+RETIRED_MENU_PROFILES = (v31.HIVE_PROFILE, v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE)
 DEEPSEEK_PROFILE = 'deepseek41-abiray-iq2_xxs'  # retained historical recovery/readiness implementation only
 SC117_V0146_PROFILE = 'iq3_s-sc117-abliterated-v0146'
 SC117_V0146_READINESS = (
@@ -49,6 +51,8 @@ def prepared_profile_module(profile):
         return v3159_tuned
     if profile == v3166.HIVE_PROFILE:
         return v3166
+    if profile == q4h.HIVE_PROFILE:
+        return q4h
     raise SafetyError('Unknown prepared variant; no shared permission bypass')
 
 
@@ -72,7 +76,7 @@ def llm_processes():
         except (FileNotFoundError, ProcessLookupError):
             continue
         names = {os.path.basename(arg) for arg in args}
-        if not (names & {b'llama-server', b'strata', b'strata-dsv41', b'strata-vision', b'strata_launcher.py', b'v0159_tuned_strata_launcher.py', b'v0166_strata_launcher.py', b'v1qwen38.sh', b'tensorsharp_launcher.py', b'TensorSharp.Server.Host.dll', b'TensorSharp.Server.Host'} or
+        if not (names & {b'llama-server', b'strata', b'strata-dsv41', b'strata-vision', b'strata_launcher.py', b'v0159_tuned_strata_launcher.py', b'v0166_strata_launcher.py', b'qwen4_heretic_strata_launcher.py', b'v1qwen38.sh', b'tensorsharp_launcher.py', b'TensorSharp.Server.Host.dll', b'TensorSharp.Server.Host'} or
                 b'serve.server' in args or b'llama_cpp.server' in args):
             continue
         identity = proc(int(directory.name))
@@ -304,6 +308,10 @@ def package_current(profile):
 
 def preflight_profile(profile, *, offline=False):
     """Readiness only, before lifecycle mutation; never builds or runs inference."""
+    if profile == q4h.HIVE_PROFILE:
+        q4h.preflight(offline=offline)
+        say('Qwen4 isolated native1M Q8/BF16 readiness passed; exact permission still required.')
+        return
     if profile == v3166.HIVE_PROFILE:
         if not offline:
             v3166.authorize_activation()
@@ -511,10 +519,18 @@ def preflight_profile(profile, *, offline=False):
 
 
 def switch_profile(profile):
+    if profile not in PROFILES + PREPARED_PROFILES or profile in RETIRED_MENU_PROFILES:
+        raise SafetyError('Unknown or retired Hive profile; nothing was stopped')
     if profile in PREPARED_PROFILES:
         prepared_profile_module(profile).authorize_activation()  # Before ownership inspection, journal, service, stop marker or selection.
-    if profile not in PROFILES + PREPARED_PROFILES:
-        raise SafetyError('Unknown or retired Hive profile; nothing was stopped')
+    qwen4_switch = profile == q4h.HIVE_PROFILE or os.readlink(CURRENT) == 'profiles/' + q4h.HIVE_PROFILE
+    if qwen4_switch:
+        import strata_v0213_activation as activation
+        activation.hardware()
+        if not package_current(profile):
+            raise SafetyError('Install the exact inactive Qwen4/rollback bundle before switching; nothing was stopped')
+        if hosting.active_api_connections(8080):
+            raise SafetyError('An active session still uses the Hive API; no switch performed')
     if JOURNAL.exists() or JOURNAL.is_symlink():
         raise SafetyError(f'An earlier switch needs recovery: {recovery_command()}')
     inspection = {'allow_fallback_miner': True} if profile in (DEEPSEEK_PROFILE, HERETIC_PROFILE, 'swift15-heretic-re-ple-q8') else {}
@@ -530,6 +546,11 @@ def switch_profile(profile):
         return
     if hosting.STOP.is_symlink():
         raise SafetyError('Hive stop marker is symlinked; nothing was stopped')
+    if qwen4_switch:
+        activation.hardware()
+        docker_empty()
+        if hosting.active_api_connections(8080):
+            raise SafetyError('An API connection appeared during readiness; no switch performed')
     previous = {'version': 1, 'osn_was_active': hosting.service_state() == 'active',
                 'miner_was_running': bool(wrappers or fallback), 'stop_was_present': hosting.STOP.exists(),
                 'stop_value': hosting.STOP.read_text() if hosting.STOP.exists() else '',
@@ -584,7 +605,7 @@ def switch_profile(profile):
 
 def stop_owned_v31(profile=v31.HIVE_PROFILE):
     """Explicit menu stop of an exact verified Hive V3.1 variant, never manual/replacement work."""
-    if profile not in (v31.HIVE_PROFILE, v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE):
+    if profile not in (v31.HIVE_PROFILE, v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE, q4h.HIVE_PROFILE):
         raise SafetyError('Unknown V3.1 owned-stop variant')
     if JOURNAL.exists() or JOURNAL.is_symlink() or os.readlink(CURRENT) != 'profiles/' + profile:
         raise SafetyError('V3.1 owned-stop selection/journal mismatch; nothing stopped')
@@ -606,12 +627,13 @@ def stop_owned_v31(profile=v31.HIVE_PROFILE):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument('--profile', choices=PROFILES + PREPARED_PROFILES)
+    group.add_argument('--profile', choices=tuple(p for p in PROFILES + PREPARED_PROFILES if p not in RETIRED_MENU_PROFILES))
     group.add_argument('--recover', action='store_true')
     group.add_argument('--stop-owned-v31', action='store_true')
     group.add_argument('--stop-owned-v3159', action='store_true')
     group.add_argument('--stop-owned-v3159-tuned', action='store_true')
     group.add_argument('--stop-owned-v3166', action='store_true')
+    group.add_argument('--stop-owned-qwen4-heretic', action='store_true')
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error('run through HostLLM or sudo')
@@ -630,6 +652,8 @@ def main():
                 stop_owned_v31(v3159_tuned.HIVE_PROFILE)
             elif args.stop_owned_v3166:
                 stop_owned_v31(v3166.HIVE_PROFILE)
+            elif args.stop_owned_qwen4_heretic:
+                stop_owned_v31(q4h.HIVE_PROFILE)
             elif args.recover:
                 restore(read_journal())
                 say('Previous miner/OctaSpace state restored.')

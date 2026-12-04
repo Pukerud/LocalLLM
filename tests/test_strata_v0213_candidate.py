@@ -71,9 +71,9 @@ class Candidate(unittest.TestCase):
             with self.assertRaisesRegex(SafetyError, 'LOCKED'):
                 C.authorize_start('/data', C.canonical_config('/data'), host='0.0.0.0', port=8080, state=C.state_root())
 
-    def test_locked_hive_choice_refuses_before_inspection_or_actions(self):
+    def test_retired_hive_choice_refuses_before_inspection_or_actions(self):
         with patch.object(S, 'inspect_owned_workload') as inspect, patch.object(S, 'run') as run, patch.object(S, 'write_journal') as journal:
-            with self.assertRaisesRegex(SafetyError, 'LOCKED'):
+            with self.assertRaisesRegex(SafetyError, 'retired'):
                 S.switch_profile(C.HIVE_PROFILE)
             inspect.assert_not_called()
             run.assert_not_called()
@@ -126,15 +126,12 @@ class Candidate(unittest.TestCase):
         self.assertIn('INFERENCE_TESTED=0', conf)
         self.assertIn('ACTIVATION_ALLOWED=0', conf)
 
-    def test_low_selector_status_reads_policy_but_real_gate_still_precedes_mutation(self):
+    def test_low_selector_has_no_retired_official_trial_route(self):
         source = (ROOT / 'hive-llm-miner/profile-menu.sh').read_text()
         labels = source[source.index('profile_label()'):source.index('read_current_profile()')]
-        self.assertIn('C.authorize_activation()', labels)
-        self.assertIn('TRIAL AUTHORIZED', labels)
-        self.assertIn('LOCKED', labels)
-        gate = source.index('if [[ "$target" == unsloth-v31-iq4xs-q8-cvec-2slot-v0159 ]]')
-        self.assertLess(gate, source.index('umask 077; exec 9>'))
-        self.assertIn('C.authorize_activation()', source[gate:source.index('umask 077; exec 9>')])
+        self.assertNotIn(C.HIVE_PROFILE+')',labels)
+        self.assertNotIn('10|'+C.HIVE_PROFILE,source)
+        self.assertIn('if [[ "$target" == '+S.v3166.HIVE_PROFILE+' ]]',source)
 
     def test_official_package_pins_and_narrow_lifecycle_patch(self):
         self.assertEqual(R.VERSION, '0.1.59')
