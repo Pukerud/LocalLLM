@@ -1,8 +1,9 @@
 """Pinned Strata 0.1.74 CUDA12 GGUF engine for the existing Heretic Q8 profile.
 
 No installation, selector, service, or permission writes. The signed .strata
-binary is not the GGUF engine. Keep the .73 frontend, tokenizer, vision, CUDA
-library paths and full model pin checks unchanged for the engine-only arm.
+binary is not the GGUF engine. Keep the .73 frontend's inference code,
+tokenizer, vision, CUDA libraries and full model pin checks. Use an isolated
+frontend copy with only the read-only discovery session fix.
 """
 import hashlib
 import os
@@ -26,6 +27,7 @@ ROOT = Path('/home/user/.local/share/localllm-strata/runtimes/0.1.74-qwen4-cuda1
 PAYLOAD = ROOT / 'payload'
 MANIFEST = PAYLOAD / 'engine-component.json'
 ENGINE = PAYLOAD / 'strata'
+FRONTEND = ROOT / 'terminal-owned'
 BASE = 'quad-4-pipe'
 PLAIN = 'quad-4-cuda74'
 OVERLAP = 'quad-4-cuda74-overlap'
@@ -98,4 +100,4 @@ def configure(cfg, case, draft_dir):
     if case == MTP:
         env['STRATA_PIPED_MTP'] = '1'
         args += ['--mtp', str(draft_dir), '--batch-mtp', '--spec-min-p', '0.5']
-    return dict(cfg, exe=str(ENGINE), env=env, args=args, drafting='mtp' if case == MTP else 'off')
+    return dict(cfg, exe=str(ENGINE), cwd=str(FRONTEND), env=env, args=args, drafting='mtp' if case == MTP else 'off')

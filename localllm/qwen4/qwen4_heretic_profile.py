@@ -12,7 +12,7 @@ from localllm.core.engine_safety import SafetyError
 from localllm.qwen4 import fetch_qwen4_heretic_q8 as F
 from localllm.qwen4 import qwen4_heretic_overlay as O
 
-from localllm.qwen4 import qwen4_cuda74 as C74
+from localllm.qwen4 import cuda74_frontend as FO, qwen4_cuda74 as C74
 
 PROFILE = F.PROFILE
 HIVE_PROFILE = PROFILE
@@ -45,7 +45,7 @@ POLICIES = ('localllm/qwen4/qwen4_heretic_profile.py', 'qwen4_heretic_profile.py
             'localllm/qwen4/qwen4_heretic_prepare.py','localllm/qwen4/qwen4_hive_supervisor.py', 'qwen4_hive_supervisor.py','scripts/qwen4/prepare_qwen4_heretic_runtime.sh', 'scripts/run.py','localllm/qwen4/fetch_qwen4_heretic_q8.py',
             'localllm/strata/strata_launcher.py', 'strata_launcher.py','localllm/core/engine_safety.py', 'engine_safety.py','localllm/core/hosting_lifecycle.py', 'hosting_lifecycle.py','localllm/strata/strata_v0213_activation.py', 'strata_v0213_activation.py',
             'localllm/hive/hive_profile_switch.py', 'hive_profile_switch.py','localllm/qwen4/qualify_qwen4_heretic.py','localllm/qwen4/commission_qwen4_hive.py','tests/qwen4_heretic_client.py',
-            'localllm/qwen4/qwen4_cuda74.py','hive-llm-miner/profiles/'+PROFILE+'/h-run.sh')
+            'localllm/qwen4/qwen4_cuda74.py','localllm/qwen4/cuda74_frontend.py','hive-llm-miner/profiles/'+PROFILE+'/h-run.sh')
 # Test candidates change only scheduling / placement / verified draft settings. No degree of precision,
 # layer, context, expert route, n-gram or image encoder is replaced across arms.
 CASES = {
@@ -267,6 +267,7 @@ def case_ready(case, *, full=False):
     ready(full=full)
     if case in C74.CASES:
         C74.checked_payload(full=full)
+        FO.verify(SOURCE,C74.FRONTEND)
 
 
 def preflight(*, offline=False, full=False, case=None):

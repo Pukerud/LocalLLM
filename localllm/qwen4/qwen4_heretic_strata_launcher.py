@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Qwen4-only launcher using the common exact identity and pidfd lifecycle helpers."""
 import argparse
+import ctypes
 import fcntl
 import hashlib
 import json
@@ -84,6 +85,19 @@ def await_stock_hive_authorization(port, *, cancelled, timeout=15):
         time.sleep(.15)
 
 
+def parent_death_check(parent):
+    """Bind just our direct frontend in the kernel before exec (Linux Hive)."""
+    if not sys.platform.startswith('linux') or parent<=1:
+        raise E.SafetyError('Exact Linux frontend parent required')
+    prctl=ctypes.CDLL(None,use_errno=True).prctl
+    prctl.argtypes=(ctypes.c_int,ctypes.c_ulong,ctypes.c_ulong,ctypes.c_ulong,ctypes.c_ulong)
+    prctl.restype=ctypes.c_int
+    def setup():
+        if prctl(1,signal.SIGTERM,0,0,0)!=0 or os.getppid()!=parent:  # PR_SET_PDEATHSIG
+            raise OSError('Could not bind the exact frontend to its launcher')
+    return setup
+
+
 def start(args, state_root, lock):
     commissioning=False
     grant=None
@@ -150,9 +164,10 @@ def start(args, state_root, lock):
                  '--host',cfg['host'],'--port',str(port),'--offline']
             if not api_key:
                 cmd+=['--no-api-key']
+            linked={'preexec_fn':parent_death_check(os.getpid())} if case in P.C74.CASES else {}
             with log.open('x') as out:
-                child=subprocess.Popen(cmd,cwd=P.SOURCE,env=P.serving_environment(state_root,token),
-                                       stdout=out,stderr=subprocess.STDOUT,start_new_session=True)
+                child=subprocess.Popen(cmd,cwd=cfg['cwd'],env=P.serving_environment(state_root,token),
+                                       stdout=out,stderr=subprocess.STDOUT,start_new_session=True,**linked)
             identity=L.capture_spawn_identity(child,P.PYTHON,cmd,timeout=4)
             proc_state={'identity':identity,'profile':P.PROFILE,'runtime_version':version,
                         'source_commit':source,'port':port,'log':str(log),'config':str(private),
@@ -214,6 +229,12 @@ def start(args, state_root, lock):
                     print(f'Qwen4 API ready: {slots} slot(s), {P.CONTEXT} native per chat, BF16 CPU vision; case={case}.',flush=True)
                     ready=True
             time.sleep(0.5)
+    except Exception as exc:
+        # Preserve the first refusal locally even if strict teardown refuses a
+        # transient member too. Evidence is not stop or start authority.
+        with log.with_suffix('.launcher-error.txt').open('x') as out:
+            out.write(f'{type(exc).__name__}: {exc}\n')
+        raise
     finally:
         fcntl.flock(lock,fcntl.LOCK_EX)
         L.stop(expected=proc_state)

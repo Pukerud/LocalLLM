@@ -8,6 +8,8 @@ the experiment, not the other workload. Receipts are never authority.
 """
 import argparse
 import csv
+import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -29,6 +31,7 @@ CAL = P.F.DATA / 'calibration/qwen4-v0174-20261204'
 CLIENT = P.REPO / 'tests/qwen4_release_client.py'
 LAN = 8080
 EXPECTED_CHECKOUT = Path('/home/user/LocalLLM')
+REFERENCE_SHA256 = 'f9ad87d800eca61bdb80b1d1b307f9356e5fe9a5fea256a135406c32b84b0e4b'  # comparison data only
 
 
 def need(ok, message):
@@ -135,6 +138,20 @@ def idle(port):
 def resource_ok(s, *, for_mtp=False):
     return (len(s['gpu_free_mib'])==len(s['temp_c'])==4 and min(s['gpu_free_mib'])>=(6144 if for_mtp else 4096)
             and s['ram_available_mib']>=(26 if for_mtp else 24)*1024 and max(s['temp_c'])<79)
+
+
+def measured_reference(path):
+    """Use only the proven fixture numbers, never identities, permits or markers."""
+    data=path.read_bytes()
+    need(len(data)<=100000 and hashlib.sha256(data).hexdigest()==REFERENCE_SHA256,
+         'Matched .73 measurement drifted; no historical baseline substitution')
+    row=json.loads(data)['samples'][V.BASE]
+    need(len(row['four'])==2 and all(x['peak_occupied']==4 for x in row['four']) and
+         row['mixed']['peak_occupied']==4 and
+         all(x['cache']==0 and x['n']==192 and x['p']=={180:3508,1500:28588}[x['lines']]
+             for q in row['four']+[row['mixed']] for x in q['rows']),
+         'Reference fixture was not the exact matched comparison')
+    return row
 
 
 def score(row):
@@ -328,7 +345,7 @@ class Session:
             r['observed_verify_counters']=[(n,a) for n,a in counts if type(n) is int and type(a) is int and 0<=a<=n]
         return r
 
-    def run(self, *, overlap, mtp):
+    def run(self, *, overlap, mtp, reference=None):
         Q.require_miner_environment()
         self.gate()
         self.base=P.authorize_activation()
@@ -342,7 +359,11 @@ class Session:
         self.active=(V.BASE,LAN,birth)
         subprocess.run(Q.owner(['/bin/mkdir','-m','700',self.owner_out]),check=True,timeout=10)
         original=Q.resource_snapshot()
-        if resource_ok(original):
+        if reference is not None:
+            self.rows[V.BASE]=measured_reference(reference)
+            self.skip['baseline']='Reused exact same-fixture .73 measurement; no baseline restart'
+            print('Using previous matched .73 sample as data only; fresh live authority gates applied.',flush=True)
+        elif resource_ok(original):
             self.rows[V.BASE]=self.sample('baseline')
         else:
             # Do not benchmark a busy or memory-pressured old process, drop
@@ -404,6 +425,7 @@ def main():
     ap.add_argument('--operator-approved-live-window',action='store_true',required=True)
     ap.add_argument('--overlap',action='store_true',help='also test long-prompt fairness')
     ap.add_argument('--mtp',action='store_true',help='also test one pipelined MTP proposal if headroom passes')
+    ap.add_argument('--measured-reference',type=Path,help='exact previous matched .73 measurement; data only')
     opt=ap.parse_args()
     if os.geteuid()!=0 or P.REPO!=EXPECTED_CHECKOUT or PRIVATE.is_symlink() or not PRIVATE.is_dir() or PRIVATE.stat().st_uid or PRIVATE.stat().st_mode&0o077:
         ap.error('Installed checkout and fresh root/operator authorization required; inactive staging is not launchable')
@@ -413,7 +435,7 @@ def main():
     directory=PRIVATE/('live-'+secrets.token_hex(10));directory.mkdir(mode=0o700)
     job=Session(directory);err=None;restoration=None;proof=None
     try:
-        proof=job.run(overlap=opt.overlap,mtp=opt.mtp)
+        proof=job.run(overlap=opt.overlap,mtp=opt.mtp,reference=opt.measured_reference)
     except BaseException as e:
         err=str(e) if isinstance(e,E.SafetyError) else type(e).__name__
         try:job.hold_or_restore()

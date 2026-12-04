@@ -27,7 +27,7 @@ class Compare(unittest.TestCase):
         a=P.configuration(V.PLAIN,trial=True)
         b=P.configuration(V.OVERLAP,trial=True)
         m=P.configuration(V.MTP,trial=True)
-        self.assertEqual(a,{**o,'exe':str(V.ENGINE),'env':{**o['env'],'STRATA_Q4_OPT':'1'}})
+        self.assertEqual(a,{**o,'exe':str(V.ENGINE),'cwd':str(V.FRONTEND),'env':{**o['env'],'STRATA_Q4_OPT':'1'}})
         self.assertEqual(b,{**a,'env':{**a['env'],'STRATA_PIPED_CONCURRENT':'1','STRATA_PIPED_CONCURRENT_MIN':'8192'}})
         self.assertEqual(m,{**a,'env':{**a['env'],'STRATA_PIPED_MTP':'1'},'drafting':'mtp',
                             'args':a['args']+['--mtp',str(P.MTP),'--batch-mtp','--spec-min-p','0.5']})
@@ -55,9 +55,11 @@ class Compare(unittest.TestCase):
                     with self.assertRaises(R.E.SafetyError):P.authorize_activation()
 
     def test_offline_readiness_does_not_use_live_approval_or_gpu(self):
-        with patch.object(P,'ready') as old,patch.object(V,'checked_payload') as new,patch.object(P,'authorize_activation') as grant:
+        with patch.object(P,'ready') as old,patch.object(V,'checked_payload') as new, \
+             patch.object(P.FO,'verify') as frontend,patch.object(P,'authorize_activation') as grant:
             P.case_ready(V.PLAIN,full=True)
-            old.assert_called_once_with(full=True);new.assert_called_once_with(full=True);grant.assert_not_called()
+            old.assert_called_once_with(full=True);new.assert_called_once_with(full=True)
+            frontend.assert_called_once_with(P.SOURCE,V.FRONTEND);grant.assert_not_called()
 
     def test_version_and_state_exactness(self):
         st={'recipe':V.PLAIN,'runtime_version':V.VERSION,'profile':P.PROFILE,'source_commit':V.SOURCE,
