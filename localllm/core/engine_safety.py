@@ -235,6 +235,8 @@ def active_engine():
                           base / 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166-yarn2-524k-trial',
                           base / 'qwen4-35b-a3b-heretic-q8',
                           base / 'qwen4-35b-a3b-heretic-q8-qualification-20261204',
+                          base / 'qwen4-35b-a3b-heretic-q8-v0174',
+                          base / 'qwen4-35b-a3b-heretic-q8-v0174-qualification',
                           base / 'deepseek41-abiray'))
     for root in roots:
         s = root / 'server.json'

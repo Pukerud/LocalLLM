@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Only synthetic Strata 0.1.73/0.1.74 HTTP fixtures. No lifecycle operations."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import statistics
+import threading
+import time
+
+from qwen4_heretic_client import Client, P, ROW, cache_reuse, features, msgs, retrieval
+from qwen4_quick_client import benchmark, burst
+from localllm.qwen4.qualify_qwen4_heretic import save
+
+JOIN_LINES = 1500
+WRITER_CAP = 384
+READER_CAP = 32
+MAX_LIVE_INPUT = 49332  # brief 49,152-token retrieval, no long-window sweep
+
+
+def writer_join(c):
+    # First prove that three writers are actually streaming. Then start the cold
+    # reader; unlike a simultaneous short burst this measures decode stalls.
+    entered = [threading.Event() for _ in range(3)]
+    finished = [threading.Event() for _ in range(3)]
+    emits = [[], [], []]
+    barrier = threading.Barrier(3)
+
+    def writer(i):
+        def emit(t):
+            emits[i].append(t)
+            entered[i].set()
+        barrier.wait(timeout=5)
+        try:
+            return c.stream(msgs(ROW*180+'\nWrite at least 100 numbered bookshelf organization tips, with detail. Start with 1.'),
+                            WRITER_CAP,on_emit=emit)
+        finally:
+            finished[i].set()
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        work=[pool.submit(writer,i) for i in range(3)]
+        deadline=time.monotonic()+12
+        if not all(e.wait(max(0,deadline-time.monotonic())) for e in entered) or any(e.is_set() for e in finished):
+            raise RuntimeError('Did not prove three actively streaming writers before the join')
+        t0=time.monotonic()
+        reader=c.stream(msgs(ROW*JOIN_LINES+'\nWhat is 7 times 9? Output only the number.'),READER_CAP)
+        rows=[f.result(timeout=60) for f in work]
+    if (reader['content'].strip()!='63' or reader['finish']!='stop' or cache_reuse(reader)!=0 or
+            not 28000<=reader['p']<=29000 or
+            any(r['n']!=WRITER_CAP or r['finish']!='length' or cache_reuse(r)!=0 or not 3400<=r['p']<=3600 for r in rows)):
+        raise RuntimeError('Cold matched writer/reader fixture differs in output, size or cache')
+    # SSE emission gaps, not individual token timestamps: a packet can carry multiple tokens.
+    end=t0+reader['ttft']
+    during=[sum(t0<=t<=end for t in seq) for seq in emits]
+    gaps=[max([0.,*(min(b,end)-max(a,t0) for a,b in zip(seq,seq[1:]) if a<=end and b>=t0)]) for seq in emits]
+    return {'reader_ttft_s': reader['ttft'], 'reader_input': reader['p'], 'writers_input': [x['p'] for x in rows],
+            'writers_output': [x['n'] for x in rows], 'emissions_during_prefill':during,
+            'max_writer_gap_during_read_s':max(gaps), 'median_writer_gap_during_read_s':statistics.median(gaps),
+            'longest_writer_gap_s':max(r['max_emit_gap_s'] for r in rows)}
+
+
+def feature_check(c):
+    features(c)
+    r=retrieval(c,49152)
+    if r['p']>MAX_LIVE_INPUT:
+        raise RuntimeError('Short retrieval exceeded the fixed bound')
+    return {'features':True,'short_retrieval':{'input':r['p'],'output':r['n'],'ordered_codes':4,'wall_s':r['seconds']}}
+
+
+def short_suite(c):
+    r=benchmark(c)
+    for row in r['solo']+[s for b in r['four']+r['pairs']+[r['mixed']] for s in b['rows']]:
+        if row['p']!={180:3508,1500:28588}[row['lines']]:
+            raise RuntimeError('Tokenized comparison input differs from the matched fixture')
+    return {**r,'join':writer_join(c)}
+
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--version',choices=(P.VERSION,P.C74.VERSION),required=True)
+    ap.add_argument('--mode',choices=('baseline','trial','lan'),required=True)
+    ap.add_argument('--out',type=Path,required=True)
+    opts=ap.parse_args()
+    if os.geteuid()!=1000 or not opts.out.is_absolute():ap.error('UID1000 and a private absolute output required')
+    if opts.mode=='trial' and opts.version!=P.C74.VERSION:ap.error('Trial port is for the candidate only')
+    if opts.mode=='baseline' and opts.version!=P.VERSION:ap.error('Baseline version differs')
+    os.umask(0o077)
+    c=Client('192.168.1.69' if opts.mode=='lan' else '127.0.0.1',P.BENCH_PORT if opts.mode=='trial' else 8080,4,
+             version=opts.version,timeout=65)
+    st=c.check()
+    if opts.mode=='lan':
+        result={**feature_check(c),'occupied':burst(c,[180]*4)['peak_occupied']}
+    else:
+        check=c.stream(msgs('What is 7 times 9? Reply with only the integer.'),32)
+        if (check['content'].strip(),check['finish'])!=('63','stop'):
+            raise RuntimeError('Warmup correctness failed')
+        result=short_suite(c)
+        if opts.mode=='trial':result.update(feature_check(c))
+    save(opts.out,{'complete':True,'status':st,'mode':opts.mode,'result':result})
+
+
+if __name__=='__main__':main()

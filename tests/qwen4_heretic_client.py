@@ -19,8 +19,10 @@ from _v0213_e2e_client import png
 
 
 class Client:
-    def __init__(self,host,port,slots):
+    def __init__(self,host,port,slots,*,version=None,timeout=480):
         self.host,self.port,self.slots=host,port,slots
+        self.version=version or P.VERSION
+        self.timeout=timeout
 
     def api(self,path,body=None,headers=None,status=200):
         conn=http.client.HTTPConnection(self.host,self.port,timeout=80)
@@ -35,7 +37,7 @@ class Client:
 
     def check(self):
         st=self.api('/v1/status')
-        if (st.get('loaded'),st.get('engine'),st.get('model'),st.get('context',{}).get('max_positions'),st.get('concurrency',{}).get('serving'))!=(True,P.VERSION,P.PROFILE,P.CONTEXT,self.slots):
+        if (st.get('loaded'),st.get('engine'),st.get('model'),st.get('context',{}).get('max_positions'),st.get('concurrency',{}).get('serving'))!=(True,self.version,P.PROFILE,P.CONTEXT,self.slots):
             raise RuntimeError('Loaded server identity, native context or slots differ; no request sent')
         h=self.api('/health');pr=self.api('/props')
         if h.get('api_key') is not False or not (h.get('images') or h.get('vision')):
@@ -44,13 +46,14 @@ class Client:
             raise RuntimeError('Unexpected backend output default')
         return {k:st[k] for k in ('engine','model','context','concurrency')}
 
-    def stream(self,messages,cap=256,extra=None):
+    def stream(self,messages,cap=256,extra=None,*,on_emit=None):
         body={'model':P.PROFILE,'messages':messages,'stream':True,'stream_options':{'include_usage':True},
               'temperature':0,'top_p':1,'top_k':1,'min_p':0,'presence_penalty':0,'frequency_penalty':0,
               'repeat_penalty':1,'seed':432,'reasoning_effort':'off','max_tokens':cap,**(extra or {})}
         data=json.dumps(body,separators=(',',':'),ensure_ascii=False).encode()
-        conn=http.client.HTTPConnection(self.host,self.port,timeout=480)
+        conn=http.client.HTTPConnection(self.host,self.port,timeout=self.timeout)
         usage={};timing={};text=[];calls={};reason=[];finish=None;first=None;done=False
+        last=None;gap=0.
         t0=time.monotonic();epoch=time.time()
         try:
             conn.request('POST','/v1/chat/completions',data,{'Content-Type':'application/json'})
@@ -60,6 +63,7 @@ class Client:
                 # Test prompts use only synthetic content; do not dump HTTP bodies/headers.
                 raise RuntimeError(f'Candidate HTTP {r.status}: {str(err.get("message",""))[:160]}')
             for line in r:
+                if time.monotonic()-t0>self.timeout:raise RuntimeError('Fixed SSE deadline exceeded')
                 if not line.startswith(b'data:'):continue
                 raw=line[5:].strip()
                 if raw==b'[DONE]':done=True;break
@@ -69,7 +73,11 @@ class Client:
                 for c in event.get('choices',[]):
                     d=c.get('delta',{});finish=c.get('finish_reason') or finish
                     a=d.get('content') or '';b=d.get('reasoning_content') or d.get('reasoning') or ''
-                    if a or b or d.get('tool_calls'):first=first or time.monotonic()
+                    if a or b or d.get('tool_calls'):
+                        now=time.monotonic();first=first or now
+                        if last is not None:gap=max(gap,now-last)
+                        last=now
+                        if on_emit is not None:on_emit(now)
                     text.append(a);reason.append(b)
                     for tool in d.get('tool_calls',[]):
                         entry=calls.setdefault(tool.get('index',0),{'id':'','type':'function','function':{'name':'','arguments':''}})
@@ -83,7 +91,7 @@ class Client:
         return {'content':''.join(text),'reasoning_used':bool(''.join(reason)),'calls':list(calls.values()),
                 'finish':finish,'p':usage['prompt_tokens'],'n':usage['completion_tokens'],'usage':usage,
                 'timings':timing,'begin_utc':epoch,'seconds':time.monotonic()-t0,'ttft':first-t0,
-                'body_sha256':hashlib.sha256(data).hexdigest()}
+                'body_sha256':hashlib.sha256(data).hexdigest(),'max_emit_gap_s':gap}
 
     def count(self,messages):
         req={'model':P.PROFILE,'system':messages[0]['content'],'messages':messages[1:],
