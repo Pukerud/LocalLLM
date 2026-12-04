@@ -1,0 +1,282 @@
+{
+  "best_completed_case": "quad-4-pipe",
+  "completed_cases": {
+    "quad-2-pipe": {
+      "four": [
+        {
+          "aggregate_tok_s": 119.59320801951017,
+          "first_ttft_s": 0.767544178001117,
+          "last_ttft_s": 4.787955333000355,
+          "peak_occupied": 2,
+          "wall_s": 6.421769368998866
+        },
+        {
+          "aggregate_tok_s": 120.73187018320176,
+          "first_ttft_s": 0.7531934339986037,
+          "last_ttft_s": 4.7230397170005745,
+          "peak_occupied": 2,
+          "wall_s": 6.361203539998314
+        }
+      ],
+      "median_four_client_tok_s": 120.16253910135597,
+      "mixed": {
+        "aggregate_tok_s": 90.97919831836538,
+        "first_ttft_s": 0.7492216899991035,
+        "last_ttft_s": 6.725560187000156,
+        "peak_occupied": 2,
+        "wall_s": 8.441490079001596
+      },
+      "pairs": [
+        {
+          "aggregate_tok_s": 118.36333519918361,
+          "first_ttft_s": 0.8172310709996964,
+          "last_ttft_s": 1.6333442939994711,
+          "peak_occupied": 2,
+          "wall_s": 3.244247886001176
+        }
+      ],
+      "placement": {
+        "cuts": "10,20,30",
+        "groups": 2,
+        "physical_gpu_order": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "slots": 2
+      },
+      "resources": {
+        "max_temp_c": 74,
+        "min_free_mib_by_card": [
+          10442,
+          9966,
+          10446,
+          9447
+        ],
+        "min_ram_mib": 49845,
+        "sample_count": 23
+      },
+      "solo_medians": [
+        {
+          "input_tokens": 3508,
+          "pp": 4764.1,
+          "seconds": 2.29894701000012,
+          "tg": 123.80000000000001,
+          "ttft": 0.7564872454995566
+        },
+        {
+          "input_tokens": 28588,
+          "pp": 10301.9,
+          "seconds": 4.418496778500412,
+          "tg": 118.5,
+          "ttft": 2.807197525000447
+        }
+      ]
+    },
+    "quad-4-pipe": {
+      "four": [
+        {
+          "aggregate_tok_s": 139.46330425604103,
+          "first_ttft_s": 0.7680576799994014,
+          "last_ttft_s": 3.2658231099994737,
+          "peak_occupied": 4,
+          "wall_s": 5.506824924999819
+        },
+        {
+          "aggregate_tok_s": 143.52091904538543,
+          "first_ttft_s": 0.7664446889993997,
+          "last_ttft_s": 3.1056600570009323,
+          "peak_occupied": 4,
+          "wall_s": 5.351136301998849
+        }
+      ],
+      "median_four_client_tok_s": 141.49211165071324,
+      "mixed": {
+        "aggregate_tok_s": 100.70650476641205,
+        "first_ttft_s": 0.748305352000898,
+        "last_ttft_s": 5.264566841000487,
+        "peak_occupied": 4,
+        "wall_s": 7.626121090999732
+      },
+      "pairs": [
+        {
+          "aggregate_tok_s": 117.22859265002155,
+          "first_ttft_s": 0.8364673590003804,
+          "last_ttft_s": 1.6672312120008428,
+          "peak_occupied": 2,
+          "wall_s": 3.2756513690001157
+        }
+      ],
+      "placement": {
+        "cuts": "8,20,32",
+        "groups": 2,
+        "physical_gpu_order": [
+          0,
+          1,
+          3,
+          2
+        ],
+        "slots": 4
+      },
+      "resources": {
+        "max_temp_c": 73,
+        "min_free_mib_by_card": [
+          10958,
+          6602,
+          10448,
+          6599
+        ],
+        "min_ram_mib": 27835,
+        "sample_count": 22
+      },
+      "solo_medians": [
+        {
+          "input_tokens": 3508,
+          "pp": 4736.0,
+          "seconds": 2.293464921001032,
+          "tg": 124.75,
+          "ttft": 0.7625430595007856
+        },
+        {
+          "input_tokens": 28588,
+          "pp": 9581.9,
+          "seconds": 4.637617035000403,
+          "tg": 117.85,
+          "ttft": 3.0166827434995866
+        }
+      ]
+    },
+    "recover-2gpu": {
+      "four": [
+        {
+          "aggregate_tok_s": 84.6088507019604,
+          "first_ttft_s": 0.8280289550002635,
+          "last_ttft_s": 7.58954441700007,
+          "peak_occupied": 1,
+          "wall_s": 9.077064558001439
+        },
+        {
+          "aggregate_tok_s": 85.15061170111139,
+          "first_ttft_s": 0.7869282390001899,
+          "last_ttft_s": 7.53023745199971,
+          "peak_occupied": 1,
+          "wall_s": 9.019312775999424
+        }
+      ],
+      "median_four_client_tok_s": 84.87973120153589,
+      "mixed": {
+        "aggregate_tok_s": 57.94967116694663,
+        "first_ttft_s": 0.8374010440002166,
+        "last_ttft_s": 11.686453763999452,
+        "peak_occupied": 1,
+        "wall_s": 13.252879343999666
+      },
+      "pairs": [
+        {
+          "aggregate_tok_s": 82.62219691244765,
+          "first_ttft_s": 0.878646185999969,
+          "last_ttft_s": 3.1566484039994975,
+          "peak_occupied": 1,
+          "wall_s": 4.647661455999696
+        }
+      ],
+      "placement": {
+        "cuts": "20",
+        "groups": 1,
+        "physical_gpu_order": [
+          0,
+          2
+        ],
+        "slots": 1
+      },
+      "resources": {
+        "max_temp_c": 72,
+        "min_free_mib_by_card": [
+          2642,
+          24126,
+          2126,
+          24123
+        ],
+        "min_ram_mib": 73161,
+        "sample_count": 31
+      },
+      "solo_medians": [
+        {
+          "input_tokens": 3508,
+          "pp": 4727.25,
+          "seconds": 2.2546663350003655,
+          "tg": 128.10000000000002,
+          "ttft": 0.763968467000268
+        },
+        {
+          "input_tokens": 28588,
+          "pp": 5822.85,
+          "seconds": 6.514529541499542,
+          "tg": 121.5,
+          "ttft": 4.942541672999141
+        }
+      ]
+    }
+  },
+  "configured_native_positions": 1048576,
+  "engine": "0.1.73",
+  "failed_arm": {
+    "bench_requests_sent": 0,
+    "case": "quad-4-wide",
+    "cause": "not established",
+    "kernel_gpu_fault_observed": false,
+    "outcome": "Hive stop during load, owning parent absent; later bound on loopback only"
+  },
+  "handoff": {
+    "active_selection": 25,
+    "lan_running": false,
+    "no_trial_grant_lease_journal_or_automatic_retry": true,
+    "normal_four_slot_lan_verified": false,
+    "normal_four_slot_vision_verified": false,
+    "normal_grant": "recover-2gpu",
+    "orphan_not_adopted_or_signaled": true,
+    "osn_active": true
+  },
+  "matched_fixture": {
+    "cache_reuse": 0,
+    "four_client_repetitions": 2,
+    "mixed_client_input": [
+      3508,
+      3508,
+      3508,
+      28588
+    ],
+    "mixed_repetitions": 1,
+    "output_tokens_each": 192,
+    "request_input_tokens": [
+      3508,
+      28588
+    ],
+    "solo_repetitions_by_size": 2,
+    "two_client_repetitions": 1
+  },
+  "model": "qwen4-35b-a3b-heretic-q8",
+  "near_million_repeat": false,
+  "observed_utc": "2026-12-04T14:55:30.855174+00:00",
+  "power_limit_w_observed": [
+    265,
+    265,
+    265,
+    265
+  ],
+  "power_or_clock_write": false,
+  "regressions": {
+    "python_tests": 674,
+    "shell_suites_uid1000": 8,
+    "skipped": 4
+  },
+  "result": "BEST_MEASURED_FOUR_SLOTS_NOT_PROMOTED_OWNERSHIP_HOLD",
+  "runtime_order": [
+    "quad-2-pipe",
+    "quad-4-pipe",
+    "quad-4-wide"
+  ],
+  "vision_assets_and_cpu_path_unchanged": true,
+  "weights_unchanged": true
+}

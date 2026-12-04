@@ -1,6 +1,9 @@
 # LocalLLM maintenance rules
 
-## CURRENT — 2026-12-04, QWEN4 [25] SERVING FOR THE OPERATOR
+## CURRENT — 2026-12-04, FOUR-GPU QWEN4 SWEEP / OWNERSHIP HOLD, LAN DOWN
+The short operator-requested sweep measured two live all-four-GPU layouts with the same Q8_0/Engram, .73, BF16 CPU vision configuration and 1,048,576-token setting. Best completed: `quad-4-pipe`, GPU order 0/1/3/2 and cuts 8/20/32, four occupied slots in two groups, 141.5 combined output tok/s against 84.9 on the one-slot reference; 120.2 in `quad-2-pipe`. No million-token test. `quad-4-wide` startup crossed a Hive STOP and lost its live owning parent; frontend reached loopback later, orphaned, not adopted/signaled or tested. Kernel and original four-card checks healthy; cause unknown, not a demonstrated GPU crash. **[25] selected, LAN down**, OSN active; only exact old one-slot permission restored, no retry/lease/journal. User controls power and any reboot; don't bypass the ownership gate. Once the operator clears the orphan and explicitly resumes, do fresh scope/idle/renter/boot/ownership checks, then favor a short normal-Hive `quad-4-pipe` deployment/vision/retrieval proof instead of rerunning the sweep or 1M. [24] intact. See `QWEN4_HERETIC_20261204_QUICK_SLOTS.md` and results; archived identities/grants never authorize live actions.
+
+## EARLIER — 2026-12-04, QWEN4 [25] SERVED FOR THE OPERATOR
 The operator explicitly requested [25]/low [13] left serving for their tests. Normal Hive selection and UID1000 ownership verified at 14:23 UTC: Strata 0.1.73, exact `recover-2gpu` recipe, 1,048,576 context, one slot, BF16 CPU vision, key-free UI and API on the trusted LAN. Real LAN SSE `63` and `red blue` passed. OSN active; [24] configuration, history and rollback choice preserved. No automatic rollback, trial or restart scheduled; renters and all existing gates retain priority. The earlier [24] restoration below was the qualification handoff, not the current requested selection.
 
 ## EARLIER — 2026-12-04, QWEN4 [25] QUALIFIED ONE SLOT / [24] THEN RESTORED

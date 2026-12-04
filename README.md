@@ -2,7 +2,11 @@
 
 HostLLM and Hive custom-miner profiles for `.69`: four RTX 3090s and approximately 128 GB RAM. **Swift remains the installation default. Unsloth app0.2.20/engine0.1.66 Hive [24]/low [12] retains 524,288 context via YaRN2, two slots, a 65,536 web-UI default and no API output cap.** Rentals take priority over availability.
 
-## Latest — 2026-12-04, Qwen4 [25] left serving for operator testing
+## Latest — 2026-12-04, Qwen4 four-GPU sweep and Hive ownership hold
+
+The best completed all-four-GPU Qwen4 layout ran **four concurrent slots, 141.5 combined output tok/s** vs 84.9 on the one-slot reference. Q8, 1M configured and BF16 vision assets were unchanged; no million-token rerun. The last arm lost its Hive supervisor during startup, so the sweep stopped and the winner was **not deployed**. LAN was down at handoff; OSN stayed active and no retry is queued. [Results and recovery handoff](QWEN4_HERETIC_20261204_QUICK_SLOTS.md).
+
+## Earlier — 2026-12-04, Qwen4 [25] left serving for operator testing
 
 **[25]/low [13] was selected and verified serving** on the trusted LAN at the operator's request. The one-slot native-1M recipe passed fresh key-free text and vision checks. [24] is retained unchanged; OSN remained active and there is no scheduled rollback.
 

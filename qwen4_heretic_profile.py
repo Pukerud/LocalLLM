@@ -63,6 +63,18 @@ RECOVERY_PAIR_RUN='recover-2gpu-pair-headroom'
 PAIR_RESERVE_MIB=4096
 RECOVERY_GPUS=(0,2)  # PCI 01:00 then 07:00, on the same independently verified four-card inventory
 
+# Native multi-agent paths, all on the unchanged four-card PCI inventory.
+# Balance endpoint work by giving input/output stages fewer layers in the four-slot arms.
+# Physical GPU 2 owns the output head there; compare batching with placement held fixed.
+QUICK_LAYOUTS={
+    'quad-2-pipe':(2,2,'10,20,30',(0,1,2,3)),
+    'quad-4-pipe':(4,2,'8,20,32',(0,1,3,2)),
+    'quad-4-wide':(4,1,'8,20,32',(0,1,3,2)),
+}
+QUICK_RESERVE_MIB=4096
+for _name,(_slots,_groups,_cuts,_gpu) in QUICK_LAYOUTS.items():
+    CASES[_name]=(_slots,_groups,2048,32768,_cuts,2,False,False)
+
 
 def boot():
     return hashlib.sha256(Path('/proc/sys/kernel/random/boot_id').read_bytes()).hexdigest()
@@ -88,7 +100,7 @@ def configuration(case, *, trial=False):
     if case not in CASES:
         raise SafetyError('Unknown tuning recipe')
     slots,groups,prefill,resident,cuts,spec,draft,piped = CASES[case]
-    reserve=PAIR_RESERVE_MIB if case==RECOVERY_PAIR_RUN else 1536
+    reserve=(QUICK_RESERVE_MIB if case in QUICK_LAYOUTS else PAIR_RESERVE_MIB if case==RECOVERY_PAIR_RUN else 1536)
     args = ['--pack',str(PACK),'--native',str(TRUNK),'--native-dense-gguf',str(TRUNK),
             '--ple-gguf',str(F.FOLDER/F.MODEL),'--ple-io','ram','--expert-profile',str(SEED),'--expert-cache','auto',
             '--max-context',str(CONTEXT),'--kv','int8','--kv-resident',str(resident),'--prefill',str(prefill),
@@ -103,6 +115,10 @@ def configuration(case, *, trial=False):
         # halve the previous allocation chunk; deliberately avoid optional overlap.
         env.update(STRATA_HANDOFF_PIPE='0',STRATA_P2P_HANDOFF='0',STRATA_PREFILL_PIPE='0',STRATA_PREFILL_HELP='0')
         args += ['--no-prefill-borrow']
+    if case in QUICK_LAYOUTS:
+        # Grouped decode is independent of optional prompt/DMA overlap. Keep
+        # experimental overlap off so these brief trials change batching, not kernels.
+        env.update(STRATA_HANDOFF_PIPE='0',STRATA_P2P_HANDOFF='0',STRATA_PREFILL_PIPE='0',STRATA_PREFILL_HELP='0')
     if slots > 1:
         args += ['--batch-groups',str(groups)]
         if case not in RECOVERY_CASES:args += ['--no-prefill-borrow']
@@ -110,7 +126,7 @@ def configuration(case, *, trial=False):
         args += ['--mtp',str(MTP)]
     return {'arch':'qwen4exp','model_name':PROFILE,'aliases':[], 'exe':str(ENGINE),'cwd':str(SOURCE),
             'lib_dirs':[str(TOOLKIT/'lib64')], 'args':args,'tokenizer':str(PACK/'tokenizer'),
-            'gpu':list(RECOVERY_GPUS) if case in RECOVERY_CASES else [0,1,2,3],
+            'gpu':list(QUICK_LAYOUTS[case][3] if case in QUICK_LAYOUTS else RECOVERY_GPUS if case in RECOVERY_CASES else (0,1,2,3)),
             'layer_split':cuts,'parallel':slots,'env':env,
             'host':'127.0.0.1' if trial else '0.0.0.0','port':BENCH_PORT if trial else 8080,
             'vision':{'exe':str(VISION),'mmproj':str(F.FOLDER/F.VISION),'model':str(TRUNK),
