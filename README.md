@@ -2,7 +2,11 @@
 
 HostLLM and Hive custom-miner profiles for `.69`: four RTX 3090s and approximately 128 GB RAM. **Swift remains the installation default. Unsloth app0.2.20/engine0.1.66 Hive [24]/low [12] retains 524,288 context via YaRN2, two slots, a 65,536 web-UI default and no API output cap.** Rentals take priority over availability.
 
-## Latest — 2026-12-04, Qwen4 [25] qualified after operator reboot
+## Latest — 2026-12-04, Qwen4 [25] left serving for operator testing
+
+**[25]/low [13] was selected and verified serving** on the trusted LAN at the operator's request. The one-slot native-1M recipe passed fresh key-free text and vision checks. [24] is retained unchanged; OSN remained active and there is no scheduled rollback.
+
+## Earlier — 2026-12-04, Qwen4 [25] qualified after operator reboot
 
 **[25]/low [13] is selectable for one native-1M slot**, using the exact two-card `recover-2gpu` recipe. Cold 1,020,982-token retrieval passed in 17:08; the cached follow-up reused 1,021,012 tokens and took 0.42 s. A 30-minute ordinary-load soak and real key-free Hive LAN text/vision test passed. The slower experimental two-slot recipe was not promoted. [24] was restored as the normal selection, with its 512K/UI64K settings untouched, and OSN stayed active. See [post-reboot results and limits](QWEN4_HERETIC_20261204_POSTBOOT.md).
 

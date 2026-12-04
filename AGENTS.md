@@ -1,6 +1,9 @@
 # LocalLLM maintenance rules
 
-## CURRENT — 2026-12-04, QWEN4 [25] QUALIFIED ONE SLOT / [24] RESTORED AND SERVING
+## CURRENT — 2026-12-04, QWEN4 [25] SERVING FOR THE OPERATOR
+The operator explicitly requested [25]/low [13] left serving for their tests. Normal Hive selection and UID1000 ownership verified at 14:23 UTC: Strata 0.1.73, exact `recover-2gpu` recipe, 1,048,576 context, one slot, BF16 CPU vision, key-free UI and API on the trusted LAN. Real LAN SSE `63` and `red blue` passed. OSN active; [24] configuration, history and rollback choice preserved. No automatic rollback, trial or restart scheduled; renters and all existing gates retain priority. The earlier [24] restoration below was the qualification handoff, not the current requested selection.
+
+## EARLIER — 2026-12-04, QWEN4 [25] QUALIFIED ONE SLOT / [24] THEN RESTORED
 After the operator's reboot, fresh four-card/boot/hardware and renter checks passed. Qwen4 [25]/low [13] is selectable only with its exact one-slot `recover-2gpu` grant: same Q8_0/Engram, .73 `q4_lite`, 1M native configuration, GPUs 0 and 2 / cut 20 / chunks 1024, BF16 CPU vision, INT8 / 32768 KV, no separate MTP. Cold 1,020,982 tokens passed 4/4 retrieval in 1,027.925s; cached 1,021,012 tokens reused, correct code in .421s; 30min/89 complete correct short streams. Exact normal-Hive UID1000 key-free LAN text/SSE/vision/tool/JSON/UI HTTP/Host-Origin checks and owned stop passed. Two-slot candidate slower, near-1M failed; neither it nor old four-card recipe approved. No new GPU fault on this boot. [24] selected and serving, old 512K/UI64K/API-1 unchanged and fresh UID1000 LAN63 verified; OSN active. No test, lease, journal, reboot or retry queued. [21]–[23] retired from selection, data retained. See `QWEN4_HERETIC_20261204_POSTBOOT.md` and sanitized JSON; never replay saved identities or receipts.
 
 ## EARLIER — 2026-12-04, QWEN4 LIVE BASELINE / PRIOR FAULTED BOOT — NO RETRY
