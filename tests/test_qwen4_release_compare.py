@@ -18,7 +18,8 @@ def row(s, gap=1., *, reader=3., solo=2., features=True):
     return {'features':features,'four':[{'wall_s':s},{'wall_s':s}],
             'mixed':{'wall_s':s,'last_ttft_s':s/2},
             'solo':[{'lines':n,'seconds':solo} for n in (180,1500)],
-            'join':{'max_writer_gap_during_read_s':gap,'reader_ttft_s':reader,'emissions_during_prefill':[4,4,4]}}
+            'join':{'max_writer_gap_during_read_s':gap,'longest_writer_gap_s':gap,
+                    'reader_ttft_s':reader,'emissions_during_prefill':[4,4,4]}}
 
 
 class Compare(unittest.TestCase):
@@ -29,7 +30,7 @@ class Compare(unittest.TestCase):
         m=P.configuration(V.MTP,trial=True)
         self.assertEqual(a,{**o,'exe':str(V.ENGINE),'cwd':str(V.FRONTEND),'env':{**o['env'],'STRATA_Q4_OPT':'1'}})
         self.assertEqual(b,{**a,'env':{**a['env'],'STRATA_PIPED_CONCURRENT':'1','STRATA_PIPED_CONCURRENT_MIN':'8192'}})
-        self.assertEqual(m,{**a,'env':{**a['env'],'STRATA_PIPED_MTP':'1'},'drafting':'mtp',
+        self.assertEqual(m,{**a,'env':{**a['env'],'STRATA_PIPED_MTP':'1','STRATA_BATCH_SELF_COMMIT':'0'},'drafting':'mtp',
                             'args':a['args']+['--mtp',str(P.MTP),'--batch-mtp','--spec-min-p','0.5']})
         self.assertEqual(a['gpu'],[0,1,3,2]);self.assertEqual(a['port'],P.BENCH_PORT)
         self.assertEqual(a['layer_split'],'8,20,32')
@@ -84,6 +85,43 @@ class Compare(unittest.TestCase):
         self.assertEqual(R.compare({**a,V.OVERLAP:row(8.1,.3,reader=3.7)}),V.PLAIN)
         self.assertEqual(R.compare({**a,V.OVERLAP:{**row(8.1,.3,reader=4.2),'observed_concurrent_native_rows':48}}),V.PLAIN)
         self.assertEqual(R.compare({**b,V.MTP:row(7)}),V.MTP)
+
+    def test_mtp_needs_a_win_on_actual_workloads_and_no_longer_stream_pause(self):
+        plain=row(5.2,2.9)
+        mtp={**row(5.05,2.8),'observed_verify_counters':[(40,30)]*8}
+        for r in (mtp, {**mtp,'observed_verify_counters':[]}, {**mtp,'four':row(5.3)['four']},
+                  {**mtp,'join':{**mtp['join'],'max_writer_gap_during_read_s':3.0}},
+                  {**mtp,'mixed':{**mtp['mixed'],'wall_s':5.3}}, {**mtp,'features':False}):
+            self.assertEqual(R.mtp_wins(plain,r),r is mtp)
+
+    def test_four_stream_drafts_not_inferred_from_one_nonzero_counter(self):
+        b={'peak_occupied':4,'rows':[{'draft_n':40,'draft_accepted':30} for _ in range(4)]}
+        self.assertEqual(R.active_drafts([b,b]),[(40,30)]*8)
+        self.assertEqual(R.active_drafts([b],repetitions=1),[(40,30)]*4)
+        for one in ({**b,'peak_occupied':3}, {**b,'rows':b['rows'][:3]},
+                    {**b,'rows':b['rows'][:3]+[{'draft_n':29,'draft_accepted':30}]},
+                    {**b,'rows':b['rows'][:3]+[{'draft_n':40,'draft_accepted':0}]}):
+            with self.subTest(one=one),self.assertRaises(R.E.SafetyError):R.active_drafts([b,one])
+
+    def test_mtp_start_is_one_loopback_trial_and_rollback_is_plain_74(self):
+        s=R.Session(Path('/unused'),fallback=V.PLAIN)
+        ref=row(5.2,2.9); trial={**row(5.05,3.0),'observed_verify_counters':[(40,30)]*8}
+        proof={'features':True,'occupied':4,'short_retrieval':{'ordered_codes':4}}
+        grant={'case':V.PLAIN};calls=[]
+        def start(case,port):
+            calls.append((case,port));s.active=(case,port,{'fixture':True});s.stage='loaded'
+        with patch.object(s,'gate'),patch.object(R.Q,'require_miner_environment'), \
+             patch.object(R,'measured_plain_reference',return_value=ref), \
+             patch.object(P,'authorize_activation',return_value=grant),patch.object(P,'contract',return_value=grant), \
+             patch.object(R.Q,'state',return_value=None),patch.object(P,'preflight'), \
+             patch.object(s,'verify',return_value=({},{})),patch.object(R,'placement'),patch.object(R,'idle'), \
+             patch.object(R,'stock_screen'),patch.object(R.S,'inspect_owned_workload'),patch.object(R.subprocess,'run'), \
+             patch.object(R,'resource_ok',return_value=True),patch.object(R.Q,'resource_snapshot'), \
+             patch.object(s,'start',side_effect=start),patch.object(s,'sample',side_effect=[trial,proof]):
+            self.assertEqual(s.run_mtp(),proof)
+            self.assertEqual(calls,[(V.MTP,P.BENCH_PORT),(V.PLAIN,R.LAN)])
+        s.lan_confirmed=False;s.stage='loaded';s.active=(V.MTP,P.BENCH_PORT,{})
+        with patch.object(s,'start') as rewind:s.hold_or_restore();rewind.assert_called_once_with(V.PLAIN,R.LAN)
 
     def test_partial_start_and_changed_ownership_never_trigger_retry(self):
         s=R.Session(Path('/unused'));s.stage='loading';s.base={'phase':'normal-hive'}

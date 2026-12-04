@@ -98,6 +98,7 @@ def configure(cfg, case, draft_dir):
         # Short agent inputs stay on the old scheduler; only longer reads compete.
         env['STRATA_PIPED_CONCURRENT_MIN'] = '8192'
     if case == MTP:
-        env['STRATA_PIPED_MTP'] = '1'
+        # A window cannot self-commit before its speculative rows are verified.
+        env.update(STRATA_BATCH_SELF_COMMIT='0', STRATA_PIPED_MTP='1')
         args += ['--mtp', str(draft_dir), '--batch-mtp', '--spec-min-p', '0.5']
     return dict(cfg, exe=str(ENGINE), cwd=str(FRONTEND), env=env, args=args, drafting='mtp' if case == MTP else 'off')

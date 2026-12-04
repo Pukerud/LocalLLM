@@ -89,7 +89,12 @@ def main():
              version=opts.version,timeout=65)
     st=c.check()
     if opts.mode=='lan':
-        result={**feature_check(c),'occupied':burst(c,[180]*4)['peak_occupied']}
+        result=feature_check(c)
+        active=burst(c,[180]*4)
+        result.update(occupied=active['peak_occupied'],draft_burst={
+            'peak_occupied':active['peak_occupied'],
+            'rows':[{k:q[k] for k in ('draft_n','draft_accepted')} for q in active['rows']],
+        })
     else:
         check=c.stream(msgs('What is 7 times 9? Reply with only the integer.'),32)
         if (check['content'].strip(),check['finish'])!=('63','stop'):

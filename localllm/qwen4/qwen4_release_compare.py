@@ -32,6 +32,8 @@ CLIENT = P.REPO / 'tests/qwen4_release_client.py'
 LAN = 8080
 EXPECTED_CHECKOUT = Path('/home/user/LocalLLM')
 REFERENCE_SHA256 = 'f9ad87d800eca61bdb80b1d1b307f9356e5fe9a5fea256a135406c32b84b0e4b'  # comparison data only
+PLAIN_REFERENCE = PRIVATE/'live-74f12f0512e884bad4cc/closed.private.json'
+PLAIN_REFERENCE_SHA256 = '5409b0b19a14caa4aa13df98c9b39bb9fc3e5a1b411b1984e5e16ba9bd95db4a'
 
 
 def need(ok, message):
@@ -154,6 +156,41 @@ def measured_reference(path):
     return row
 
 
+def measured_plain_reference():
+    # Extract only the same-fixture performance row. No prior grant or live identity.
+    data=PLAIN_REFERENCE.read_bytes()
+    need(len(data)<=100000 and hashlib.sha256(data).hexdigest()==PLAIN_REFERENCE_SHA256,
+         'Matched plain .74 comparison data changed')
+    row=json.loads(data)['samples'][V.PLAIN]
+    need(row['features'] is True and row['short_retrieval']['ordered_codes']==4 and len(row['four'])==2 and
+         all(b['peak_occupied']==4 and len(b['rows'])==4 for b in row['four']+[row['mixed']]) and
+         all(x['cache']==0 and x['n']==192 and x['p']=={180:3508,1500:28588}[x['lines']]
+             for b in row['four']+[row['mixed']] for x in b['rows']), 'Plain .74 reference fixture differs')
+    return row
+
+
+def active_drafts(bursts, *, repetitions=2):
+    # Native acceptance on every request in the occupied bursts, not a solo
+    # counter or a successful startup claim. placement() also proves the 2x2 layout.
+    need(len(bursts)==repetitions and all(b['peak_occupied']==4 and len(b['rows'])==4 for b in bursts),
+         'Fully occupied drafting burst evidence is missing')
+    counts=[(q.get('draft_n'),q.get('draft_accepted')) for b in bursts for q in b['rows']]
+    need(all(type(n) is int and type(a) is int and 0<a<=n for n,a in counts),
+         'Native accepted proposals not proved in every four-agent stream; no promotion')
+    return counts
+
+
+def mtp_wins(plain, mtp):
+    a,b=plain['join'],mtp['join']
+    return (mtp.get('features') is True and len(mtp.get('observed_verify_counters',()))==8 and
+            all(x['wall_s']<y['wall_s'] for x,y in zip(mtp['four'],plain['four'])) and
+            mtp['mixed']['wall_s']<=plain['mixed']['wall_s'] and
+            mtp['mixed']['last_ttft_s']<=1.10*plain['mixed']['last_ttft_s'] and
+            all(b[k]<=a[k] for k in ('max_writer_gap_during_read_s','longest_writer_gap_s')) and
+            b['reader_ttft_s']<=1.10*a['reader_ttft_s'] and
+            all(solo(mtp,n)<=1.05*solo(plain,n) for n in (180,1500)))
+
+
 def score(row):
     return .70*statistics.median(x['wall_s'] for x in row['four'])+.30*row['mixed']['wall_s']
 
@@ -188,7 +225,9 @@ def compare(rows):
 
 
 class Session:
-    def __init__(self, directory):
+    def __init__(self, directory, *, fallback=V.BASE):
+        need(fallback in (V.BASE,V.PLAIN),'Unknown LAN fallback recipe')
+        self.fallback=fallback
         self.path=directory
         self.owner_out=CAL/directory.name
         self.boot=P.boot()
@@ -245,6 +284,9 @@ class Session:
                 self.verify(previous,old_port,identity);idle(old_port)
                 stock_screen(S.inspect_owned_workload())
                 self.verify(previous,old_port,identity);idle(old_port)
+                if previous==V.PLAIN and old_port==LAN and case==V.MTP and port==P.BENCH_PORT:
+                    need(resource_ok(Q.resource_snapshot(),for_mtp=True),
+                         'Draft headroom changed before owned drain; nothing stopped')
                 self.stage='draining'
                 S.stop_owned_v31(P.PROFILE)
                 self.active=None
@@ -338,11 +380,12 @@ class Session:
                 f.seek(log_offset); fresh=f.read(2**20)
             rx=rb'strata batch: read ([0-9]+) tokens on a thread of its own in [0-9]+ ms \(concurrent, to [0-9]+ of [0-9]+\); the slots decoded ([0-9]+) rows meanwhile'
             r['observed_concurrent_native_rows']=sum(int(y) for x,y in re.findall(rx,fresh) if 8192<=int(x)<=30000)
-        if mode=='trial' and case==V.MTP:
-            counts=[(q.get('draft_n'),q.get('draft_accepted')) for b in r['four'] for q in b['rows']]
-            need(any(type(n) is int and type(a) is int and 0<a<=n for n,a in counts),
-                 'No native acceptance telemetry during the four-client draft arm; no promotion')
-            r['observed_verify_counters']=[(n,a) for n,a in counts if type(n) is int and type(a) is int and 0<=a<=n]
+        if case==V.MTP:
+            if mode=='trial':
+                r['observed_verify_counters']=active_drafts(r['four'])
+            if mode=='lan':
+                need(r.get('occupied')==4,'No four-slot LAN draft burst')
+                active_drafts([r['draft_burst']],repetitions=1)
         return r
 
     def run(self, *, overlap, mtp, reference=None):
@@ -396,6 +439,37 @@ class Session:
         self.stage='complete'
         return proof
 
+    def run_mtp(self):
+        """One fresh loopback MTP arm, against exact plain .74 data only."""
+        Q.require_miner_environment()
+        self.gate()
+        plain=measured_plain_reference()
+        self.base=P.authorize_activation()
+        need(self.fallback==V.PLAIN and self.base==P.contract(V.PLAIN),'Expected exact plain .74 LAN grant')
+        self.grant=self.base
+        need(not any(Q.state(p) for p in (P.STATE_HOME,P.TRIAL_HOME,P.CUDA74_TRIAL_HOME)),
+             'Prior Qwen4 state present; no adoption')
+        P.preflight(offline=True,case=V.MTP)
+        st,birth=self.verify(V.PLAIN,LAN)
+        placement(st,V.PLAIN);idle(LAN);stock_screen(S.inspect_owned_workload())
+        need(resource_ok(Q.resource_snapshot(),for_mtp=True), 'Insufficient fresh draft headroom; nothing stopped')
+        self.active=(V.PLAIN,LAN,birth)
+        self.rows[V.PLAIN]=plain
+        subprocess.run(Q.owner(['/bin/mkdir','-m','700',self.owner_out]),check=True,timeout=10)
+        print('One matched MTP arm; plain .74 is the fallback, historical sample is data only.',flush=True)
+        self.start(V.MTP,P.BENCH_PORT)
+        trial=self.sample('trial')
+        self.rows[V.MTP]=trial
+        self.winner=V.MTP if mtp_wins(plain,trial) else V.PLAIN
+        print(f'MTP comparison complete; selected {self.winner}',flush=True)
+        self.start(self.winner,LAN)
+        proof=self.sample('lan')
+        need(proof.get('features') is True and proof.get('occupied')==4 and proof['short_retrieval']['ordered_codes']==4,
+             'Final normal Hive .74 LAN features or four slots did not pass')
+        self.lan_confirmed=True
+        self.stage='complete'
+        return proof
+
     def hold_or_restore(self):
         # Roll back only on the same healthy boot with the unchanged stock
         # selector/metadata and a proved owned run or a fully idle drain.
@@ -405,10 +479,10 @@ class Session:
         if self.expected_load is not None or self.stage not in ('drained','loaded'):
             print('Load or drain not proved; closing only our permission, no automatic start.',flush=True)
             return
-        if self.active and self.active[:2]==(V.BASE,LAN):
+        if self.active and self.active[:2]==(self.fallback,LAN):
             return
-        self.start(V.BASE,LAN)
-        print('Healthy owned rollback restored the exact .73 service configuration.',flush=True)
+        self.start(self.fallback,LAN)
+        print(f'Healthy owned rollback restored the exact {self.fallback} service configuration.',flush=True)
 
     def close(self):
         # Expire or close only a temporary loopback permit created by this run.
@@ -422,23 +496,36 @@ class Session:
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--operator-approved-live-window',action='store_true',required=True)
+    scope=ap.add_mutually_exclusive_group(required=True)
+    scope.add_argument('--operator-approved-live-window',action='store_true')
+    scope.add_argument('--operator-approved-mtp-window',action='store_true',help='one MTP trial against measured plain .74')
     ap.add_argument('--overlap',action='store_true',help='also test long-prompt fairness')
     ap.add_argument('--mtp',action='store_true',help='also test one pipelined MTP proposal if headroom passes')
     ap.add_argument('--measured-reference',type=Path,help='exact previous matched .73 measurement; data only')
     opt=ap.parse_args()
+    if opt.operator_approved_mtp_window and (opt.overlap or opt.mtp or opt.measured_reference):
+        ap.error('The plain .74 versus MTP window has exactly one trial and a pinned measurement')
     if os.geteuid()!=0 or P.REPO!=EXPECTED_CHECKOUT or PRIVATE.is_symlink() or not PRIVATE.is_dir() or PRIVATE.stat().st_uid or PRIVATE.stat().st_mode&0o077:
         ap.error('Installed checkout and fresh root/operator authorization required; inactive staging is not launchable')
     Q.require_miner_environment()
     os.umask(0o022)
     for s in (signal.SIGINT,signal.SIGTERM):signal.signal(s,Q.mark_stop)
-    directory=PRIVATE/('live-'+secrets.token_hex(10));directory.mkdir(mode=0o700)
-    job=Session(directory);err=None;restoration=None;proof=None
+    directory=PRIVATE/(('mtp-live-' if opt.operator_approved_mtp_window else 'live-')+secrets.token_hex(10))
+    directory.mkdir(mode=0o700)
+    job=Session(directory,fallback=V.PLAIN if opt.operator_approved_mtp_window else V.BASE)
+    err=None;restoration=None;proof=None
     try:
-        proof=job.run(overlap=opt.overlap,mtp=opt.mtp,reference=opt.measured_reference)
+        proof=job.run_mtp() if opt.operator_approved_mtp_window else job.run(overlap=opt.overlap,mtp=opt.mtp,reference=opt.measured_reference)
     except BaseException as e:
         err=str(e) if isinstance(e,E.SafetyError) else type(e).__name__
-        try:job.hold_or_restore()
+        try:
+            job.hold_or_restore()
+            if (opt.operator_approved_mtp_window and job.stage=='loaded' and job.active and
+                    job.active[:2]==(V.PLAIN,LAN)):
+                proof=job.sample('lan')
+                need(proof.get('features') is True and proof.get('occupied')==4 and
+                     proof['short_retrieval']['ordered_codes']==4,'Restored plain .74 LAN checks failed')
+                job.lan_confirmed=True;job.stage='restored'
         except (OSError,E.SafetyError,subprocess.SubprocessError,ValueError,KeyError) as post:
             restoration=str(post) if isinstance(post,E.SafetyError) else type(post).__name__
         raise
