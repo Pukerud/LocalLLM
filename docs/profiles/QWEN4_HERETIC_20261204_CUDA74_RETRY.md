@@ -1,6 +1,6 @@
 # Qwen4 Heretic Q8: Strata 0.1.74 measured and deployed
 
-**Normal Hive [25]/[13] now serves plain `quad-4-cuda74` on 0.1.74.** The matched four-GPU/four-slot trial improved the weighted latency score **4.76%**. The initial 5% rule restored 0.1.73; the operator then chose to use the measured improvement. Actual LAN features, four occupied slots, and 49,150-input retrieval passed before leaving 0.1.74 running. [Sanitized result](../../results/qwen4-heretic-cuda74-retry-20261204.json) · [First attempt](QWEN4_HERETIC_20261204_CUDA74_LIVE.md).
+**Historical plain `.74` handoff; see the [deployed streaming tune](QWEN4_HERETIC_20261204_CUDA74_NIGHT.md) for the current tested recipe.** At this handoff normal Hive [25]/[13] served plain `quad-4-cuda74` on 0.1.74. The matched four-GPU/four-slot trial improved the weighted latency score **4.76%**. The initial 5% rule restored 0.1.73; the operator then chose to use the measured improvement. Actual LAN features, four occupied slots, and 49,150-input retrieval passed before leaving 0.1.74 running. [Sanitized result](../../results/qwen4-heretic-cuda74-retry-20261204.json) · [First attempt](QWEN4_HERETIC_20261204_CUDA74_LIVE.md).
 
 ## Repair without changing the ownership rules
 

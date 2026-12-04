@@ -1,6 +1,6 @@
 # Qwen4 Q8 on Strata 0.1.74: two-group MTP enabled, benchmark blocked by host RAM
 
-**MTP startup succeeded; no MTP requests ran.** The corrected recipe kept all four RTX 3090s, four slots, two decode groups, the exact weights and the 1,048,576-position configuration. With `STRATA_BATCH_SELF_COMMIT=0` and one Q8 draft proposal per slot, the signed engine reported `2 pipelined groups of 2 slots draft up to 1 MTP proposal per slot each window`. The prior [self-commit conflict](QWEN4_HERETIC_20261204_CUDA74_RETRY.md) is resolved at startup. No acceptance or speed result follows from that line.
+**Historical first RAM-limited trial.** [The later tuning run measured both MTP variants with the same 1M configuration](QWEN4_HERETIC_20261204_CUDA74_NIGHT.md). In the trial below, MTP startup succeeded but no MTP requests ran. The corrected recipe kept all four RTX 3090s, four slots, two decode groups, the exact weights and the 1,048,576-position configuration. With `STRATA_BATCH_SELF_COMMIT=0` and one Q8 draft proposal per slot, the signed engine reported `2 pipelined groups of 2 slots draft up to 1 MTP proposal per slot each window`. The prior [self-commit conflict](QWEN4_HERETIC_20261204_CUDA74_RETRY.md) is resolved at startup. No acceptance or speed result follows from that line.
 
 | At the end of the MTP load | Sampled minimum | Existing loaded benchmark floor |
 |---|---:|---:|
