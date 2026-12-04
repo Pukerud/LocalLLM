@@ -1,0 +1,63 @@
+{
+  "api_default": -1,
+  "bounded_cold_retrieval": {
+    "input": 49150,
+    "ordered_codes": 4,
+    "output": 31,
+    "prefix_reused": 0,
+    "wall_s": 5.3913378060005925
+  },
+  "configuration": {
+    "cuts": "8,20,32",
+    "groups": 2,
+    "physical_gpu_order": [
+      0,
+      1,
+      3,
+      2
+    ],
+    "slots": 4
+  },
+  "engine": "0.1.73",
+  "foreign_host_origin_refused": true,
+  "handoff": {
+    "no_reboot_reset_or_gpu_setting_change": true,
+    "no_renter_interruption": true,
+    "no_trial_worker_grant_lease_journal_or_retry": true,
+    "osn_active": true,
+    "prior_profile_24_unchanged": true,
+    "qwen4_running": true
+  },
+  "incident": {
+    "existing_stock_hive_start_observed": true,
+    "hardware_fault_observed": false,
+    "only_exact_loopback_frontend_signaled": true,
+    "ordinary_guards_unchanged": true,
+    "own_helpers_and_gpu_contexts_drained": true,
+    "same_boot": true,
+    "signal": "pidfd TERM"
+  },
+  "key_free_lan": true,
+  "memory_and_temp": {
+    "max_c": 71,
+    "min_available_ram_mib": 28480,
+    "min_free_vram_mib": 6599,
+    "samples": 9
+  },
+  "model": "qwen4-35b-a3b-heretic-q8",
+  "native_context_positions": 1048576,
+  "near_1m_repeated": false,
+  "normal_hive_uid": 1000,
+  "observed_utc": "2026-12-04T15:10:21.155864+00:00",
+  "occupied_slots": 4,
+  "recipe": "quad-4-pipe",
+  "result": "SAME_BOOT_QWEN4_FOUR_SLOT_LAN_SERVING",
+  "selected": [
+    25,
+    13
+  ],
+  "swapped_bf16_vision": true,
+  "text_sse": true,
+  "tool_and_json": true,
+  "web_ui_http": true
+}

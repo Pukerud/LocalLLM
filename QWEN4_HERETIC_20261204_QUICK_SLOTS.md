@@ -1,6 +1,6 @@
 # Qwen4 Heretic Q8 — short four-GPU serving comparison
 
-**Best completed layout: `quad-4-pipe`, four occupied slots and 141.5 combined output tok/s on a matched four-client burst. Not deployed to LAN.** The last experimental arm lost its Hive supervisor during startup. The sweep stopped without a retry or an unsafe takeover. See the handoff below.
+**Best completed layout: `quad-4-pipe`, four occupied slots and 141.5 combined output tok/s on a matched four-client burst.** It was not deployed during the sweep; [same-boot recovery and LAN deployment](QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) later succeeded. The last experimental arm lost its Hive supervisor during startup. The sweep stopped without a retry or an unsafe takeover. See the handoff below.
 
 ## Same model, three four-GPU layouts attempted
 
