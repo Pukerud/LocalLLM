@@ -15,16 +15,19 @@ SOLO_LINES=(180,1500)
 RETRIEVAL_TARGET=49152
 
 
-def sample(c,lines):
-    r=c.stream(msgs(ROW*lines+'\nWrite an enumerated list of 80 practical tips for organizing a personal bookshelf. Start with number 1.'),CAP)
-    if (r['n']!=CAP or r['finish']!='length' or cache_reuse(r)!=0 or r['p']>30000):
+def sample(c,lines,cap=CAP):
+    instruction=('\nWrite an enumerated list of 80 practical tips for organizing a personal bookshelf. Start with number 1.' if cap==CAP else
+                 '\nWrite an enumerated list of 160 detailed tips for organizing a bookshelf. Write three full sentences per tip. Start with number 1.')
+    r=c.stream(msgs(ROW*lines+instruction),cap)
+    if (r['n']!=cap or r['finish']!='length' or cache_reuse(r)!=0 or r['p']>30000):
         raise RuntimeError('Unmatched speed sample: wrong token count, finish, or cache reuse')
     timing=r['timings']
     for field in ('prompt_per_second','predicted_per_second'):
         if type(timing.get(field)) not in (float,int) or not 0<timing[field]<float('inf'):
             raise RuntimeError('Missing positive native token rate')
     return dict(lines=lines, p=r['p'], n=r['n'], cache=0, pp=timing['prompt_per_second'],
-                tg=timing['predicted_per_second'], ttft=r['ttft'], seconds=r['seconds'], body_sha256=r['body_sha256'],
+                tg=timing['predicted_per_second'], ttft=r['ttft'], seconds=r['seconds'], max_emit_gap_s=r['max_emit_gap_s'],
+                body_sha256=r['body_sha256'],
                 draft_n=timing.get('draft_n'), draft_accepted=timing.get('draft_n_accepted'))
 
 
@@ -38,7 +41,7 @@ def occupancy(live,slots):
     return min(len(busy),active) if type(active) is int and 0<=active<=slots else 0
 
 
-def burst(c,lines):
+def burst(c,lines,*,cap=CAP):
     start=threading.Barrier(len(lines));stop=threading.Event();peaks=[];observed_queue=[]
     def watch():
         while not stop.wait(.075):
@@ -48,7 +51,7 @@ def burst(c,lines):
             except (OSError,RuntimeError,ValueError,KeyError,TypeError):return
     def agent(n):
         start.wait(timeout=8)
-        return sample(c,n)
+        return sample(c,n,cap)
     watcher=threading.Thread(target=watch,daemon=True);watcher.start()
     t=time.monotonic()
     try:

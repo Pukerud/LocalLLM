@@ -32,7 +32,18 @@ BASE = 'quad-4-pipe'
 PLAIN = 'quad-4-cuda74'
 OVERLAP = 'quad-4-cuda74-overlap'
 MTP = 'quad-4-cuda74-mtp1'
-CASES = (PLAIN, OVERLAP, MTP)
+MMAP = 'quad-4-cuda74-mmap'
+PIPE4 = 'quad-4-cuda74-mmap-pipe4'
+BALANCED = 'quad-4-cuda74-mmap-balanced'
+COPY = 'quad-4-cuda74-mmap-copy'
+MAPPED_MTP = 'quad-4-cuda74-mmap-mtp1'
+MAPPED_MTP2 = 'quad-4-cuda74-mmap-mtp2'
+# Same signed executable, Q8 bytes, KV format/residency, context, vision, and
+# four-card order throughout. Only reviewable scheduling and RAM-source deltas.
+MAPPED = (MMAP, PIPE4, BALANCED, COPY, MAPPED_MTP, MAPPED_MTP2)
+TUNING = (MMAP, MAPPED_MTP, PIPE4, BALANCED, COPY, OVERLAP, MAPPED_MTP2)
+CASES = (PLAIN, OVERLAP, MTP, *MAPPED)
+DRAFTS = {MTP: 1, MAPPED_MTP: 1, MAPPED_MTP2: 2}
 RUNTIME_FILES = {
     'engine-component.json': (None, MANIFEST_SHA256),
     'strata': (517063408, '3dd1fb6ebac98c76ef1f378de45a0df30d10e5e4a23b55efb19eeefe19c51054'),
@@ -87,6 +98,12 @@ def cpu_probe(environment):
             raise SafetyError('Qwen4 release binary identity metadata differs: '+flag)
 
 
+def recipe(base, case):
+    slots,groups,prefill,resident,cuts,spec,draft,piped = base
+    n = DRAFTS.get(case,0)
+    return slots,4 if case==PIPE4 else groups,prefill,resident,('9,20,31' if case==BALANCED else cuts),n+1 if n else spec,bool(n),case==OVERLAP
+
+
 def configure(cfg, case, draft_dir):
     if case not in CASES:
         raise SafetyError('Unreviewed CUDA12 Qwen4 arm')
@@ -97,8 +114,17 @@ def configure(cfg, case, draft_dir):
         # No change to transfer overlap, borrowing, or the 2,048 token chunk.
         # Short agent inputs stay on the old scheduler; only longer reads compete.
         env['STRATA_PIPED_CONCURRENT_MIN'] = '8192'
-    if case == MTP:
+    if case in MAPPED:
+        args += ['--mmap-experts']  # exact file-backed experts; don't pin a duplicate host arena
+    if case == PIPE4:
+        args[args.index('--batch-groups')+1] = '4'
+    if case == COPY:
+        env.update(STRATA_SLOT_COPY_DIRECT='1', STRATA_SLOT_COPY_BATCHSYNC='1')
+    n = DRAFTS.get(case,0)
+    if n:
         # A window cannot self-commit before its speculative rows are verified.
-        env.update(STRATA_BATCH_SELF_COMMIT='0', STRATA_PIPED_MTP='1')
+        env.update(STRATA_BATCH_SELF_COMMIT='0', STRATA_PIPED_MTP=str(n))
+        args[args.index('--spec')+1] = str(n+1)
         args += ['--mtp', str(draft_dir), '--batch-mtp', '--spec-min-p', '0.5']
-    return dict(cfg, exe=str(ENGINE), cwd=str(FRONTEND), env=env, args=args, drafting='mtp' if case == MTP else 'off')
+    return dict(cfg, exe=str(ENGINE), cwd=str(FRONTEND), env=env, args=args,
+                layer_split='9,20,31' if case==BALANCED else cfg['layer_split'],drafting='mtp' if n else 'off')

@@ -81,7 +81,7 @@ for _name,(_slots,_groups,_cuts,_gpu) in QUICK_LAYOUTS.items():
 
 
 def case_recipe(case):
-    return CASES[C74.BASE if case in C74.CASES else case]
+    return C74.recipe(CASES[C74.BASE],case) if case in C74.CASES else CASES[case]
 
 
 def case_runtime(case):
@@ -222,7 +222,8 @@ def contract(case, *, trial=False, lease=None, boot_id=None):
     cases = list(CASES) if trial else [case]
     upgraded = case in C74.CASES
     extra = {'release_component_sha256':C74.MANIFEST_SHA256} if upgraded else {}
-    policies = POLICIES + ('localllm/qwen4/qwen4_release_compare.py','tests/qwen4_release_client.py','tests/qwen4_quick_client.py') if upgraded else POLICIES
+    policies = POLICIES + ('localllm/qwen4/qwen4_release_compare.py','localllm/qwen4/qwen4_night_sweep.py',
+                         'tests/qwen4_release_client.py','tests/qwen4_quick_client.py') if upgraded else POLICIES
     return {**extra,'scope':'QWEN4-HERETIC-Q8-CUDA74' if upgraded else SCOPE,
             'phase':'qualification' if trial else 'normal-hive','case':case,
             'boot':boot_id if trial else None,'lease_id':lease if trial else None,

@@ -109,12 +109,15 @@ def placement(st, case):
     flags=('--max-context','--native','--native-dense-gguf','--pack','--ple-gguf','--ple-io','--prefill','--kv',
            '--kv-resident','--vram-reserve-mib','--spec')
     want={k:cfg['args'][cfg['args'].index(k)+1] for k in flags}
-    want.update({'--batch':'4','--batch-groups':'2','--layer-split':cfg['layer_split']})
-    if case==V.MTP:
-        want['--mtp']=str(P.MTP)
+    groups=P.case_recipe(case)[1]
+    proposals=V.DRAFTS.get(case,0)
+    mapped=case in V.MAPPED
+    want.update({'--batch':'4','--batch-groups':str(groups),'--layer-split':cfg['layer_split']})
+    if proposals:want.update({'--mtp':str(P.MTP),'--spec-min-p':'0.5'})
     need(all(argv.count(k)==1 and argv[argv.index(k)+1:argv.index(k)+2]==[v] for k,v in want.items()) and
          not any(k in argv for k in ('--rope-scaling','--rope-scale','--control-vector','--loop-adapter')) and
-         '--no-prefill-borrow' in argv and ('--mtp' in argv)==(case==V.MTP) and ('--batch-mtp' in argv)==(case==V.MTP),
+         '--no-prefill-borrow' in argv and ('--mmap-experts' in argv)==mapped and
+         all((k in argv)==bool(proposals) for k in ('--mtp','--batch-mtp')),
          'Exact live Qwen4 weights/context/scheduling flags differ')
     env=(Path('/proc')/str(p['pid'])/'environ').read_bytes().split(b'\0')
     checks={**cfg['env'],'CUDA_VISIBLE_DEVICES':','.join(map(str,cfg['gpu']))}
@@ -123,13 +126,16 @@ def placement(st, case):
     used={u.strip() for u,pid,mem in csv.reader(rows.splitlines(),skipinitialspace=True)
           if pid==str(p['pid']) and mem.strip().isdecimal() and int(mem)>1000}
     need(used==set(Q.A.GPUS) and E.same_process(p,E.proc(p['pid'])),'All four physical GPUs not verified on the exact candidate')
-    if case==V.MTP:
+    if mapped or proposals:
         engine_log=Path(st['log']); engine_log=engine_log.with_name(engine_log.stem+'-engine.log')
-        with engine_log.open(errors='replace') as f:
-            enable=any(re.search(r'\bSTRATA_PIPED_MTP: 2 pipelined groups of 2 slots draft up to 1 MTP proposal per slot',line)
-                       for line in f)
-        need(enable,'MTP was requested but two native drafting groups were not reported; no benchmark')
-    return {'order':cfg['gpu'],'cuts':cfg['layer_split'],'groups':2,'slots':4}
+        with engine_log.open('rb') as f:startup=f.read(1024*1024)
+        if mapped:
+            need(b'experts via mmap (--mmap-experts;' in startup and b'100% of the experts resident' in startup,
+                 'Exact mapped weights and full GPU expert residency not proved; no benchmark')
+        if proposals:
+            msg=f'STRATA_PIPED_MTP: {groups} pipelined groups of {4//groups} slots draft up to {proposals} MTP proposal'
+            need(msg.encode() in startup,'MTP was requested but native drafting groups were not reported; no benchmark')
+    return {'order':cfg['gpu'],'cuts':cfg['layer_split'],'groups':groups,'slots':4}
 
 
 def idle(port):
@@ -260,7 +266,7 @@ class Session:
             version,source,exe=P.case_runtime(case)
             need((st.get('profile'),st.get('recipe'),st.get('runtime_version'),st.get('source_commit'),st.get('port'),
                   st.get('parallel'),st.get('batch_groups'),st.get('hive_commissioning'))==
-                 (P.PROFILE,case,version,source,port,4,2,port!=LAN) and
+                 (P.PROFILE,case,version,source,port,*P.case_recipe(case)[:2],port!=LAN) and
                  st.get('allowed_executables')==[str(P.PYTHON.resolve()),str(exe),str(P.VISION)],
                  'A different frontend appeared; no replacement adoption')
         return st
@@ -284,7 +290,7 @@ class Session:
                 self.verify(previous,old_port,identity);idle(old_port)
                 stock_screen(S.inspect_owned_workload())
                 self.verify(previous,old_port,identity);idle(old_port)
-                if previous==V.PLAIN and old_port==LAN and case==V.MTP and port==P.BENCH_PORT:
+                if case in V.DRAFTS and port==P.BENCH_PORT:
                     need(resource_ok(Q.resource_snapshot(),for_mtp=True),
                          'Draft headroom changed before owned drain; nothing stopped')
                 self.stage='draining'
@@ -334,7 +340,9 @@ class Session:
                     self.expected_load=None
                     self.stage='loaded'
                     placement(st,case)
-                    need(resource_ok(Q.resource_snapshot()),'Candidate did not meet the loaded four-slot headroom floor')
+                    final=Q.resource_snapshot()
+                    self.resources[case].append(final)
+                    need(resource_ok(final),'Candidate did not meet the loaded four-slot headroom floor')
                     return
             time.sleep(1.5)
         raise E.SafetyError('Ordinary Hive candidate readiness deadline; no retry')
@@ -342,8 +350,9 @@ class Session:
     def sample(self, mode):
         case,port,birth=self.active
         st,_=self.verify(case,port,birth);idle(port)
+        preview=mode in ('trial','sweep')
         log_offset=0
-        if mode=='trial' and case==V.OVERLAP:
+        if preview and case==V.OVERLAP:
             f=Path(st['log']); engine_log=f.with_name(f.stem+'-engine.log')
             log_offset=engine_log.stat().st_size
         version=P.case_runtime(case)[0]
@@ -375,32 +384,50 @@ class Session:
         need(row.get('complete') is True and row.get('mode')==mode and row.get('status',{}).get('engine')==version,
              'Incomplete or wrong synthetic evidence; no promotion')
         r=row['result']
-        if mode=='trial' and case==V.OVERLAP:
+        if preview and case==V.OVERLAP:
             with engine_log.open('rb') as f:
                 f.seek(log_offset); fresh=f.read(2**20)
             rx=rb'strata batch: read ([0-9]+) tokens on a thread of its own in [0-9]+ ms \(concurrent, to [0-9]+ of [0-9]+\); the slots decoded ([0-9]+) rows meanwhile'
             r['observed_concurrent_native_rows']=sum(int(y) for x,y in re.findall(rx,fresh) if 8192<=int(x)<=30000)
-        if case==V.MTP:
-            if mode=='trial':
-                r['observed_verify_counters']=active_drafts(r['four'])
-            if mode=='lan':
+        if case in V.DRAFTS:
+            if preview:r['observed_verify_counters']=active_drafts(r.get('decode',r['four']))
+            if mode in ('lan','sweep-lan'):
                 need(r.get('occupied')==4,'No four-slot LAN draft burst')
-                active_drafts([r['draft_burst']],repetitions=1)
+                r['observed_verify_counters']=active_drafts([r['draft_burst']],repetitions=1)
         return r
 
-    def run(self, *, overlap, mtp, reference=None):
+    def setup(self, case, candidates, *, full=False):
         Q.require_miner_environment()
         self.gate()
         self.base=P.authorize_activation()
-        need(self.base==P.contract(V.BASE),'A different .73 approval is active; nothing stopped')
+        need(self.fallback==case and self.base==P.contract(case),'Exact normal LAN fallback grant not proved; nothing stopped')
         self.grant=self.base
-        need(not any(Q.state(P.case_state(c,i)) for c in V.CASES for i in (False,True)) and not Q.state(P.TRIAL_HOME),
-             'Existing Qwen4 trial/state; do not adopt or copy it')
-        self.gate()
-        P.preflight(offline=True,full=True,case=V.PLAIN)
-        st,birth=self.verify(V.BASE,LAN);placement(st,V.BASE);idle(LAN)
-        self.active=(V.BASE,LAN,birth)
+        active_root=P.case_state(case,False)
+        extras={P.STATE_HOME,P.TRIAL_HOME,P.CUDA74_HOME,P.CUDA74_TRIAL_HOME}-{active_root}
+        need(not any(Q.state(p) for p in extras),'Existing Qwen4 trial/state; do not adopt or copy it')
+        for candidate in candidates:P.preflight(offline=True,full=full,case=candidate)
+        st,birth=self.verify(case,LAN);placement(st,case);idle(LAN)
+        self.active=(case,LAN,birth)
         subprocess.run(Q.owner(['/bin/mkdir','-m','700',self.owner_out]),check=True,timeout=10)
+
+    def confirm_lan(self, mode, *, baseline=None):
+        proof=self.sample(mode)
+        need(proof.get('features') is True and proof.get('occupied')==4,'Normal LAN features or four slots did not pass')
+        if baseline is not None:
+            need(all(a>=b for a,b in zip(proof['holdout'],baseline['holdout'])) and
+                 proof['cached_followup']['reused']>=.98*baseline['cached_followup']['reused'],
+                 'Normal LAN model checks or native KV reuse regressed')
+        self.lan_confirmed=True
+        self.stage='complete'
+        return proof
+
+    def finish(self, case, mode='lan', *, baseline=None):
+        self.winner=case
+        if not self.active or self.active[:2]!=(case,LAN):self.start(case,LAN)
+        return self.confirm_lan(mode,baseline=baseline)
+
+    def run(self, *, overlap, mtp, reference=None):
+        self.setup(V.BASE,(V.PLAIN,),full=True)
         original=Q.resource_snapshot()
         if reference is not None:
             self.rows[V.BASE]=measured_reference(reference)
@@ -431,44 +458,22 @@ class Session:
                 self.start(V.MTP,P.BENCH_PORT)
                 self.rows[V.MTP]=self.sample('trial')
             else:self.skip[V.MTP]='No measured four-card draft headroom; not started'
-        self.winner=compare(self.rows)
-        self.start(self.winner,LAN)
-        proof=self.sample('lan')
-        need(proof.get('features') is True and proof.get('occupied')==4,'Winning normal LAN session did not pass')
-        self.lan_confirmed=True
-        self.stage='complete'
-        return proof
+        return self.finish(compare(self.rows))
 
     def run_mtp(self):
         """One fresh loopback MTP arm, against exact plain .74 data only."""
-        Q.require_miner_environment()
-        self.gate()
         plain=measured_plain_reference()
-        self.base=P.authorize_activation()
-        need(self.fallback==V.PLAIN and self.base==P.contract(V.PLAIN),'Expected exact plain .74 LAN grant')
-        self.grant=self.base
-        need(not any(Q.state(p) for p in (P.STATE_HOME,P.TRIAL_HOME,P.CUDA74_TRIAL_HOME)),
-             'Prior Qwen4 state present; no adoption')
-        P.preflight(offline=True,case=V.MTP)
-        st,birth=self.verify(V.PLAIN,LAN)
-        placement(st,V.PLAIN);idle(LAN);stock_screen(S.inspect_owned_workload())
+        self.setup(V.PLAIN,(V.MTP,))
+        stock_screen(S.inspect_owned_workload())
         need(resource_ok(Q.resource_snapshot(),for_mtp=True), 'Insufficient fresh draft headroom; nothing stopped')
-        self.active=(V.PLAIN,LAN,birth)
         self.rows[V.PLAIN]=plain
-        subprocess.run(Q.owner(['/bin/mkdir','-m','700',self.owner_out]),check=True,timeout=10)
         print('One matched MTP arm; plain .74 is the fallback, historical sample is data only.',flush=True)
         self.start(V.MTP,P.BENCH_PORT)
         trial=self.sample('trial')
         self.rows[V.MTP]=trial
-        self.winner=V.MTP if mtp_wins(plain,trial) else V.PLAIN
-        print(f'MTP comparison complete; selected {self.winner}',flush=True)
-        self.start(self.winner,LAN)
-        proof=self.sample('lan')
-        need(proof.get('features') is True and proof.get('occupied')==4 and proof['short_retrieval']['ordered_codes']==4,
-             'Final normal Hive .74 LAN features or four slots did not pass')
-        self.lan_confirmed=True
-        self.stage='complete'
-        return proof
+        winner=V.MTP if mtp_wins(plain,trial) else V.PLAIN
+        print(f'MTP comparison complete; selected {winner}',flush=True)
+        return self.finish(winner)
 
     def hold_or_restore(self):
         # Roll back only on the same healthy boot with the unchanged stock
@@ -499,33 +504,36 @@ def main():
     scope=ap.add_mutually_exclusive_group(required=True)
     scope.add_argument('--operator-approved-live-window',action='store_true')
     scope.add_argument('--operator-approved-mtp-window',action='store_true',help='one MTP trial against measured plain .74')
+    scope.add_argument('--operator-approved-tuning-window',action='store_true',help='one bounded same-weights CUDA74 tuning sweep')
     ap.add_argument('--overlap',action='store_true',help='also test long-prompt fairness')
     ap.add_argument('--mtp',action='store_true',help='also test one pipelined MTP proposal if headroom passes')
     ap.add_argument('--measured-reference',type=Path,help='exact previous matched .73 measurement; data only')
     opt=ap.parse_args()
-    if opt.operator_approved_mtp_window and (opt.overlap or opt.mtp or opt.measured_reference):
-        ap.error('The plain .74 versus MTP window has exactly one trial and a pinned measurement')
+    if not opt.operator_approved_live_window and (opt.overlap or opt.mtp or opt.measured_reference):
+        ap.error('The authorized .74 windows have their own fixed arm lists and reference fixtures')
     if os.geteuid()!=0 or P.REPO!=EXPECTED_CHECKOUT or PRIVATE.is_symlink() or not PRIVATE.is_dir() or PRIVATE.stat().st_uid or PRIVATE.stat().st_mode&0o077:
         ap.error('Installed checkout and fresh root/operator authorization required; inactive staging is not launchable')
     Q.require_miner_environment()
     os.umask(0o022)
     for s in (signal.SIGINT,signal.SIGTERM):signal.signal(s,Q.mark_stop)
-    directory=PRIVATE/(('mtp-live-' if opt.operator_approved_mtp_window else 'live-')+secrets.token_hex(10))
-    directory.mkdir(mode=0o700)
-    job=Session(directory,fallback=V.PLAIN if opt.operator_approved_mtp_window else V.BASE)
+    prefix='tune-sweep-' if opt.operator_approved_tuning_window else 'mtp-live-' if opt.operator_approved_mtp_window else 'live-'
+    directory=PRIVATE/(prefix+secrets.token_hex(10));directory.mkdir(mode=0o700)
+    job=Session(directory,fallback=V.BASE if opt.operator_approved_live_window else V.PLAIN)
     err=None;restoration=None;proof=None
     try:
-        proof=job.run_mtp() if opt.operator_approved_mtp_window else job.run(overlap=opt.overlap,mtp=opt.mtp,reference=opt.measured_reference)
+        if opt.operator_approved_tuning_window:
+            from localllm.qwen4.qwen4_night_sweep import run as sweep
+            proof=sweep(job)
+        elif opt.operator_approved_mtp_window:proof=job.run_mtp()
+        else:proof=job.run(overlap=opt.overlap,mtp=opt.mtp,reference=opt.measured_reference)
     except BaseException as e:
         err=str(e) if isinstance(e,E.SafetyError) else type(e).__name__
         try:
             job.hold_or_restore()
-            if (opt.operator_approved_mtp_window and job.stage=='loaded' and job.active and
+            if (not opt.operator_approved_live_window and job.stage=='loaded' and job.active and
                     job.active[:2]==(V.PLAIN,LAN)):
-                proof=job.sample('lan')
-                need(proof.get('features') is True and proof.get('occupied')==4 and
-                     proof['short_retrieval']['ordered_codes']==4,'Restored plain .74 LAN checks failed')
-                job.lan_confirmed=True;job.stage='restored'
+                proof=job.confirm_lan('lan')
+                job.stage='restored'
         except (OSError,E.SafetyError,subprocess.SubprocessError,ValueError,KeyError) as post:
             restoration=str(post) if isinstance(post,E.SafetyError) else type(post).__name__
         raise
