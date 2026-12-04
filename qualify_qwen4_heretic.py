@@ -35,8 +35,12 @@ def mark_stop(_signum,_frame):
     STOP_REQUESTED=True
 
 
+def private_output(path):
+    return os.fdopen(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600),'w')
+
+
 def save(path,data):
-    with path.open('x') as f:
+    with private_output(path) as f:
         json.dump(data,f,indent=2,sort_keys=True);f.write('\n');f.flush();os.fsync(f.fileno())
 
 
@@ -165,14 +169,26 @@ def resource_snapshot():
     return {'seconds':time.monotonic(),'gpu_free_mib':[x[0] for x in rows],'temp_c':[x[1] for x in rows],'ram_available_mib':ram}
 
 
+def trial_identity(st,lease,case,job):
+    ident=st['identity']
+    if (st.get('hosting_lease_id'),st.get('recipe'),st.get('profile'),st.get('port'),ident.get('uid'))!= (
+            lease['lease_id'],case,P.PROFILE,P.BENCH_PORT,1000):
+        raise E.SafetyError('Trial state does not belong to the current recipe and lease')
+    parent=E.proc(job.pid) if job.poll() is None else None
+    if (not parent or parent.get('uid')!=0 or parent.get('exe')!='/usr/sbin/runuser' or
+            not S.belongs_to_wrapper(ident,{parent['pid']:parent})):
+        raise E.SafetyError('Trial frontend ancestry does not lead to this runuser child')
+    return ident
+
+
 def trial_case(lease,work,case,modes):
-    tag=case+'-'+secrets.token_hex(3)
+    tag=work.name+'-'+case+'-'+secrets.token_hex(3)
     digest=P.boot();env={'STRATA_STATE_ROOT':P.TRIAL_HOME,'HOSTLLM_LAUNCH_LEASE_ID':lease['lease_id']}
     with H.launch_reservation() as lock:
         health_gate();exact_lease(lease);E.launch_gate(P.BENCH_PORT)
         if S.llm_processes() or H.gpu_jobs() or state(P.TRIAL_HOME):raise E.SafetyError('Other work/state before trial spawn')
         fd=lock.fileno()
-        with (PRIVATE/(tag+'-launcher.log')).open('x') as f:
+        with private_output(PRIVATE/(tag+'-launcher.log')) as f:
             job=subprocess.Popen(owner(['/usr/bin/python3','-B',LAUNCH,'--trial',case],hide=False,
                                         extra={**env,'HOSTLLM_LAUNCH_LOCK_FD':fd}),pass_fds=(fd,),stdout=f,stderr=subprocess.STDOUT)
     current=None;sample=[];results={};client=None
@@ -183,7 +199,8 @@ def trial_case(lease,work,case,modes):
             if job.poll() is not None:raise E.SafetyError('Candidate launcher exited before ready; inspect private log (no retry)')
             st=state(P.TRIAL_HOME)
             if st:
-                if current and not E.same_process(current['identity'],st['identity']):raise E.SafetyError('Replacement trial frontend was not adopted')
+                ident=trial_identity(st,lease,case,job)
+                if current and not E.same_process(current['identity'],ident):raise E.SafetyError('Replacement trial frontend was not adopted')
                 current=st
                 try:
                     Q.normalized_health(P.BENCH_PORT,P.CASES[case][0]);owner_listener(st,P.BENCH_PORT)
@@ -195,7 +212,7 @@ def trial_case(lease,work,case,modes):
         for mode in modes:
             print(f'Qwen4 {case} {mode} on the isolated loopback endpoint.',flush=True)
             out=work/(tag+'-'+mode+'.json')
-            with (PRIVATE/(tag+'-'+mode+'.log')).open('x') as f:
+            with private_output(PRIVATE/(tag+'-'+mode+'.log')) as f:
                 client=subprocess.Popen(owner([P.PYTHON,'-B',CLIENT,'--case',case,'--mode',mode,'--out',out]),stdout=f,stderr=subprocess.STDOUT)
             until=time.monotonic()+{'features':180,'perf':300,'capacity':1100,'concurrency':300,'soak':1910}[mode]
             while client.poll() is None:
@@ -210,22 +227,24 @@ def trial_case(lease,work,case,modes):
             data=json.loads(out.read_text())
             if data.get('completed') is not True:raise E.SafetyError('Incomplete result: '+mode)
             results[mode]=data
+        results['resources']=sample
         return results
     finally:
-        save(PRIVATE/(tag+'-resources.json'),sample)
-        st=state(P.TRIAL_HOME)
-        if st is not None:
-            i=st['identity']
-            if (st.get('hosting_lease_id')!=lease['lease_id'] or (current and not E.same_process(current['identity'],i)) or
-                    P.boot()!=digest or not E.same_process(i,E.proc(i['pid']))):
-                raise E.SafetyError('Cannot prove exact trial frontend for owned cleanup; no replacement stopped')
-            r=subprocess.run(owner(['/usr/bin/python3','-B',LAUNCH,'--stop','--stop-trial'],extra=env),timeout=80)
-            if r.returncode:raise E.SafetyError('Candidate-owned teardown not confirmed')
-        if job.poll() is None:
-            # At a pre-state failure, waiting is safer than signalling a PID we did not capture.
-            job.wait(timeout=105)
-        if client is not None and client.poll() is None:client.wait(timeout=80)
-        if state(P.TRIAL_HOME) is not None:raise E.SafetyError('Owned state remains after teardown')
+        try:
+            st=state(P.TRIAL_HOME)
+            if st is not None:
+                i=trial_identity(st,lease,case,job)
+                if (current and not E.same_process(current['identity'],i)) or P.boot()!=digest or not E.same_process(i,E.proc(i['pid'])):
+                    raise E.SafetyError('Cannot prove exact trial frontend for owned cleanup; no replacement stopped')
+                r=subprocess.run(owner(['/usr/bin/python3','-B',LAUNCH,'--stop','--stop-trial'],extra=env),timeout=80)
+                if r.returncode:raise E.SafetyError('Candidate-owned teardown not confirmed')
+            if job.poll() is None:
+                # At a pre-state failure, waiting is safer than signalling a PID we did not capture.
+                job.wait(timeout=105)
+            if client is not None and client.poll() is None:client.wait(timeout=80)
+            if state(P.TRIAL_HOME) is not None:raise E.SafetyError('Owned state remains after teardown')
+        finally:
+            save(PRIVATE/(tag+'-resources.json'),sample)
 
 
 def score(result):
@@ -248,6 +267,21 @@ def choose_pair(results):
     return winner
 
 
+def four_slot_headroom(samples):
+    return bool(samples and all(len(x['gpu_free_mib'])==4 and x['ram_available_mib']>=45*1024 and
+                               min(x['gpu_free_mib'])>=4096 for x in samples))
+
+
+def hold_on_hardware_gate(lease):
+    try:
+        A.hardware()
+    except (E.SafetyError,OSError,subprocess.SubprocessError):
+        # Mark only the still-exact lease, and never let generic restoration start a miner on a failed gate.
+        exact_lease(lease)
+        H.write_lease({**lease,'hardware_recovery_required':True})
+        raise
+
+
 def qualify(runid):
     work=CAL/runid
     subprocess.run(owner(['/bin/mkdir','-m','700',work]),check=True,timeout=10)
@@ -261,9 +295,8 @@ def qualify(runid):
         solo=min((x for x in out if P.CASES[x][0]==1),key=lambda x:score(out[x]))
         winner=choose_pair(out)
         # Four slots, with the same per-chat limit, only after the preceding two-slot measurements.
-        pairfiles=sorted(PRIVATE.glob(winner+'-*-resources.json'))
-        samples=json.loads(pairfiles[-1].read_text())
-        if min(x['ram_available_mib'] for x in samples)>=45*1024 and min(n for x in samples for n in x['gpu_free_mib'])>=4096:
+        samples=out[winner]['resources']
+        if four_slot_headroom(samples):
             out['four']=trial_case(lease,work,'four',['perf','concurrency'])
         final=trial_case(lease,work,winner,['features','capacity','concurrency','soak'])
         save(PRIVATE/(runid+'-qualified.json'),{'winner':winner,'solo':solo,'scores':{x:score(y) for x,y in out.items()},
@@ -276,7 +309,7 @@ def qualify(runid):
         if grant is not None:remove_grant(P.TRIAL_APPROVAL,grant)
         try:
             with selector_reservation():
-                A.hardware();E.docker_empty();exact_lease(lease)
+                exact_lease(lease);hold_on_hardware_gate(lease);E.docker_empty()
                 if S.llm_processes() or H.gpu_jobs() or state(P.TRIAL_HOME):raise E.SafetyError('New work remains; nothing was stopped')
                 H.release(lease['lease_id'])
                 restored=H.read_lease() is None

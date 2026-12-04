@@ -96,6 +96,24 @@ class Heretic(unittest.TestCase):
         self.assertEqual(Q.choose_pair({'pair':r(1,100),'pair64k':r(1,102),'pair-balanced':r(1.15,190)}),'pair')
         self.assertEqual(Q.choose_pair({'pair':r(1,100),'pair64k':r(1.04,110)}),'pair64k')
 
+    def test_above_four_slot_headroom_uses_this_run_only(self):
+        self.assertFalse(Q.four_slot_headroom([]))
+        self.assertFalse(Q.four_slot_headroom([{'ram_available_mib':50000,'gpu_free_mib':[8000]*3}]))
+        self.assertFalse(Q.four_slot_headroom([{'ram_available_mib':50000,'gpu_free_mib':[8000,8000,8000,4000]}]))
+        self.assertTrue(Q.four_slot_headroom([{'ram_available_mib':50000,'gpu_free_mib':[8000]*4}]))
+
+    def test_failed_hardware_restore_gate_holds_only_the_exact_current_lease(self):
+        lease={'lease_id':'fixture'}
+        with patch.object(Q.A,'hardware',side_effect=E.SafetyError('hardware refused')), \
+                patch.object(Q,'exact_lease') as exact,patch.object(Q.H,'write_lease') as write:
+            with self.assertRaisesRegex(E.SafetyError,'hardware refused'): Q.hold_on_hardware_gate(lease)
+            exact.assert_called_once_with(lease)
+            write.assert_called_once_with({**lease,'hardware_recovery_required':True})
+        with patch.object(Q.A,'hardware',side_effect=E.SafetyError('hardware refused')), \
+                patch.object(Q,'exact_lease',side_effect=E.SafetyError('lease changed')),patch.object(Q.H,'write_lease') as write:
+            with self.assertRaisesRegex(E.SafetyError,'lease changed'): Q.hold_on_hardware_gate(lease)
+            write.assert_not_called()
+
     def test_health_rejects_context_or_parallel_downgrade(self):
         status={'loaded':True,'model':P.PROFILE,'engine':P.VERSION,'context':{'max_positions':P.CONTEXT},'concurrency':{'serving':2}}
         with patch.object(L,'local_get',return_value=status):self.assertEqual(L.normalized_health(18080,2),status)
