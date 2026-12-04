@@ -86,11 +86,11 @@ def short_suite(c):
 
 def continuity(c):
     quality=[int(c.stream(msgs(q),32)['content'].strip().lower()==a) for q,a in HOLDOUT]
-    m=msgs(ROW*180+'\nReturn only the number seven.')
+    m=msgs(ROW*180+'\nWhat is 7 times 9? Output only the number.')
     first=c.stream(m,32)
     follow=c.stream(m+[{'role':'assistant','content':first['content']},
                         {'role':'user','content':'What is 8 times 4? Output only the number.'}],32)
-    if first['content'].strip()!='7' or follow['content'].strip()!='32' or any(x['finish']!='stop' for x in (first,follow)):
+    if first['content'].strip()!='63' or follow['content'].strip()!='32' or any(x['finish']!='stop' for x in (first,follow)):
         raise RuntimeError('Multi-turn continuity check failed')
     return {'holdout':quality,'cached_followup':{'input':follow['p'],'reused':cache_reuse(follow),'ttft_s':follow['ttft']}}
 
