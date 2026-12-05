@@ -1,0 +1,179 @@
+{
+  "admission_preserved": true,
+  "assistant_service_actions": false,
+  "author_reported_not_reproduced": {
+    "checkpoint_a": {
+      "dense": "INT8",
+      "experts": "GPTQ INT4",
+      "four_conversations": 861.2,
+      "revision": "4e1657809ec6988422a95d03cbc9455884a6beb8",
+      "solo_narrative_code": [
+        405.1,
+        490.9
+      ],
+      "solo_without_drafts": [
+        246.3,
+        245.9
+      ]
+    },
+    "checkpoint_b": {
+      "dense": "INT4",
+      "experts": "GPTQ INT4",
+      "four_conversations": 918.0,
+      "revision": "cc2c54497906253108df1d68efb9bc068513d000",
+      "solo_narrative_code": [
+        435.2,
+        519.0
+      ],
+      "solo_without_drafts": [
+        273.9,
+        270.6
+      ]
+    },
+    "source_hardware": "two RTX 3090, PCIe 4.0 x16, P2P"
+  },
+  "current_strata": {
+    "configured_context": 1048576,
+    "engine": "0.1.74",
+    "four512_prior_median": 241.56181329475874,
+    "known_text_and_vision_after_stock_restart": true,
+    "read_only_ownership_verified": true,
+    "recipe": "quad-4-cuda74-overlap",
+    "slots": 4,
+    "utc": "2026-12-05T08:40:22+00:00"
+  },
+  "dashboard": {
+    "browser_chat_composer": false,
+    "chromium_sse_hydration_pass": true,
+    "fixture_closed": true,
+    "http_status": {
+      "/": 200,
+      "/api/stats": 200,
+      "/api/stream": 200,
+      "/dashboard": 200,
+      "/metrics": 200,
+      "/v1/chat/completions (monitor port, GET)": 404
+    },
+    "model_loaded": false,
+    "synthetic_fixture": true
+  },
+  "installed_on_hive": false,
+  "intake_cpu": {
+    "actual_gguf_headers": {
+      "Qwen4-35B-A3B-Heretic-Q8_0.gguf": {
+        "architecture": "qwen4exp",
+        "declared_positions": 1048576,
+        "engram_bytes": 21760487424,
+        "engram_shape": [
+          128,
+          160003584
+        ],
+        "engram_type": "Q8_0",
+        "q8_routed_expert_tensors": 120,
+        "size_bytes": 59402710752,
+        "tensor_types": {
+          "BF16": 213,
+          "F32": 324,
+          "Q8_0": 345
+        }
+      },
+      "mmproj-Qwen4-35B-A3B-Heretic-BF16.gguf": {
+        "architecture": "clip",
+        "size_bytes": 902822464,
+        "tensor_types": {
+          "BF16": 110,
+          "F32": 224
+        }
+      },
+      "mtp-Qwen4-35B-A3B-Heretic-Q8_0.gguf": {
+        "architecture": "qwen4exp",
+        "size_bytes": 2001707936,
+        "tensor_types": {
+          "BF16": 2,
+          "F32": 11,
+          "Q8_0": 19
+        }
+      }
+    },
+    "author_checkpoint_metadata_only": {
+      "a": {
+        "declared_positions": 1048576,
+        "family": "qwen38-flash-next",
+        "has_gguf_backend": false,
+        "is_q35": true,
+        "lib": "build/libqflash_q35.so",
+        "model_type": "qwen4_moe",
+        "packed_expert_entries": 2,
+        "quant_metadata_keys": [
+          "bf16",
+          "bf16_in_files_int8_at_load",
+          "dense_gptq_int4",
+          "dense_rtn_int4",
+          "experts",
+          "int8_g128",
+          "ngram_table"
+        ],
+        "served_name": "qwen4-35b-a3b-qengine",
+        "vision_entries": 333
+      },
+      "b": {
+        "declared_positions": 1048576,
+        "family": "qwen38-flash-next",
+        "has_gguf_backend": false,
+        "is_q35": true,
+        "lib": "build/libqflash_q35.so",
+        "model_type": "qwen4_moe",
+        "packed_expert_entries": 2,
+        "quant_metadata_keys": [
+          "bf16",
+          "bf16_in_files_int8_at_load",
+          "dense_gptq_int4",
+          "dense_gptq_int4_trunk",
+          "dense_rtn_int4",
+          "experts",
+          "int8_g128",
+          "ngram_table"
+        ],
+        "served_name": "qwen4-35b-a3b-qengine-int4",
+        "vision_entries": 333
+      }
+    },
+    "existing_directory_route": {
+      "declared_positions": null,
+      "family": "qwen38-27b",
+      "has_gguf_backend": false,
+      "is_q35": false,
+      "lib": "build/libqengine.so"
+    },
+    "existing_file_route": {
+      "declared_positions": null,
+      "family": "qwen38-27b",
+      "has_gguf_backend": false,
+      "is_q35": false,
+      "lib": "build/libqengine.so"
+    },
+    "inference": false,
+    "local_publisher_pin": "b5c965ca66e7d3dc12d1278b30ccd7639b48b82f",
+    "source_commit": "e836bdde4a01b9ba957234b451ad4d9ba0a3a237",
+    "source_tag": "v1.7.1"
+  },
+  "local_hardware": {
+    "compute_capability": "8.6",
+    "driver": "595.91.07",
+    "driver_advertised_cuda": "13.2",
+    "gpu_peer_read_write_supported": false,
+    "pcie_gen_max_reported": 3,
+    "pcie_width_current_observed": 4,
+    "rtx3090": 4
+  },
+  "native_safetensors_reader": {
+    "actual_gguf_headers_rejected": 3,
+    "positive_pass": true
+  },
+  "nothing_queued": true,
+  "outcome": "QEngine Q35 cannot load the installed Heretic assets",
+  "qengine_local_timing_samples": 0,
+  "replacement_weights_downloaded": false,
+  "supports_bundled_browser_chat": false,
+  "test_scope": "same-asset compatibility and CPU-only dashboard; no QEngine GPU inference"
+}

@@ -15,6 +15,7 @@
 
 - [Archived reports, retired Hive bundles, and one-off tooling](../archive/README.md)
 - [Sanitized machine-readable results](../results/) · [Throughput CSV](../benchmarks/)
+- [QEngine 1.7.1: exact Qwen4 asset intake, benchmark audit and dashboard preview](profiles/QWEN4_QENGINE_20261205.md)
 - [Former README journal](archive/readme-history-2026-12-04.md) · [Former operator journal](../archive/reports/operator-notes-2026-12-04.md)
 
 Old reports are observations, not live status or instructions. Keep detailed measurements in dated reports and the front page focused on getting started. See [how to refresh the menu image](menu-preview.md).
