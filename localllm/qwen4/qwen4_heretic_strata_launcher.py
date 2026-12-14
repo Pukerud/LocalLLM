@@ -7,7 +7,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import secrets
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -98,6 +101,136 @@ def parent_death_check(parent):
     return setup
 
 
+def _live_session_member(session):
+    for entry in Path('/proc').iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            fields=(entry/'stat').read_text().rsplit(')',1)[1].split()
+            if fields[0] in ('Z','X','x') or int(fields[3])!=session:
+                continue
+        except FileNotFoundError:
+            continue
+        except (IndexError,ValueError,OSError) as exc:
+            raise E.SafetyError('Cannot inspect the previous Qwen4 process session') from exc
+        process=E.proc(int(entry.name))
+        if process is not None and process.get('sid')==session:
+            return process
+    return None
+
+
+def _read_private_state(path):
+    flags=os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)
+    try:
+        fd=os.open(path,flags)
+    except FileNotFoundError:
+        return None,None
+    with os.fdopen(fd,'rb') as stream:
+        before=os.fstat(stream.fileno())
+        if (not stat.S_ISREG(before.st_mode) or before.st_uid!=1000 or before.st_nlink!=1 or
+                before.st_mode&0o077 or before.st_size>2_000_000):
+            raise E.SafetyError('Existing Qwen4 state is not a private unique regular file')
+        raw=stream.read(2_000_001)
+        after=os.fstat(stream.fileno())
+    current=path.lstat()
+    identity=lambda x:(x.st_dev,x.st_ino,x.st_mtime_ns,x.st_size)
+    if len(raw)>2_000_000 or identity(before)!=identity(after) or identity(before)!=identity(current):
+        raise E.SafetyError('Existing Qwen4 state changed while being inspected')
+    try:
+        state=json.loads(raw)
+    except (UnicodeDecodeError,ValueError) as exc:
+        raise E.SafetyError('Existing Qwen4 state is unreadable; no recovery was attempted') from exc
+    return state,identity(before)
+
+
+def quarantine_stale_hive_state(state_root,case,port,version,source,engine,grant,token,*,cancelled=lambda:False):
+    """Archive only exact normal-Hive Qwen4 metadata after proving its whole frontend session is gone."""
+    path=Path(state_root)/'server.json'
+    try:
+        directory=Path(state_root).lstat()
+    except OSError as exc:
+        raise E.SafetyError('Qwen4 state directory cannot be verified') from exc
+    if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid!=1000 or directory.st_mode&0o077 or
+            Path(state_root).is_symlink()):
+        raise E.SafetyError('Qwen4 state directory is not canonical/private')
+    state,file_identity=_read_private_state(path)
+    if state is None:
+        return None
+    if case not in P.C74.CASES or Path(state_root)!=P.CUDA74_HOME or not isinstance(grant,dict) or grant.get('phase')!='normal-hive':
+        raise E.SafetyError('Existing Qwen4 state needs exact inspection; automatic recovery is limited to the approved normal .74 profile')
+    expected=[str(P.PYTHON.resolve()),str(engine),str(P.VISION)]
+    if ((state.get('profile'),state.get('runtime_version'),state.get('source_commit'),state.get('recipe'),
+         state.get('port'),state.get('hive_commissioning'),state.get('allowed_executables')) !=
+            (P.PROFILE,version,source,case,port,False,expected) or
+            state.get('parallel')!=P.configuration(case)['parallel'] or
+            state.get('batch_groups')!=P.case_recipe(case)[1] or
+            not isinstance(state.get('hive_launch_id_sha256'),str) or
+            re.fullmatch(r'[a-f0-9]{64}',state['hive_launch_id_sha256']) is None):
+        raise E.SafetyError('Existing Qwen4 state does not match the exact approved profile; no adoption')
+    identity=state.get('identity');parent=state.get('hive_launcher_identity');children=state.get('children',[])
+    def valid_identity(item,exe,*,session=None):
+        if not isinstance(item,dict):
+            return False
+        if any(type(item.get(k)) is not int for k in ('pid','start_ticks','ppid','pgid','sid','uid')):
+            return False
+        return (item['pid']>1 and item['start_ticks']>0 and item['uid']==1000 and item.get('exe')==exe and
+                isinstance(item.get('cmd'),list) and all(isinstance(arg,str) for arg in item['cmd']) and
+                (session is None or item['sid']==session))
+    if (not valid_identity(identity,expected[0]) or identity['sid']!=identity['pid'] or identity['pgid']!=identity['pid'] or
+            not valid_identity(parent,expected[0]) or identity['ppid']!=parent['pid'] or
+            str(P.PYTHON) not in identity['cmd'] or 'serve.server' not in identity['cmd'] or
+            '--engine' not in identity['cmd'] or identity['cmd'][identity['cmd'].index('--engine')+1]!='strata' or
+            '--port' not in identity['cmd'] or identity['cmd'][identity['cmd'].index('--port')+1]!=str(port) or
+            str(P.REPO/'qwen4_heretic_strata_launcher.py') not in parent['cmd'] or parent['cmd'][-1:]!=['--start'] or
+            not isinstance(children,list)):
+        raise E.SafetyError('Existing Qwen4 process provenance is incomplete or differs; no recovery')
+    seen={identity['pid'],parent['pid']}
+    for child in children:
+        if (not isinstance(child,dict) or child.get('exe') not in expected or
+                not valid_identity(child,child.get('exe'),session=identity['sid']) or child['pid'] in seen):
+            raise E.SafetyError('Existing Qwen4 child provenance differs; no recovery')
+        seen.add(child['pid'])
+    for saved in (identity,parent,*children):
+        live=E.proc(saved['pid'])
+        if live is not None and E.same_process(saved,live):
+            raise E.SafetyError('A recorded Qwen4 process is still alive; no recovery or adoption')
+    if _live_session_member(identity['sid']) is not None:
+        raise E.SafetyError('A process remains in the recorded Qwen4 frontend session; no recovery')
+    if cancelled() or H.STOP.is_symlink() or H.STOP.exists() or not H.RUN.is_file() or H.RUN.is_symlink():
+        raise E.SafetyError('Hive stopped/changed during stale-state inspection; no recovery')
+    if (H.read_lease() is not None or P.authorize_activation()!=grant or
+            L.require_q4ks_candidate_authorization(port).get('launch_id')!=token or
+            H.active_api_connections(port) or E.active_engine()!='none'):
+        raise E.SafetyError('Qwen4 ownership, client, or authorization gate changed; no recovery')
+    E.launch_gate(port)
+    if cancelled() or H.STOP.is_symlink() or H.STOP.exists() or _live_session_member(identity['sid']) is not None:
+        raise E.SafetyError('Hive stop or a Qwen4 process appeared before archive; no recovery')
+    current=path.lstat()
+    stamp=(current.st_dev,current.st_ino,current.st_mtime_ns,current.st_size)
+    if stamp!=file_identity:
+        raise E.SafetyError('Existing Qwen4 state changed during inspection; no recovery')
+    while True:
+        target=path.with_name(f"server.json.stale-{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(8)}")
+        try:
+            os.link(path,target,follow_symlinks=False)
+            break
+        except FileExistsError:
+            continue
+    archived=target.lstat()
+    if (archived.st_dev,archived.st_ino)!=(current.st_dev,current.st_ino):
+        target.unlink(missing_ok=True)
+        raise E.SafetyError('Qwen4 state changed during atomic archive; no process was signalled')
+    before_unlink=path.lstat()
+    if (before_unlink.st_dev,before_unlink.st_ino,before_unlink.st_mtime_ns,before_unlink.st_size)!=stamp:
+        target.unlink(missing_ok=True)
+        raise E.SafetyError('Qwen4 state changed before archive completion; no process was signalled')
+    path.unlink()
+    dirfd=os.open(state_root,os.O_RDONLY|getattr(os,'O_DIRECTORY',0))
+    try: os.fsync(dirfd)
+    finally: os.close(dirfd)
+    return target
+
+
 def start(args, state_root, lock):
     commissioning=False
     grant=None
@@ -132,8 +265,16 @@ def start(args, state_root, lock):
     save=None;proc_state=None;child=None;identity=None
     log=state_root/f'frontend-{time.time_ns()}.log'
     with H.launch_reservation() as reservation:
+        if args.trial or commissioning:
+            if L.read_state() is not None:
+                raise E.SafetyError('Isolated Qwen4 state from an earlier run needs exact inspection; no adoption')
+        else:
+            archived=quarantine_stale_hive_state(state_root,case,port,version,source,engine,grant,token,
+                                                  cancelled=lambda:args.interrupted)
+            if archived:
+                print('[llm-hosting] archived verified-dead Qwen4 state '+archived.name+'; no process was adopted.',flush=True)
         if L.read_state() is not None:
-            raise E.SafetyError('Qwen4 state from an earlier run needs exact inspection; no adoption')
+            raise E.SafetyError('Qwen4 state remains after the exact stale-state recovery check; no adoption')
         if E.active_engine()!='none':
             raise E.SafetyError('Another LLM exists; Qwen4 will not start')
         E.launch_gate(port)
