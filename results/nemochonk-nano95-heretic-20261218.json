@@ -1,0 +1,413 @@
+{
+  "asset_pins": {
+    "NemoChonk-Nano-95B-A7B-Heretic-MXFP4_MOE-00001-of-00002.gguf": [
+      44928325216,
+      "d6c682387ebdcec7df2e7b5bc19e1949bf217282da51a8d5955a0afd87f70aa9"
+    ],
+    "NemoChonk-Nano-95B-A7B-Heretic-MXFP4_MOE-00002-of-00002.gguf": [
+      10254215520,
+      "2f6f81587b3905b2f7aae23d52ca77183eb0455f08cfe9fb1d18611bd0335160"
+    ],
+    "mmproj-NemoChonk-Nano-95B-A7B-Heretic-BF16.gguf": [
+      3375479104,
+      "accc77e328e4db415df8819d34ec7bba0c0699d270b085a0584d1aaf7e22c869"
+    ]
+  },
+  "cases": {
+    "mtp0": {
+      "accepted": 0,
+      "benchmark": {
+        "median_decode_tok_s": 80.05243905654905,
+        "median_wall_s": 3.312158011000065,
+        "pairs": [
+          {
+            "combined_tok_s": 129.85579082504802,
+            "rows": [
+              {
+                "accepted": 0,
+                "decode_tok_s": 68.03953550609808,
+                "drafted": 0,
+                "n": 256,
+                "p": 36,
+                "ttft_s": 0.21365312299985817,
+                "wall_s": 3.9423143149997486
+              },
+              {
+                "accepted": 0,
+                "decode_tok_s": 68.0459627796589,
+                "drafted": 0,
+                "n": 256,
+                "p": 38,
+                "ttft_s": 0.21363884299989877,
+                "wall_s": 3.9423907039999904
+              }
+            ],
+            "wall_s": 3.942835331000424
+          },
+          {
+            "combined_tok_s": 129.4172386030767,
+            "rows": [
+              {
+                "accepted": 0,
+                "decode_tok_s": 68.19768234856771,
+                "drafted": 0,
+                "n": 256,
+                "p": 38,
+                "ttft_s": 0.23529686100027902,
+                "wall_s": 3.9559769980000965
+              },
+              {
+                "accepted": 0,
+                "decode_tok_s": 68.19297703260534,
+                "drafted": 0,
+                "n": 256,
+                "p": 36,
+                "ttft_s": 0.23478989399973216,
+                "wall_s": 3.9556381299998975
+              }
+            ],
+            "wall_s": 3.956196295999689
+          }
+        ],
+        "solo": [
+          {
+            "accepted": 0,
+            "decode_tok_s": 79.91964158391328,
+            "drafted": 0,
+            "n": 256,
+            "p": 36,
+            "ttft_s": 0.1623093959997277,
+            "wall_s": 3.3364845229998537
+          },
+          {
+            "accepted": 0,
+            "decode_tok_s": 80.17115756147633,
+            "drafted": 0,
+            "n": 256,
+            "p": 38,
+            "ttft_s": 0.1469422370000757,
+            "wall_s": 3.311332212000252
+          },
+          {
+            "accepted": 0,
+            "decode_tok_s": 80.05243905654905,
+            "drafted": 0,
+            "n": 256,
+            "p": 36,
+            "ttft_s": 0.1432220229999075,
+            "wall_s": 3.312158011000065
+          }
+        ]
+      },
+      "cold_retrieval": [
+        {
+          "cache": 0,
+          "complete": "stop",
+          "input": 3910,
+          "matches": 4,
+          "output": 43,
+          "pass": true,
+          "prefill_tok_s": 1550.5345378594138,
+          "ttft_s": 2.5730584329999147,
+          "wall_s": 3.1009439389999898
+        },
+        {
+          "cache": 0,
+          "complete": "stop",
+          "input": 19970,
+          "matches": 4,
+          "output": 46,
+          "pass": true,
+          "prefill_tok_s": 1481.5741365379256,
+          "ttft_s": 13.553292686000077,
+          "wall_s": 14.12341915199977
+        },
+        {
+          "cache": 0,
+          "complete": "stop",
+          "input": 41082,
+          "matches": 4,
+          "output": 46,
+          "pass": true,
+          "prefill_tok_s": 1363.0173532062292,
+          "ttft_s": 30.3036585990003,
+          "wall_s": 30.88621855700012
+        }
+      ],
+      "draft_proposals": 0,
+      "features": {
+        "host_origin_rejected": true,
+        "ordered_vision": [
+          [
+            "red",
+            "blue"
+          ],
+          [
+            "blue",
+            "red"
+          ]
+        ],
+        "parsed_reasoning": true,
+        "text": "63",
+        "typed_tool_roundtrip": true,
+        "ui_http": true
+      },
+      "median_two_request_aggregate_tok_s": 129.63651471406234,
+      "proposed": 0,
+      "resource_samples": {
+        "count": 84,
+        "min_free_vram_mib_physical_order": [
+          10160,
+          8778,
+          12872,
+          8845
+        ],
+        "min_ram_available_mib": 118289,
+        "peak_temp_c": 70
+      }
+    },
+    "mtp1": {
+      "accepted": 559,
+      "benchmark": {
+        "median_decode_tok_s": 38.19517464631268,
+        "median_wall_s": 6.810786688000007,
+        "pairs": [
+          {
+            "combined_tok_s": 44.93680133854729,
+            "rows": [
+              {
+                "accepted": 85,
+                "decode_tok_s": 23.395053459990788,
+                "drafted": 127,
+                "n": 256,
+                "p": 36,
+                "ttft_s": 0.27749960999972245,
+                "wall_s": 11.099316585999986
+              },
+              {
+                "accepted": 77,
+                "decode_tok_s": 22.782437903115135,
+                "drafted": 127,
+                "n": 256,
+                "p": 38,
+                "ttft_s": 0.27810826999984783,
+                "wall_s": 11.393232549999993
+              }
+            ],
+            "wall_s": 11.393779369000185
+          },
+          {
+            "combined_tok_s": 44.4605779608894,
+            "rows": [
+              {
+                "accepted": 77,
+                "decode_tok_s": 22.57746061118514,
+                "drafted": 127,
+                "n": 256,
+                "p": 38,
+                "ttft_s": 0.2901967769998919,
+                "wall_s": 11.515589099999943
+              },
+              {
+                "accepted": 80,
+                "decode_tok_s": 22.794263890533898,
+                "drafted": 127,
+                "n": 256,
+                "p": 36,
+                "ttft_s": 0.2887472180000259,
+                "wall_s": 11.407444563999888
+              }
+            ],
+            "wall_s": 11.51581970999996
+          }
+        ],
+        "solo": [
+          {
+            "accepted": 86,
+            "decode_tok_s": 40.051234167001084,
+            "drafted": 127,
+            "n": 256,
+            "p": 36,
+            "ttft_s": 0.199160806999771,
+            "wall_s": 6.5226044870000806
+          },
+          {
+            "accepted": 78,
+            "decode_tok_s": 38.19517464631268,
+            "drafted": 127,
+            "n": 256,
+            "p": 38,
+            "ttft_s": 0.17787504100033402,
+            "wall_s": 6.810786688000007
+          },
+          {
+            "accepted": 76,
+            "decode_tok_s": 37.67821240375618,
+            "drafted": 127,
+            "n": 256,
+            "p": 36,
+            "ttft_s": 0.1745770310003536,
+            "wall_s": 6.899192663000122
+          }
+        ]
+      },
+      "cold_retrieval": [
+        {
+          "cache": 0,
+          "complete": "stop",
+          "input": 3918,
+          "matches": 4,
+          "output": 45,
+          "pass": true,
+          "prefill_tok_s": 1452.7818101928328,
+          "ttft_s": 2.77654174700001,
+          "wall_s": 3.671688027000073
+        },
+        {
+          "cache": 0,
+          "complete": "stop",
+          "input": 19970,
+          "matches": 4,
+          "output": 45,
+          "pass": true,
+          "prefill_tok_s": 1397.8063889061348,
+          "ttft_s": 14.39069657600021,
+          "wall_s": 15.309178927000175
+        },
+        {
+          "cache": 0,
+          "complete": "stop",
+          "input": 41098,
+          "matches": 4,
+          "output": 47,
+          "pass": true,
+          "prefill_tok_s": 1273.2598879637874,
+          "ttft_s": 32.484239075000005,
+          "wall_s": 33.432083804000285
+        }
+      ],
+      "draft_proposals": 1,
+      "features": {
+        "host_origin_rejected": true,
+        "ordered_vision": [
+          [
+            "red",
+            "blue"
+          ],
+          [
+            "blue",
+            "red"
+          ]
+        ],
+        "parsed_reasoning": true,
+        "text": "63",
+        "typed_tool_roundtrip": true,
+        "ui_http": true
+      },
+      "median_two_request_aggregate_tok_s": 44.69868964971835,
+      "proposed": 889,
+      "resource_samples": {
+        "count": 94,
+        "min_free_vram_mib_physical_order": [
+          10160,
+          8778,
+          10796,
+          8845
+        ],
+        "min_ram_available_mib": 118014,
+        "peak_temp_c": 71
+      }
+    }
+  },
+  "date": "2026-12-18",
+  "limits": {
+    "broad_quality_or_soak_qualified": false,
+    "full_128k_or_1m_retrieval_qualified": false,
+    "mtp3_tested": false,
+    "other_engine_benchmarked_locally": false,
+    "two_full_context_windows_qualified": false
+  },
+  "menu": {
+    "hive_selector": 14,
+    "hostllm": 26
+  },
+  "production": {
+    "admission": "active",
+    "exact_normal_permission": true,
+    "host": "192.168.1.69",
+    "independent_bounded_lan_smoke": {
+      "context": 131072,
+      "key_free": true,
+      "reasoning_parsed": true,
+      "recipe": "no-mtp",
+      "slots": 2,
+      "stream_done": true,
+      "text": "63",
+      "vision": [
+        "red",
+        "blue"
+      ]
+    },
+    "independent_browser": {
+      "composer_visible": true,
+      "context": 131072,
+      "id": "nemochonk-nano-95b-heretic-mxfp4",
+      "slots": 2,
+      "title": "Llama Chat",
+      "vision": true
+    },
+    "journal_present": false,
+    "lease_present": false,
+    "loopback_listener_present": false,
+    "no_boot_gpu_fault_observed": true,
+    "normal_hive_uid": 1000,
+    "owned_loopback_arms_drained": true,
+    "port": 8080,
+    "raw_closure": "Real LAN client socket kept idle-only verification and automatic rollback from proceeding. Retained the same owned normal LAN session; no client or service was stopped.",
+    "raw_coordinator_completed": false,
+    "recipe": "mtp0",
+    "temporary_permission_present": false,
+    "verified_utc": "2026-12-18T07:53:55Z"
+  },
+  "profile": "nemochonk-nano-95b-heretic-mxfp4",
+  "publisher": "synthetic0x/NemoChonk-Nano-95B-A7B-Heretic-GGUF",
+  "recipe": {
+    "batch": 1024,
+    "cache_type_k": "f16",
+    "cache_type_v": "f16",
+    "context_per_slot": 131072,
+    "gpu_layers": "all",
+    "gpu_physical_order": [
+      0,
+      1,
+      3,
+      2
+    ],
+    "layer_split_weights": [
+      11,
+      10,
+      9,
+      11
+    ],
+    "mtp_proposals": 0,
+    "slots": 2,
+    "training_context_metadata": 1048576,
+    "ubatch": 512,
+    "vision": "BF16 Pixtral CPU"
+  },
+  "regression": {
+    "python_skips": 4,
+    "python_tests": 710,
+    "shell_suites": 8
+  },
+  "revision": "94088afb2daffec819dabacb361a96c1e4bbcb08",
+  "runtime": {
+    "commit": "752103e9522e2b61f4b71d76f96d0487a1cadb87",
+    "compute_capability": "8.6",
+    "cuda": "12.9",
+    "engine": "llama.cpp",
+    "engine_sha256": "c79eab634d482deabc53c2b84be9651c8a6ad3b919175a8aadb0e7e46dbc15e1",
+    "local_runtime_seal_sha256": "4023702375dfef026448b13dbfd447bcea00f062d435c99657611fd97808d850",
+    "peer_copy": false
+  }
+}

@@ -10,7 +10,7 @@ From the repository checkout, run the menu as the regular operator:
 ./HostLLM.sh
 ```
 
-Use **[25]** for the verified four-slot Qwen4 profile or **[24]** for Unsloth V3.1 with 524,288 context via YaRN2. [9] requests an owned stop, [d] shows details, and [11] exits. For a read-only view without entering the menu:
+Use **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for the independently approved NemoChonk Nano 95B Heretic bundle. [9] requests an owned stop, [d] shows details, and [11] exits. For a read-only view without entering the menu:
 
 ```bash
 ./HostLLM.sh --show-menu --plain
@@ -30,6 +30,6 @@ Keep the checkout at `/home/user/LocalLLM` on the target worker. Prepare runtime
 
 **Renters always have priority.** LocalLLM keeps OctaSpace admission active and will not stop a renter, unknown GPU job, or manual inference process. It verifies ownership and hardware health before switching, and signals only the verified process family. Do not bypass a fault or ownership hold.
 
-Serve only on a **trusted, firewalled LAN**. Strata’s normal UI uses port 8080 and the API uses `/v1`. Key-free access is intentional; Host/Origin guards and deliberately configured optional authentication remain in effect. Retired profile IDs are not reused, and archived run records are not start or stop authority.
+Serve only on a **trusted, firewalled LAN**. The selected engine normally owns port 8080 and the API uses `/v1`. NemoChonk runs on llama.cpp, not Strata, and uses `/props` plus Prometheus `/metrics` for monitoring. Key-free access is intentional; Host/Origin guards and deliberately configured optional authentication remain in effect. Retired profile IDs are not reused, and archived run records are not start or stop authority.
 
 [Back to LocalLLM](../README.md) · [Documentation & archive](../docs/README.md)

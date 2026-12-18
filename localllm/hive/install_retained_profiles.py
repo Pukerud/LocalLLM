@@ -54,6 +54,8 @@ def publish():
   for profile in profiles:
    if profile==S.q4h.HIVE_PROFILE and not S.q4h.APPROVAL.exists():
     continue  # only an inactive, locked metadata bundle on hosts still preparing Qwen4
+   if profile==S.nano95.PROFILE and not any(p.exists() or p.is_symlink() for p in (S.nano95.APPROVAL,S.nano95.TRIAL_APPROVAL)):
+    continue  # ship inactive menu metadata even where the pinned local Nano95 payload is not prepared
    S.preflight_profile(profile,offline=profile in S.PREPARED_PROFILES)
   candidates={}
   for profile in RETIRED:

@@ -9,7 +9,7 @@ CURRENT_LINK="$CUSTOM_DIR/current"
 LOCK_FILE='/run/llm-hosting-profile-menu.lock'
 LLM_ROOT='/home/user/LocalLLM'
 PORTS=(8080 18080)
-PROFILES=(swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0166 qwen4-35b-a3b-heretic-q8)
+PROFILES=(swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0166 qwen4-35b-a3b-heretic-q8 nemochonk-nano-95b-heretic-mxfp4)
 say() { printf '[llm-hosting-profile] %s\n' "$*"; }
 fail() { say "ERROR: $*" >&2; exit 1; }
 secure_root_dir() {
@@ -46,15 +46,25 @@ profile_label() {
             else
                 printf '%s' 'Unsloth V3.1 IQ4_XS - .66 / 512K YaRN2 / UI64K / LOCKED'
             fi ;;
+        nemochonk-nano-95b-heretic-mxfp4)
+            if nano95_permission >/dev/null 2>&1; then
+                printf '%s' 'NemoChonk Nano Heretic MXFP4 - llama.cpp / Pixtral / AUTHORIZED'
+            else
+                printf '%s' 'NemoChonk Nano Heretic MXFP4 - llama.cpp / Pixtral / LOCKED'
+            fi ;;
         *) return 1 ;;
     esac
+}
+nano95_permission() {
+    /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
+      /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");from localllm.models.nano95 import profile as N;N.authorize_activation()'
 }
 read_current_profile() {
     local target
     [[ -L "$CURRENT_LINK" ]] || return 1
     target="$(readlink -- "$CURRENT_LINK")"
     case "$target" in
-        profiles/swift15u-q8|profiles/iq3_s-sc117-abliterated-ple-q8-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166|profiles/qwen4-35b-a3b-heretic-q8) printf '%s' "${target#profiles/}" ;;
+        profiles/swift15u-q8|profiles/iq3_s-sc117-abliterated-ple-q8-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166|profiles/qwen4-35b-a3b-heretic-q8|profiles/nemochonk-nano-95b-heretic-mxfp4) printf '%s' "${target#profiles/}" ;;
         *) return 1 ;;
     esac
 }
@@ -80,6 +90,7 @@ show_profiles() {
     printf '  [8] %s\n' "$(profile_label iq3_s-sc117-abliterated-ple-q8-2slot-v0146)"
     printf ' [12] %s\n' "$(profile_label unsloth-v31-iq4xs-q8-cvec-2slot-v0166)"
     printf ' [13] %s\n' "$(profile_label qwen4-35b-a3b-heretic-q8)"
+    printf ' [14] %s\n' "$(profile_label nemochonk-nano-95b-heretic-mxfp4)"
 }
 check_selected_profile_ready() {
     local effective="$1"
@@ -124,6 +135,7 @@ case "${1:-}" in
             8|iq3_s-sc117-abliterated-ple-q8-2slot-v0146) target=iq3_s-sc117-abliterated-ple-q8-2slot-v0146 ;;
             12|unsloth-v31-iq4xs-q8-cvec-2slot-v0166) target=unsloth-v31-iq4xs-q8-cvec-2slot-v0166 ;;
             13|qwen4-35b-a3b-heretic-q8) target=qwen4-35b-a3b-heretic-q8 ;;
+            14|nemochonk-nano-95b-heretic-mxfp4) target=nemochonk-nano-95b-heretic-mxfp4 ;;
             q|Q|'') exit 0 ;;
             *) fail 'invalid/retired selection; no files changed' ;;
         esac ;;
@@ -136,6 +148,9 @@ fi
 if [[ "$target" == unsloth-v31-iq4xs-q8-cvec-2slot-v0166 ]]; then
     /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
       /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import unsloth_v31_v0166_profile as C;C.authorize_activation()' || fail '.66 locked; no pointer/marker/process/service action'
+fi
+if [[ "$target" == nemochonk-nano-95b-heretic-mxfp4 ]]; then
+    nano95_permission || fail 'NemoChonk locked; no pointer/marker/process/service action'
 fi
 [[ -d /run && ! -L /run && "$(stat -c '%u' /run)" == 0 ]] || fail 'unsafe /run'
 [[ ! -L "$LOCK_FILE" ]] || fail 'symlinked profile lock'

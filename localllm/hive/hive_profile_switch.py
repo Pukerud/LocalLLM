@@ -17,6 +17,7 @@ import time
 
 from localllm.core import hosting_lifecycle as hosting
 from localllm.core.engine_safety import SafetyError, command_output, docker_empty, proc, same_process
+from localllm.models.nano95 import profile as nano95
 from localllm.models.sc117 import ple_q8_assets
 from localllm.models.sc117 import sc117_q8_2slot_profile as sc117_two
 from localllm.models.unsloth import unsloth_v31_profile as v31
@@ -32,7 +33,7 @@ CUR_MINER = Path('/run/hive/cur_miner')
 JOURNAL = hosting.ROOT / 'hive-profile-switch.json'
 HERETIC_PROFILE = 'swift15-heretic-re'
 PROFILES = ('swift15u-q8', sc117_two.HIVE_PROFILE, v31.HIVE_PROFILE)
-PREPARED_PROFILES = (v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE, q4h.HIVE_PROFILE)  # Independently approved, including historical bundles.
+PREPARED_PROFILES = (v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE, q4h.HIVE_PROFILE, nano95.PROFILE)  # Independently approved, including historical bundles.
 RETIRED_MENU_PROFILES = (v31.HIVE_PROFILE, v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE)
 DEEPSEEK_PROFILE = 'deepseek41-abiray-iq2_xxs'  # retained historical recovery/readiness implementation only
 SC117_V0146_PROFILE = 'iq3_s-sc117-abliterated-v0146'
@@ -53,6 +54,8 @@ def prepared_profile_module(profile):
         return v3166
     if profile == q4h.HIVE_PROFILE:
         return q4h
+    if profile == nano95.PROFILE:
+        return nano95
     raise SafetyError('Unknown prepared variant; no shared permission bypass')
 
 
@@ -248,12 +251,33 @@ def read_journal():
     return value
 
 
+def nano95_marker():
+    st = hosting.STOP.lstat()
+    if not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or hosting.STOP.read_bytes() != b'1\n':
+        raise SafetyError('Unverified NemoChonk stop marker; no automatic restore')
+    return [st.st_dev, st.st_ino, st.st_mtime_ns, st.st_size]
+
+
 def restore(previous):
+    nemo = previous.get('target') == nano95.PROFILE or previous.get('previous_selection') == 'profiles/' + nano95.PROFILE
+    if nemo:
+        from localllm.qwen4.qwen4_release_compare import stock_screen
+        from localllm.strata.strata_v0213_activation import hardware
+        hardware()
+        selection = os.readlink(CURRENT)
+        if (hosting.service_state() != 'active' or not package_current(Path(selection).name) or
+                selection not in (previous.get('previous_selection'), 'profiles/' + previous['target']) or
+                previous.get('nemo_marker') is None or nano95_marker() != previous['nemo_marker']):
+            raise SafetyError('NemoChonk transaction changed externally; do not modify admission or guess a restore')
     if previous.get('owned_teardown') and previous.get('stage') in ('prepared','selecting'):
         wait_owned_teardown(previous['owned_teardown'])
     wrappers = inspect_owned_workload()
     if hosting.STOP.is_symlink():
         raise SafetyError('Hive stop marker became symlinked; recovery is required')
+    if nemo:
+        stock_screen(wrappers)
+        if nano95_marker() != previous['nemo_marker']:
+            raise SafetyError('NemoChonk marker changed before restore')
     previous['stage']='restoring'
     write_journal(previous)
     if previous['stop_was_present']:
@@ -264,8 +288,10 @@ def restore(previous):
     # running and every new model start rechecks Docker/GPU ownership.
     if previous['miner_was_running'] and not wrappers:
         say('Starting the selected Hive LLM miner...')
-        run([hosting.MINER, 'start'], timeout=90)
-    if previous['osn_was_active'] and hosting.service_state() != 'active':
+        if nemo:
+            stock_screen({})
+        run(miner_command('start', nemo=nemo), timeout=90)
+    if not nemo and previous['osn_was_active'] and hosting.service_state() != 'active':
         say('Restoring OctaSpace...')
         run(['systemctl', 'start', hosting.SERVICE], timeout=60)
     JOURNAL.unlink()
@@ -308,6 +334,10 @@ def package_current(profile):
 
 def preflight_profile(profile, *, offline=False):
     """Readiness only, before lifecycle mutation; never builds or runs inference."""
+    if profile == nano95.PROFILE:
+        nano95.preflight(offline=offline)
+        say('Exact NemoChonk llama.cpp runtime/data sizes checked; normal Hive permission still required.')
+        return
     if profile == q4h.HIVE_PROFILE:
         q4h.preflight(offline=offline)
         say('Qwen4 isolated native1M Q8/BF16 readiness passed; exact permission still required.')
@@ -518,17 +548,63 @@ def preflight_profile(profile, *, offline=False):
     say('SC117 .46 exact unqualified readiness passed; no service/miner state has changed.')
 
 
+def miner_command(*args, nemo=False):
+    if not nemo:
+        return [hosting.MINER, *args]
+    from localllm.qwen4.qualify_qwen4_heretic import HIVE_ENV_PATHS
+    return ['/usr/bin/env', '-i', 'HOME=/home/user', 'USER=root', 'LOGNAME=root',
+            'PATH=/hive/bin:/hive/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+            *[f'{k}={v}' for k,v in HIVE_ENV_PATHS.items()], hosting.MINER, *args]
+
+
+def nano95_owned_idle(source, wrappers):
+    """Proof for the current service before either side of a NemoChonk handoff."""
+    from localllm.models.nano95 import supervisor as N
+    from localllm.qwen4 import qualify_qwen4_heretic as Q
+    from localllm.qwen4.qwen4_release_compare import stock_screen
+    stock_screen(wrappers)
+    if not wrappers:
+        if llm_processes() or hosting.gpu_jobs() or hosting.active_api_connections(8080):
+            raise SafetyError('Unowned work remains; no NemoChonk handoff')
+        return None
+    if source == 'profiles/' + nano95.PROFILE:
+        p, endpoint = N.hive_identity()
+        N.idle(endpoint)
+    elif source in ('profiles/' + q4h.HIVE_PROFILE, 'profiles/' + v3166.HIVE_PROFILE):
+        if source == 'profiles/' + q4h.HIVE_PROFILE:
+            grant = q4h.authorize_activation()
+            st = Q.state(q4h.case_state(grant['case'], False))
+            if not st or grant['phase'] != 'normal-hive' or st.get('recipe') != grant['case'] or st.get('port') != 8080:
+                raise SafetyError('Exact normal Qwen4 baseline unavailable')
+        else:
+            st = Q.baseline_state()
+            if not st or st.get('profile') != v3166.PROFILE or st.get('port') != 8080:
+                raise SafetyError('Exact normal .66 baseline unavailable')
+        p = Q.token_proof(st, wrappers)
+        Q.naturally_idle()
+    else:
+        raise SafetyError('Current miner is not a supported owned NemoChonk handoff source; leave it untouched')
+    if not same_process(p, proc(p['pid'])):
+        raise SafetyError('Current process changed while checking idle; no stop')
+    return p
+
+
 def switch_profile(profile):
     if profile not in PROFILES + PREPARED_PROFILES or profile in RETIRED_MENU_PROFILES:
         raise SafetyError('Unknown or retired Hive profile; nothing was stopped')
     if profile in PREPARED_PROFILES:
         prepared_profile_module(profile).authorize_activation()  # Before ownership inspection, journal, service, stop marker or selection.
-    qwen4_switch = profile == q4h.HIVE_PROFILE or os.readlink(CURRENT) == 'profiles/' + q4h.HIVE_PROFILE
-    if qwen4_switch:
+    source = os.readlink(CURRENT)
+    qwen4_switch = profile == q4h.HIVE_PROFILE or source == 'profiles/' + q4h.HIVE_PROFILE
+    nemo = profile == nano95.PROFILE or source == 'profiles/' + nano95.PROFILE
+    strict = qwen4_switch or nemo
+    if strict:
         from localllm.strata import strata_v0213_activation as activation
         activation.hardware()
-        if not package_current(profile):
-            raise SafetyError('Install the exact inactive Qwen4/rollback bundle before switching; nothing was stopped')
+        if not package_current(profile) or (nemo and not package_current(Path(source).name)):
+            raise SafetyError('Install the exact inactive model/rollback bundles before switching; nothing was stopped')
+        if nemo and hosting.service_state() != 'active':
+            raise SafetyError('Admission is not active; no NemoChonk switch')
         if hosting.active_api_connections(8080):
             raise SafetyError('An active session still uses the Hive API; no switch performed')
     if JOURNAL.exists() or JOURNAL.is_symlink():
@@ -544,13 +620,14 @@ def switch_profile(profile):
             say(f'{profile} is already selected; package/menu metadata differs, but the running server is left alone. '
                 'Use the no-stop inactive publisher for menu updates; active bundle changes need separate explicit maintenance.')
         return
-    if hosting.STOP.is_symlink():
-        raise SafetyError('Hive stop marker is symlinked; nothing was stopped')
-    if qwen4_switch:
+    if hosting.STOP.is_symlink() or (nemo and hosting.STOP.exists()):
+        raise SafetyError('Hive stop marker exists or is unsafe; nothing was stopped')
+    if strict:
         activation.hardware()
         docker_empty()
         if hosting.active_api_connections(8080):
             raise SafetyError('An API connection appeared during readiness; no switch performed')
+    owner = nano95_owned_idle(source, wrappers) if nemo else None
     previous = {'version': 1, 'osn_was_active': hosting.service_state() == 'active',
                 'miner_was_running': bool(wrappers or fallback), 'stop_was_present': hosting.STOP.exists(),
                 'stop_value': hosting.STOP.read_text() if hosting.STOP.exists() else '',
@@ -566,10 +643,15 @@ def switch_profile(profile):
         remaining_fallback = verified_fallback_miner_jobs(hosting.gpu_jobs()) if fallback else []
         if remaining_fallback and any(not any(same_process(job, original) for original in fallback) for job in remaining_fallback):
             raise SafetyError('A different fallback miner appeared; nothing else will be stopped')
+        if nemo:
+            fresh = nano95_owned_idle(source, remaining)
+            if (os.readlink(CURRENT) != source or hosting.service_state() != 'active' or
+                    (owner is not None or fresh is not None) and not same_process(owner, fresh)):
+                raise SafetyError('NemoChonk handoff identity or admission changed; no stop')
         if remaining or remaining_fallback:
             say('Stopping only the verified Hive-owned workload through miner stop...')
             try:
-                run([hosting.MINER, 'stop', '60'], timeout=90)
+                run(miner_command('stop', '60', nemo=nemo), timeout=90)
             except SafetyError:
                 # OctaSpace may finish stopping its screen between our identity
                 # snapshot and miner stop. Accept only a fully verified idle host.
@@ -580,12 +662,21 @@ def switch_profile(profile):
                 say('Hive already stopped while OctaSpace was pausing; verified idle.')
         # miner stop consumes MINER_STOP. Keep it asserted throughout slow asset
         # readiness/pointer changes; never leave a race for the auto-restarter.
-        hosting.STOP.write_text('1\n')
+        if nemo:
+            fd = os.open(hosting.STOP, os.O_WRONLY | os.O_EXCL | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+            with os.fdopen(fd, 'w') as marker:
+                marker.write('1\n')
+            previous['nemo_marker'] = nano95_marker()
+            write_journal(previous)
+        else:
+            hosting.STOP.write_text('1\n')
         hosting.wait_idle(timeout=75)
         wait_owned_teardown(previous['owned_teardown'])
         if owned_wrappers() or llm_processes():
             raise SafetyError('A launcher remains/appeared after Hive stop; profile unchanged')
         docker_empty()
+        if nemo and (os.readlink(CURRENT) != source or hosting.service_state() != 'active'):
+            raise SafetyError('NemoChonk selection or admission changed during drain; no pointer change')
         previous['stage'] = 'selecting'
         write_journal(previous)
         say(f'Selecting {profile}; asset checks may take a minute. The old miner stays stopped.')
@@ -605,23 +696,28 @@ def switch_profile(profile):
 
 def stop_owned_v31(profile=v31.HIVE_PROFILE):
     """Explicit menu stop of an exact verified Hive V3.1 variant, never manual/replacement work."""
-    if profile not in (v31.HIVE_PROFILE, v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE, q4h.HIVE_PROFILE):
-        raise SafetyError('Unknown V3.1 owned-stop variant')
+    if profile not in (v31.HIVE_PROFILE, v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE, q4h.HIVE_PROFILE, nano95.PROFILE):
+        raise SafetyError('Unknown owned-stop variant')
     if JOURNAL.exists() or JOURNAL.is_symlink() or os.readlink(CURRENT) != 'profiles/' + profile:
         raise SafetyError('V3.1 owned-stop selection/journal mismatch; nothing stopped')
     wrappers = inspect_owned_workload()
     if not wrappers:
         say('No Hive-owned V3.1 supervisor to stop.')
         return
+    nemo = profile == nano95.PROFILE
+    if nemo:
+        from localllm.strata.strata_v0213_activation import hardware
+        hardware()
+        nano95_owned_idle('profiles/' + profile, wrappers)
     records = capture_owned_teardown(wrappers, [])
     docker_empty()
-    run([hosting.MINER, 'stop', '60'], timeout=90)
+    run(miner_command('stop', '60', nemo=nemo), timeout=90)
     hosting.STOP.write_text('1\n')
     wait_owned_teardown(records, timeout=120)
     hosting.wait_idle(timeout=90)
     if owned_wrappers() or llm_processes():
         raise SafetyError('Owned stop did not fully drain; no replacement was signalled')
-    say('Owned V3.1 Hive miner stopped; admission and cloud configuration unchanged.')
+    say('Owned Hive miner stopped; admission and cloud configuration unchanged.')
 
 
 def main():
@@ -634,6 +730,7 @@ def main():
     group.add_argument('--stop-owned-v3159-tuned', action='store_true')
     group.add_argument('--stop-owned-v3166', action='store_true')
     group.add_argument('--stop-owned-qwen4-heretic', action='store_true')
+    group.add_argument('--stop-owned-nano95', action='store_true')
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error('run through HostLLM or sudo')
@@ -654,6 +751,8 @@ def main():
                 stop_owned_v31(v3166.HIVE_PROFILE)
             elif args.stop_owned_qwen4_heretic:
                 stop_owned_v31(q4h.HIVE_PROFILE)
+            elif args.stop_owned_nano95:
+                stop_owned_v31(nano95.PROFILE)
             elif args.recover:
                 restore(read_journal())
                 say('Previous miner/OctaSpace state restored.')

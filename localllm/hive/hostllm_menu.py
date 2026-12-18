@@ -22,6 +22,7 @@ CANDIDATE = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0159'
 TUNED = CANDIDATE + '-tuned'
 NATIVE66 = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166'
 QWEN4 = 'qwen4-35b-a3b-heretic-q8'
+NANO95 = 'nemochonk-nano-95b-heretic-mxfp4'
 PROFILES = {
     'swift15u-q8': 'Swift 1.5 Uncensored Q8',
     'iq3_s-sc117-abliterated-ple-q8-2slot-v0146': 'SC117 Q8 PLE / Strata 0.1.46',
@@ -30,6 +31,7 @@ PROFILES = {
     TUNED: 'Unsloth V3.1 IQ4_XS / Strata 0.1.59 TUNED',
     NATIVE66: 'Unsloth V3.1 IQ4_XS / .66 / 512K YaRN2 / UI64K',
     QWEN4: 'Qwen4-35B-A3B Heretic Q8 / native 1M',
+    NANO95: 'NemoChonk Nano 95B Heretic MXFP4 / Pixtral',
 }
 STATES = (
     ('unsloth-v31-iq4xs-q8-cvec-2slot-trial', 'unsloth-v31-iq4xs-q8-cvec-2slot', 'Unsloth V3.1 IQ4_XS / Strata 0.1.46'),
@@ -130,18 +132,37 @@ def qwen4_authorized():
         return None
 
 
+def nano95_authorized():
+    try:
+        from localllm.models.nano95 import profile as N
+        grant = N.authorize_activation()
+        return grant['proposals'] if grant['phase'] == 'normal-hive' else None
+    except (SafetyError, OSError, ValueError, KeyError, AttributeError):
+        return None
+
+
 def snapshot(active):
     containers = query(['docker', 'ps', '--format', '{{.ID}}'])
     if containers is None and os.geteuid() != 0:
         containers = query(['sudo', '-n', 'docker', 'ps', '--format', '{{.ID}}'])
     octa = query(['systemctl', 'is-active', 'osn.service'])
+    selected = selected_profile()
+    running = running_label(active)
+    if active == 'unmanaged' and selected == NANO95:
+        # Display only. Exact ownership still requires root-side procfs and listener verification.
+        raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2', 'http://192.168.1.69:8080/v1/models'])
+        try:
+            if [x['id'] for x in json.loads(raw)['data']] == [NANO95]:
+                running = 'NemoChonk Heretic / llama.cpp'
+        except (ValueError, TypeError, KeyError):
+            pass
     return {
-        'active': active, 'running': running_label(active), 'selected': selected_profile(),
+        'active': active, 'running': running, 'selected': selected,
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
         'gpus': gpu_rows(query(['nvidia-smi', '--query-gpu=index,memory.used,memory.total', '--format=csv,noheader,nounits'])),
-        'native66_authorized': native66_authorized(), 'qwen4_case': qwen4_authorized(),
+        'native66_authorized': native66_authorized(), 'qwen4_case': qwen4_authorized(), 'nano95_drafts': nano95_authorized(),
     }
 
 
@@ -258,6 +279,11 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     q4_note = ('SELECTED / ' if q4_selected else '') + 'native 1M / BF16 vision / ' + ('VERIFIED' if qwen4_case else 'LOCKED')
     p.option(25, 'Qwen4 Heretic Q8_0', q4_note,
              selected=q4_selected, locked=not qwen4_case)
+    nano = data.get('nano95_drafts')
+    nano_selected = data['selected'] == NANO95
+    nano_note = ('SELECTED / ' if nano_selected else '') + 'MXFP4 / 2x128K / Pixtral / ' + (
+        'LOCKED' if nano is None else f'MTP{nano}' if nano else 'MTP off')
+    p.option(26, 'NemoChonk Nano 95B Heretic', nano_note, selected=nano_selected, locked=nano is None)
     p.row()
     p.section('LOCAL HOSTING')
     if p.width >= 70:
@@ -289,6 +315,9 @@ def details():
     print('       ' + (f'Exact Qwen4 recipe: {qwen4_case}; see bounded validation.' if qwen4_case else 'LOCKED pending real Qwen4 qualification.'))
     print('  [24] .66: 524288 per chat via YaRN2 (trained262144); UI output65536.')
     print('       Separate long-context state; native state retained. API default unlimited.')
+    print('  [26] NemoChonk Nano 95B Heretic: native MXFP4 routed experts, Q8_0 dense, BF16 Pixtral.')
+    print('       llama.cpp 752103e, 2 x 131072 configured; 1M model metadata is not an inference result.')
+    print('       Requires its own locally qualified exact root permission.')
     print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')
     print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[24]/[25].')

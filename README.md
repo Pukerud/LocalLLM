@@ -16,11 +16,11 @@ On a **prepared HiveOS worker**, run this as the regular operator from the repos
 ./HostLLM.sh
 ```
 
-Choose **[25] Qwen4 Heretic Q8_0** for image input, four concurrent serving slots, and a configured **1,048,576-token** context. Then connect from your LAN:
+Choose **[25] Qwen4 Heretic Q8_0** for four slots and a configured **1,048,576-token** context, or **[26] NemoChonk Nano 95B Heretic** for MXFP4 and Pixtral when its exact local qualification is authorized. Then connect from your LAN:
 
 | Client | Address |
 |---|---|
-| Strata Chat | `http://<worker-ip>:8080/` |
+| Web chat (selected engine) | `http://<worker-ip>:8080/` |
 | OpenAI-compatible API | `http://<worker-ip>:8080/v1` |
 
 No API key is required on a **trusted, firewalled LAN**. Do not expose the key-free endpoint to the internet. For initial preparation, an existing package update, or a read-only menu check, see the [HiveOS guide](hive-llm-miner/README.md).
@@ -33,6 +33,7 @@ No API key is required on a **trusted, firewalled LAN**. Do not expose the key-f
 | SC117 IQ3_S + Q8 PLE · Strata 0.1.46 trial | 7 | 18 | 8 | 2 | 262,144 native |
 | Unsloth V3.1 IQ4_XS · Strata 0.1.66 | — | 24 | 12 | 2 | 524,288 via YaRN2 |
 | **Qwen4-35B-A3B Heretic Q8_0** · Strata 0.1.74 | — | **25** | **13** | **4** | **1,048,576 native** |
+| [NemoChonk Nano 95B Heretic MXFP4](docs/profiles/NEMOCHONK_NANO95_HERETIC_20261218.md) · llama.cpp | — | 26 | 14 | 2 | 131,072 per slot |
 
 Swift is the installation default. Qwen4 uses the exact Q8_0 weights and Q8 Engram with BF16 CPU vision. Context includes input and output; four simultaneous requests were verified, not four simultaneous full context windows. See the [Qwen4 tuning results and LAN validation](docs/profiles/QWEN4_HERETIC_20261204_CUDA74_NIGHT.md).
 
