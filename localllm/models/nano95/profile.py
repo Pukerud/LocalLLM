@@ -30,7 +30,8 @@ APPROVAL = ROOT / 'normal-hive.json'
 TRIAL_APPROVAL = ROOT / 'hive-commissioning.json'
 STATE = Path('/run/localllm-nano95')
 LAN, TRIAL = ('192.168.1.69', 8080), ('127.0.0.1', 18080)
-CTX, SLOTS = 131072, 2  # effective per slot; no context shift or RoPE scaling
+CTX, SLOTS = 524288, 2  # fixed LAN context per slot; no context shift or RoPE scaling
+TRIAL_CTX = 131072  # preserve the original boot-bound, loopback-only commissioning recipe
 DRAFTS = (0, 1, 3)
 POLICIES = ('localllm/models/nano95/profile.py', 'localllm/models/nano95/supervisor.py',
             'localllm/core/engine_safety.py', 'localllm/core/hosting_lifecycle.py',
@@ -112,15 +113,22 @@ def preflight(*, offline=False, full=False):
         authorize_activation()
 
 
+def slot_context(endpoint):
+    need(endpoint in (LAN, TRIAL), 'Unreviewed NemoChonk endpoint')
+    return CTX if endpoint == LAN else TRIAL_CTX
+
+
 def argv(proposals, endpoint):
-    need(type(proposals) is int and proposals in DRAFTS and endpoint in (TRIAL, LAN), 'Unreviewed NemoChonk configuration')
+    ctx = slot_context(endpoint)
+    need(type(proposals) is int and proposals in DRAFTS and (endpoint == TRIAL or proposals == 0),
+         'NemoChonk normal LAN recipe is no-draft; MTP is loopback-only')
     host, port = endpoint
     return [str(ENGINE), '-m', str(WEIGHTS / next(iter(ASSETS))), '--mmproj', str(WEIGHTS / next(reversed(ASSETS))),
             '--alias', PROFILE, '--host', host, '--port', str(port),
             '--cors-origins', 'localhost' if endpoint == TRIAL else f'http://{host}:{port}',
             '--no-ui-mcp-proxy', '--no-slots', '--metrics', '--jinja', '--reasoning-format', 'deepseek',
             '--fit', 'off', '--gpu-layers', 'all', '--split-mode', 'layer', '--tensor-split', '11,10,9,11',
-            '--ctx-size', str(CTX * SLOTS), '--parallel', str(SLOTS), '--no-kv-unified',
+            '--ctx-size', str(ctx * SLOTS), '--parallel', str(SLOTS), '--no-kv-unified',
             '--cache-type-k', 'f16', '--cache-type-v', 'f16', '--batch-size', '1024', '--ubatch-size', '512',
             '--cache-ram', '2048', '--no-context-shift', '--threads', '6', '--threads-batch', '6',
             '--no-mmproj-offload', '--no-warmup', '--log-colors', 'off',

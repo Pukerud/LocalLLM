@@ -1,0 +1,80 @@
+{
+  "batch": 1024,
+  "cloud_bytes_equal": true,
+  "context_shift": false,
+  "cpu_pixtral_bf16": true,
+  "engine_commit": "752103e9522e2b61f4b71d76f96d0487a1cadb87",
+  "full_window_or_two_full_windows_tested": false,
+  "gpu_physical_order": [
+    0,
+    1,
+    3,
+    2
+  ],
+  "hive_menu": 14,
+  "hostllm_menu": 26,
+  "key_free_lan": {
+    "cached_input": 0,
+    "cold_input": 3918,
+    "foreign_origin_rejected": true,
+    "ordered_vision": [
+      [
+        "red",
+        "blue"
+      ],
+      [
+        "blue",
+        "red"
+      ]
+    ],
+    "paired": {
+      "complete_sse": 2,
+      "peak_processing": 2,
+      "tokens_per_stream": 128
+    },
+    "parsed_reasoning": true,
+    "retrieval_matches": 4,
+    "text_answer_correct": true,
+    "typed_tool_roundtrip": true,
+    "ui_http": true
+  },
+  "key_value_types": [
+    "f16",
+    "f16"
+  ],
+  "loaded_resources": {
+    "min_free_vram_mib_physical_0_1_2_3": [
+      7088,
+      5706,
+      9800,
+      5773
+    ],
+    "min_host_mem_available_mib": 118631,
+    "peak_gpu_temp_c": 64,
+    "samples": 12
+  },
+  "microbatch": 512,
+  "model_revision": "94088afb2daffec819dabacb361a96c1e4bbcb08",
+  "mtp_proposals": 0,
+  "positions_per_slot": 524288,
+  "prior_same_recipe_loopback_cold_input": 308852,
+  "profile": "nemochonk-nano-95b-heretic-mxfp4",
+  "slots": 2,
+  "stock_hive_uid1000_owner_verified": true,
+  "temporary_state_clear": true,
+  "tensor_split": [
+    11,
+    10,
+    9,
+    11
+  ],
+  "test_suites": {
+    "python_run": 717,
+    "python_skipped": 4,
+    "shell_passed": 8
+  },
+  "total_reserved_positions": 1048576,
+  "unchanged_admission_active": true,
+  "unified_kv": false,
+  "verified_utc": "2026-12-18T09:43:41Z"
+}

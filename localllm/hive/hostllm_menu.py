@@ -14,6 +14,7 @@ import sys
 import unicodedata
 
 from localllm.core.engine_safety import SafetyError, owner_home, proc, same_process
+from localllm.models.nano95 import profile as Nano95
 
 BASE = owner_home() / '.local/state/locallm-strata'
 DATA = owner_home() / '.local/share/localllm-strata'
@@ -22,7 +23,7 @@ CANDIDATE = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0159'
 TUNED = CANDIDATE + '-tuned'
 NATIVE66 = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166'
 QWEN4 = 'qwen4-35b-a3b-heretic-q8'
-NANO95 = 'nemochonk-nano-95b-heretic-mxfp4'
+NANO95 = Nano95.PROFILE
 PROFILES = {
     'swift15u-q8': 'Swift 1.5 Uncensored Q8',
     'iq3_s-sc117-abliterated-ple-q8-2slot-v0146': 'SC117 Q8 PLE / Strata 0.1.46',
@@ -281,7 +282,7 @@ def render_menu(data, *, width=80, color=False, unicode=True):
              selected=q4_selected, locked=not qwen4_case)
     nano = data.get('nano95_drafts')
     nano_selected = data['selected'] == NANO95
-    nano_note = ('SELECTED / ' if nano_selected else '') + 'MXFP4 / 2x128K / Pixtral / ' + (
+    nano_note = ('SELECTED / ' if nano_selected else '') + f'MXFP4 / {Nano95.SLOTS}x{Nano95.CTX // 1024}K / Pixtral / ' + (
         'LOCKED' if nano is None else f'MTP{nano}' if nano else 'MTP off')
     p.option(26, 'NemoChonk Nano 95B Heretic', nano_note, selected=nano_selected, locked=nano is None)
     p.row()
@@ -316,7 +317,7 @@ def details():
     print('  [24] .66: 524288 per chat via YaRN2 (trained262144); UI output65536.')
     print('       Separate long-context state; native state retained. API default unlimited.')
     print('  [26] NemoChonk Nano 95B Heretic: native MXFP4 routed experts, Q8_0 dense, BF16 Pixtral.')
-    print('       llama.cpp 752103e, 2 x 131072 configured; 1M model metadata is not an inference result.')
+    print(f'       llama.cpp 752103e, {Nano95.SLOTS} x {Nano95.CTX} fixed, F16 KV, MTP off on LAN.')
     print('       Requires its own locally qualified exact root permission.')
     print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')

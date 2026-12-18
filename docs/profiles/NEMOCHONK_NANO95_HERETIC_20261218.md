@@ -2,7 +2,7 @@
 
 **Profile:** `nemochonk-nano-95b-heretic-mxfp4` · HostLLM **[26]** / Hive selector **[14]**. This is a separate `llm-hosting` custom-miner bundle, not a change to the rig's cloud flight sheet or Swift installation default. A menu entry alone is not permission or qualification.
 
-The [follow-up context and MTP3 comparison](NEMOCHONK_NANO95_CONTEXT_TUNING_20261218.md) tested larger allocations without changing the normal LAN configuration.
+This describes the original 128K handoff. See the [follow-up context and MTP3 comparison](NEMOCHONK_NANO95_CONTEXT_TUNING_20261218.md) and the [later applied 512K-per-slot LAN configuration](NEMOCHONK_NANO95_512K_LAN_20261218.md).
 
 ## Why this checkpoint
 

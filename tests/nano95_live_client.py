@@ -126,13 +126,22 @@ def response(obj):
     return item['message'], item['finish_reason']
 
 
-def features(api):
-    body = api.read('/', headers={'Accept-Encoding': 'gzip'})
+def http_controls(api):
+    origin = f'http://{api.host}:{api.port}'
+    body = api.read('/', headers={'Accept-Encoding': 'gzip', 'Origin': origin})
     if body.startswith(b'\x1f\x8b'):
         body = gzip.decompress(body)
     need(len(body) <= 262144 and b'<html' in body.lower() and b'llama' in body.lower(), 'Embedded Llama Chat missing')
-    api.read('/health', headers={'Host': 'not-the-local-host.invalid'}, status=403)
     api.read('/health', headers={'Origin': 'https://not-the-local-origin.invalid'}, status=403)
+    if api.host == LOOP:
+        # In this pinned upstream the Host-only DNS-rebinding check applies to loopback, not LAN.
+        api.read('/health', headers={'Host': 'not-the-local-host.invalid'}, status=403)
+        return {'ui_http': True, 'host_origin_rejected': True}
+    return {'ui_http': True, 'foreign_origin_rejected': True}
+
+
+def features(api):
+    http_checks = http_controls(api)
     s = api.chat('Calculate 9 times 7. Return only the integer answer, without punctuation.', cap=256, stream=True,
                  reasoning_effort='high')
     need(s['content'].strip().strip('` .') == '63' and s['reasoning'].strip() and s['finish'] == 'stop' and
@@ -156,8 +165,7 @@ def features(api):
     messages += [message, {'role': 'tool', 'tool_call_id': call['id'], 'name': 'lookup_label', 'content': '{"code":"LARK-4827"}'}]
     ret, finish = response(api.chat(messages, cap=192, tools=tools, tool_choice='none', reasoning_effort='low'))
     need(ret['content'].strip().strip('` .') == 'LARK-4827' and finish == 'stop', 'Tool-result roundtrip failed')
-    return {'text': '63', 'parsed_reasoning': True, 'ordered_vision': seen, 'typed_tool_roundtrip': True,
-            'ui_http': True, 'host_origin_rejected': True}
+    return {'text': '63', 'parsed_reasoning': True, 'ordered_vision': seen, 'typed_tool_roundtrip': True, **http_checks}
 
 
 def retrieval(api, blocks, min_prompt):
@@ -217,17 +225,45 @@ def speed(api, slots, proposals):
             'median_wall_s': statistics.median(s['wall_s'] for s in solo), 'pairs': pairs}
 
 
+def paired_smoke(api):
+    """Prove observed native occupancy as well as two finished cold streams; not a speed claim."""
+    n = 128
+
+    def work(prompt):
+        s = api.chat(prompt, cap=n, stream=True, deadline=16, ignore_eos=True, reasoning_effort='low')
+        t = s['timings']
+        need(s['usage']['completion_tokens'] == t['predicted_n'] == n and s['finish'] == 'length' and
+             t['cache_n'] == t.get('draft_n', 0) == 0, 'Paired no-draft stream did not complete its cold budget')
+        return True
+
+    until = time.monotonic() + 16
+    peak = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(work, prompt) for prompt in SPEED[:2]]
+        while not all(j.done() for j in jobs) and time.monotonic() < until:
+            metrics = api.read('/metrics', timeout=3).decode('ascii')
+            [processing] = re.findall(r'^llamacpp:requests_processing\s+([0-9]+)\s*$', metrics, re.M)
+            peak = max(peak, int(processing))
+            time.sleep(.05)
+        need(all(j.result(timeout=4) for j in jobs) and peak == 2, 'Two simultaneous native slots were not observed')
+    return {'peak_processing': peak, 'complete_sse': len(jobs), 'tokens_per_stream': n}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--mode', choices=('features', 'bench', 'long', 'lan'), required=True)
     p.add_argument('--slots', type=int, choices=(1, 2), required=True)
-    p.add_argument('--context', type=int, choices=(65536, 131072, 262144), required=True)
+    p.add_argument('--context', type=int, choices=(65536, 131072, 262144, 524288), required=True)
     p.add_argument('--proposals', type=int, choices=(0, 1, 3), required=True)
     args = p.parse_args()
+    need(args.mode != 'lan' or (args.context in (131072, 524288) and args.slots == 2 and args.proposals == 0),
+         'Normal LAN smoke requires an exact reviewed two-slot no-draft context')
     api = API(LAN, 8080) if args.mode == 'lan' else API(LOOP, 18080)
     api.model(args.context, args.slots)
     if args.mode in ('features', 'lan'):
         out = {'features': features(api), 'retrieval': [retrieval(api, 170, 3000)]}
+        if args.mode == 'lan':
+            out['paired'] = paired_smoke(api)
     elif args.mode == 'long':
         out = {'retrieval': [retrieval(api, 900, 18000), retrieval(api, 1860, 38000)]}
     else:

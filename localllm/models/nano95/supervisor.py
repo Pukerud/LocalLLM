@@ -76,12 +76,13 @@ def idle(endpoint):
 
 
 def ready(identity, endpoint):
+    ctx = P.slot_context(endpoint)
     listener(identity, endpoint)
     [model] = json.loads(http(endpoint, '/v1/models'))['data']
     props = json.loads(http(endpoint, '/props'))
     P.need(json.loads(http(endpoint, '/health'))['status'] == 'ok' and model['id'] == P.PROFILE and
-           model['meta']['n_ctx_train'] == 1048576 and model['meta']['n_ctx'] == P.CTX and
-           props['default_generation_settings']['n_ctx'] == P.CTX and props['total_slots'] == P.SLOTS and
+           model['meta']['n_ctx_train'] == 1048576 and model['meta']['n_ctx'] == ctx and
+           props['default_generation_settings']['n_ctx'] == ctx and props['total_slots'] == P.SLOTS and
            props['modalities']['vision'] is True and props['endpoint_props'] is False and props['cors_proxy_enabled'] is False,
            'Expected loaded NemoChonk geometry/vision/slot/API contract differs')
     listener(identity, endpoint)
@@ -250,7 +251,8 @@ def coordinate():
                     P.need(reply['status'] == 'ok', 'NemoChonk health contract differs')
                     ready(p, endpoint)
                     gpu_owner(p, all_cards=True)
-                    print(f'[llm-hosting] exact NemoChonk {grant["phase"]} listener, two 128K slots, four GPUs and Pixtral verified', flush=True)
+                    print(f'[llm-hosting] exact NemoChonk {grant["phase"]} listener, '
+                          f'{P.SLOTS} x {P.slot_context(endpoint)} slots, four GPUs and Pixtral verified', flush=True)
                     loaded = True
             time.sleep(2)
         return 0 if pending or present(H.STOP) else 1
