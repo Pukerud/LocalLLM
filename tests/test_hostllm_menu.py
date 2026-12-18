@@ -61,6 +61,33 @@ class Menu(unittest.TestCase):
             self.assertIn(state, text)
             self.assertIn('VRAM    UNKNOWN', text)
 
+    def test_api_activity_is_visible_even_without_renters(self):
+        metrics = 'llamacpp:requests_processing 1\nllamacpp:requests_deferred 0'
+        with patch.object(M, 'query', side_effect=[metrics, 'one socket\nanother socket']) as q:
+            api = M.api_activity(True)
+        self.assertEqual(api, {'requests': (1, 0), 'connections': 2})
+        self.assertIn('/metrics', q.call_args_list[0].args[0][-1])
+        self.assertEqual(q.call_args_list[1].args[0][0], 'ss')
+        d = {**DATA, 'docker': 'clear', 'admission': 'active', 'api': api}
+        text = M.render_menu(d, width=92, color=False, unicode=False)
+        self.assertIn('Docker clear', text)
+        self.assertIn('2 open TCP / 1 running / 0 queued', text)
+        self.assertIn('Let requests finish', text)
+
+    def test_idle_keepalive_and_failed_api_probe_are_not_called_idle(self):
+        metrics = 'llamacpp:requests_processing 0\nllamacpp:requests_deferred 0'
+        with patch.object(M, 'query', side_effect=[metrics, 'one socket']):
+            api = M.api_activity(True)
+        text = M.render_menu({**DATA, 'api': api}, width=92, color=False)
+        self.assertIn('1 open TCP / 0 running / 0 queued', text)
+        self.assertIn('close idle clients', text)
+        for raw in (metrics+'\n'+metrics, None):
+            with patch.object(M, 'query', side_effect=[raw, None]):
+                self.assertEqual(M.api_activity(True), {'requests': None, 'connections': None})
+        with patch.object(M, 'query', return_value='') as q:
+            self.assertEqual(M.api_activity(False), {'requests': None, 'connections': 0})
+            self.assertEqual(q.call_count, 1)
+
     def test_historical_profiles_recognized_but_not_selectable(self):
         for key in (M.CANDIDATE, M.TUNED, 'unsloth-v31-iq4xs-q8-cvec-2slot-v0146'):
             self.assertIn(key, M.PROFILES)

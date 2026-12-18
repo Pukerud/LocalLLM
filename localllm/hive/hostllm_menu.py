@@ -142,6 +142,23 @@ def nano95_authorized():
         return None
 
 
+def api_activity(nano95_live):
+    # A clear Docker list does not mean the LLM listener is idle. This is display
+    # only; the privileged switch still checks ownership, requests and sockets.
+    requests = None
+    if nano95_live:
+        host, port = Nano95.LAN
+        raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2',
+                     '-H', 'Connection: close', f'http://{host}:{port}/metrics'])
+        if raw is not None:
+            counts = [re.findall(rf'^llamacpp:requests_{key}[ \t]+([0-9]+)[ \t]*$', raw, re.M)
+                      for key in ('processing', 'deferred')]
+            if all(len(row) == 1 for row in counts):
+                requests = tuple(int(row[0]) for row in counts)
+    sockets = query(['ss', '-Htn', 'state', 'established', '( sport = :8080 )'])
+    return {'requests': requests, 'connections': None if sockets is None else len(sockets.splitlines())}
+
+
 def snapshot(active):
     containers = query(['docker', 'ps', '--format', '{{.ID}}'])
     if containers is None and os.geteuid() != 0:
@@ -149,16 +166,19 @@ def snapshot(active):
     octa = query(['systemctl', 'is-active', 'osn.service'])
     selected = selected_profile()
     running = running_label(active)
+    nano95_live = False
     if active == 'unmanaged' and selected == NANO95:
         # Display only. Exact ownership still requires root-side procfs and listener verification.
         raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2', 'http://192.168.1.69:8080/v1/models'])
         try:
             if [x['id'] for x in json.loads(raw)['data']] == [NANO95]:
                 running = 'NemoChonk Heretic / llama.cpp'
+                nano95_live = True
         except (ValueError, TypeError, KeyError):
             pass
     return {
         'active': active, 'running': running, 'selected': selected,
+        'api': api_activity(nano95_live),
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
@@ -248,6 +268,15 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     safe = data['docker'] == 'clear' and data['admission'] == 'active'
     safety = f'Docker {data["docker"]} / OctaSpace {data["admission"]} / renters first'
     p.row(p.ink('SAFETY  ', 'muted') + p.ink(safety, 'ok' if safe else 'warn'))
+    if (api := data.get('api')) is not None:
+        counts, sockets = api['requests'], api['connections']
+        busy = bool(sockets or (counts and any(counts)))
+        summary = 'TCP unknown' if sockets is None else f'{sockets} open TCP'
+        if counts is not None:
+            summary += f' / {counts[0]} running / {counts[1]} queued'
+        p.row(p.ink('API     ', 'muted') + p.ink(summary, 'warn' if busy or sockets is None else 'text'))
+        if busy:
+            p.row(p.ink('        Let requests finish; close idle clients before switching.', 'warn'))
     p.row(p.ink('COMPUTE ', 'muted') + p.ink(data['compute']))
     rows = data['gpus']
     if rows is None:
