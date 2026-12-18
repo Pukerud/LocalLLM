@@ -50,10 +50,15 @@ hive_profile_package_is_current() {
     done
 }
 set_next_hive_profile() {
-    local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py"
+    local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py" answer
     if [[ ! -f "$helper" || -L "$helper" ]]; then
         echo 'Hive profile-switch helper is missing or unsafe; no miner was stopped.' >&2
         return 1
+    fi
+    printf 'Stop the current miner (if running) and switch models? [y/N] '
+    if ! read -r answer || [[ "${answer,,}" != y && "${answer,,}" != yes ]]; then
+        echo 'Switch cancelled; no miner was stopped.'
+        return 0
     fi
     run_as_root /usr/bin/python3 "$helper" --profile "$profile"
 }

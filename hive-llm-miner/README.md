@@ -10,7 +10,7 @@ From the repository checkout, run the menu as the regular operator:
 ./HostLLM.sh
 ```
 
-Use **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for [NemoChonk Nano 95B Heretic](../docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) with two fixed 524,288-position F16 slots and no MTP. [9] requests an owned stop, [d] shows details, and [11] exits. **Docker clear** is not the same as an idle API: the menu shows open port-8080 connections separately, plus running/queued requests when NemoChonk is serving. Let requests finish and close remaining clients before switching. **VERIFIED** means an exact profile approval is present; ownership and idleness are rechecked at the switch. For a read-only view without entering the menu:
+Use **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for [NemoChonk Nano 95B Heretic](../docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) with two fixed 524,288-position F16 slots and no MTP. [9] requests an owned stop, [d] shows details, and [11] exits. **Docker clear** is not the same as an idle API: the menu shows open port-8080 connections separately, plus running/queued requests when NemoChonk is serving. Let requests finish and close remaining clients before switching. **VERIFIED** means an exact profile approval is present. Confirm a switch with `y` at the prompt; pressing Enter cancels. A confirmation does not bypass the ownership, idleness, or rental checks. For a read-only view without entering the menu:
 
 ```bash
 ./HostLLM.sh --show-menu --plain

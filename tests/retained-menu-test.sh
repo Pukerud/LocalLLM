@@ -237,6 +237,19 @@ hive_target_trace="$scratch/hive-target-trace"
 grep -qx 'swift15u-q8' "$hive_target_trace"
 grep -qx 'iq3_s-sc117-abliterated-ple-q8-2slot-v0146' "$hive_target_trace"
 [[ "$(wc -l < "$hive_target_trace")" -eq 2 ]]
+# Only an explicit yes in the outer menu reaches the gated switch helper.
+confirmation_trace="$scratch/hive-confirm.trace"
+(
+  detect_engine() { echo unmanaged; }
+  show_menu() { :; }
+  run_as_root() { printf '%s\n' "$*" >> "$confirmation_trace"; }
+  main < <(printf '25\nn\n25\n\n25\nmaybe\n25\n') > "$scratch/hive-confirm-cancel.log"
+  [[ ! -e "$confirmation_trace" ]]
+  [[ "$(grep -Fc 'Switch cancelled; no miner was stopped.' "$scratch/hive-confirm-cancel.log")" -eq 4 ]]
+  main < <(printf '25\nY\n11\n') > "$scratch/hive-confirm-yes.log"
+)
+grep -Fq 'switch models? [y/N]' "$scratch/hive-confirm-yes.log"
+[[ "$(<"$confirmation_trace")" == "/usr/bin/python3 $root/hive_profile_switch.py --profile qwen4-35b-a3b-heretic-q8" ]]
 # Exercise the inner package/pointer stage with inert installed files. The
 # transaction's owned-stop/OctaSpace ordering has dedicated Python tests.
 hive_menu_trace="$scratch/hive-menu.trace"
