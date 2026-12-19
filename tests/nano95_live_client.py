@@ -24,6 +24,9 @@ def need(ok, message):
 
 
 class API:
+    model_id = MODEL
+    vocab_size = 262144
+
     def __init__(self, host, port):
         need((host, port) in ((LOOP, 18080), (LAN, 8080)), 'Not a fixed NemoChonk qualification endpoint')
         self.host, self.port = host, port
@@ -56,9 +59,9 @@ class API:
         need(self.obj('/health', timeout=4).get('status') == 'ok', 'Server not ready')
         [model] = self.obj('/v1/models', timeout=4)['data']
         props = self.obj('/props', timeout=4)
-        need(model['id'] == MODEL and model['meta']['n_ctx'] == context and
-             model['meta']['n_ctx_train'] == 1048576 and model['meta']['n_vocab'] == 262144 and
-             props['model_alias'] == MODEL and props['total_slots'] == slots and
+        need(model['id'] == self.model_id and model['meta']['n_ctx'] == context and
+             model['meta']['n_ctx_train'] == 1048576 and model['meta']['n_vocab'] == self.vocab_size and
+             props['model_alias'] == self.model_id and props['total_slots'] == slots and
              props['default_generation_settings']['n_ctx'] == context and props['modalities']['vision'] is True and
              props.get('endpoint_props') is False and props.get('cors_proxy_enabled') is False,
              'Wrong model/context/slots/vision or public mutation enabled')
@@ -67,7 +70,7 @@ class API:
     def chat(self, messages, *, cap=128, stream=False, deadline=95, **extra):
         if isinstance(messages, str):
             messages = [{'role': 'user', 'content': messages}]
-        data = {'model': MODEL, 'messages': messages, 'temperature': 0, 'seed': 921,
+        data = {'model': self.model_id, 'messages': messages, 'temperature': 0, 'seed': 921,
                 'max_tokens': cap, 'cache_prompt': False, 'stream': stream, **extra}
         if not stream:
             return self.obj('/v1/chat/completions', data, timeout=90)
@@ -91,7 +94,7 @@ class API:
                     complete = True
                     break
                 obj = json.loads(val)
-                need('error' not in obj and obj.get('model') in (None, MODEL), 'SSE failed or wrong model')
+                need('error' not in obj and obj.get('model') in (None, self.model_id), 'SSE failed or wrong model')
                 usage = obj.get('usage') or usage
                 timings = obj.get('timings') or timings
                 for choice in obj.get('choices', []):
@@ -120,9 +123,9 @@ def png(left, right):
     return 'data:image/png;base64,' + base64.b64encode(img).decode()
 
 
-def response(obj):
+def response(obj, model_id=MODEL):
     [item] = obj['choices']
-    need(obj['model'] == MODEL and item['finish_reason'] in ('stop', 'tool_calls'), 'Unexpected completion finish/model')
+    need(obj['model'] == model_id and item['finish_reason'] in ('stop', 'tool_calls'), 'Unexpected completion finish/model')
     return item['message'], item['finish_reason']
 
 
@@ -140,30 +143,30 @@ def http_controls(api):
     return {'ui_http': True, 'foreign_origin_rejected': True}
 
 
-def features(api):
+def features(api, *, effort='high', budget=256, tool_budget=192):
     http_checks = http_controls(api)
-    s = api.chat('Calculate 9 times 7. Return only the integer answer, without punctuation.', cap=256, stream=True,
-                 reasoning_effort='high')
+    s = api.chat('Calculate 9 times 7. Return only the integer answer, without punctuation.', cap=budget, stream=True,
+                 **({'reasoning_effort': effort} if effort else {}))
     need(s['content'].strip().strip('` .') == '63' and s['reasoning'].strip() and s['finish'] == 'stop' and
-         not any(t in s['content'] for t in ('[THINK]', '[/THINK]', '[TOOL_CALLS]')), 'Text/reasoning separation failed')
+         not any(t in s['content'] for t in ('[THINK]', '[/THINK]', '[TOOL_CALLS]', '<|message|>', '<|eom|>', '<|start|>')), 'Text/reasoning separation failed')
     seen = []
     for left, right in (('red', 'blue'), ('blue', 'red')):
         v, why = response(api.chat([{'role': 'user', 'content': [
             {'type': 'text', 'text': 'What are the two solid colors in this image from left to right? Output only the two color words in order.'},
-            {'type': 'image_url', 'image_url': {'url': png(left, right)}}]}], cap=256, reasoning_effort='low'))
+            {'type': 'image_url', 'image_url': {'url': png(left, right)}}]}], cap=budget, reasoning_effort='low'), api.model_id)
         words = re.findall(r'\b(red|blue)\b', v['content'].lower())
-        need(words == [left, right] and why == 'stop', 'Ordered Pixtral vision control failed')
+        need(words == [left, right] and why == 'stop', 'Ordered vision control failed')
         seen.append(words)
     messages = [{'role': 'user', 'content': 'Use lookup_label with city Rome. When it returns, print only the code from the tool.'}]
     tools = [{'type': 'function', 'function': {'name': 'lookup_label', 'description': 'Look up one city label',
               'parameters': {'type': 'object', 'properties': {'city': {'type': 'string'}}, 'required': ['city'],
                              'additionalProperties': False}}}]
-    message, finish = response(api.chat(messages, cap=192, tools=tools, tool_choice='required', reasoning_effort='low'))
+    message, finish = response(api.chat(messages, cap=tool_budget, tools=tools, tool_choice='required', reasoning_effort='low'), api.model_id)
     [call] = message['tool_calls']
     need(finish == 'tool_calls' and call['type'] == 'function' and call['function']['name'] == 'lookup_label' and
          json.loads(call['function']['arguments']) == {'city': 'Rome'} and call.get('id'), 'Allowlisted tool call mismatch')
     messages += [message, {'role': 'tool', 'tool_call_id': call['id'], 'name': 'lookup_label', 'content': '{"code":"LARK-4827"}'}]
-    ret, finish = response(api.chat(messages, cap=192, tools=tools, tool_choice='none', reasoning_effort='low'))
+    ret, finish = response(api.chat(messages, cap=tool_budget, tools=tools, tool_choice='none', reasoning_effort='low'), api.model_id)
     need(ret['content'].strip().strip('` .') == 'LARK-4827' and finish == 'stop', 'Tool-result roundtrip failed')
     return {'text': '63', 'parsed_reasoning': True, 'ordered_vision': seen, 'typed_tool_roundtrip': True, **http_checks}
 

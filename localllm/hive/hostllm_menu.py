@@ -14,6 +14,7 @@ import sys
 import unicodedata
 
 from localllm.core.engine_safety import SafetyError, owner_home, proc, same_process
+from localllm.models.glimmer import profile as Glimmer
 from localllm.models.nano95 import profile as Nano95
 
 BASE = owner_home() / '.local/state/locallm-strata'
@@ -24,6 +25,7 @@ TUNED = CANDIDATE + '-tuned'
 NATIVE66 = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166'
 QWEN4 = 'qwen4-35b-a3b-heretic-q8'
 NANO95 = Nano95.PROFILE
+GLIMMER = Glimmer.PROFILE
 PROFILES = {
     'swift15u-q8': 'Swift 1.5 Uncensored Q8',
     'iq3_s-sc117-abliterated-ple-q8-2slot-v0146': 'SC117 Q8 PLE / Strata 0.1.46',
@@ -33,6 +35,7 @@ PROFILES = {
     NATIVE66: 'Unsloth V3.1 IQ4_XS / .66 / 512K YaRN2 / UI64K',
     QWEN4: 'Qwen4-35B-A3B Heretic Q8 / native 1M',
     NANO95: 'NemoChonk Nano 95B Heretic MXFP4 / Pixtral',
+    GLIMMER: 'Muse Glimmer 1.5 30B Uncensored / native 1M',
 }
 STATES = (
     ('unsloth-v31-iq4xs-q8-cvec-2slot-trial', 'unsloth-v31-iq4xs-q8-cvec-2slot', 'Unsloth V3.1 IQ4_XS / Strata 0.1.46'),
@@ -142,12 +145,20 @@ def nano95_authorized():
         return None
 
 
-def api_activity(nano95_live):
+def glimmer_authorized():
+    try:
+        grant = Glimmer.authorize_activation()
+        return grant['case'] if grant['phase'] == 'normal-hive' else None
+    except (SafetyError, OSError, ValueError, KeyError):
+        return None
+
+
+def api_activity(llama_live):
     # A clear Docker list does not mean the LLM listener is idle. This is display
     # only; the privileged switch still checks ownership, requests and sockets.
     requests = None
-    if nano95_live:
-        host, port = Nano95.LAN
+    if llama_live:
+        host, port = Glimmer.LAN
         raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2',
                      '-H', 'Connection: close', f'http://{host}:{port}/metrics'])
         if raw is not None:
@@ -166,19 +177,19 @@ def snapshot(active):
     octa = query(['systemctl', 'is-active', 'osn.service'])
     selected = selected_profile()
     running = running_label(active)
-    nano95_live = False
-    if active == 'unmanaged' and selected == NANO95:
+    llama_live = False
+    if active == 'unmanaged' and selected in (NANO95, GLIMMER):
         # Display only. Exact ownership still requires root-side procfs and listener verification.
         raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2', 'http://192.168.1.69:8080/v1/models'])
         try:
-            if [x['id'] for x in json.loads(raw)['data']] == [NANO95]:
-                running = 'NemoChonk Heretic / llama.cpp'
-                nano95_live = True
+            if [x['id'] for x in json.loads(raw)['data']] == [selected]:
+                running = 'Muse Glimmer 1.5 / llama.cpp' if selected == GLIMMER else 'NemoChonk Heretic / llama.cpp'
+                llama_live = True
         except (ValueError, TypeError, KeyError):
             pass
     return {
         'active': active, 'running': running, 'selected': selected,
-        'api': api_activity(nano95_live),
+        'api': api_activity(llama_live), 'glimmer_case': glimmer_authorized(),
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
@@ -314,6 +325,10 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     nano_note = ('SELECTED / ' if nano_selected else '') + f'MXFP4 / {Nano95.SLOTS}x{Nano95.CTX // 1024}K / Pixtral / ' + (
         'LOCKED' if nano is None else f'MTP{nano}' if nano else 'MTP off')
     p.option(26, 'NemoChonk Nano 95B Heretic', nano_note, selected=nano_selected, locked=nano is None)
+    glimmer = data.get('glimmer_case')
+    selected = data['selected'] == GLIMMER
+    note = ('SELECTED / ' if selected else '') + '1M / vision / xhigh / ' + (glimmer or 'LOCKED')
+    p.option(27, 'Muse Glimmer 1.5 30B Uncensored', note, selected=selected, locked=not glimmer)
     p.row()
     p.section('LOCAL HOSTING')
     if p.width >= 70:
@@ -348,9 +363,11 @@ def details():
     print('  [26] NemoChonk Nano 95B Heretic: native MXFP4 routed experts, Q8_0 dense, BF16 Pixtral.')
     print(f'       llama.cpp 752103e, {Nano95.SLOTS} x {Nano95.CTX} fixed, F16 KV, MTP off on LAN.')
     print('       Requires its own locally qualified exact root permission.')
+    print('  [27] OpenUncensored Muse Glimmer 1.5 30B: 1 x 1048576, F16 KV, BF16 vision, xhigh.')
+    print('       llama.cpp b4db4eb / ' + (glimmer_authorized() or 'LOCKED'))
     print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')
-    print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[24]/[25].')
+    print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[24]/[25]/[26]/[27].')
 
 
 def main():

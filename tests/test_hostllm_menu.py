@@ -38,7 +38,7 @@ class Menu(unittest.TestCase):
     def test_all_stable_ids_and_clear_lock_are_visible(self):
         for width in (54, 80, 92):
             text = M.render_menu(DATA, width=width, color=False, unicode=False)
-            for n in (1, 7, 9, 10, 11, 12, 18, 24, 25):
+            for n in (1, 7, 9, 10, 11, 12, 18, 24, 25, 26, 27):
                 self.assertIn(f'[{n}]', text)
             for n in (21,22,23):
                 self.assertNotIn(f'[{n}]', text)
@@ -87,6 +87,16 @@ class Menu(unittest.TestCase):
         with patch.object(M, 'query', return_value='') as q:
             self.assertEqual(M.api_activity(False), {'requests': None, 'connections': 0})
             self.assertEqual(q.call_count, 1)
+
+    def test_glimmer_selected_with_exact_approval_does_not_hide_nano95(self):
+        data = {**DATA, 'selected': M.GLIMMER, 'glimmer_case': 'q4-p15', 'nano95_drafts': 0}
+        text = M.render_menu(data, width=92, color=False, unicode=False)
+        nano, glimmer = text.split('[26]', 1)[1].split('[27]', 1)
+        self.assertIn('NemoChonk', nano)
+        self.assertIn('MTP off', nano)
+        self.assertNotIn('SELECTED', nano)
+        self.assertIn('Muse Glimmer', glimmer)
+        self.assertIn('SELECTED / 1M / vision / xhigh / q4-p15', glimmer)
 
     def test_historical_profiles_recognized_but_not_selectable(self):
         for key in (M.CANDIDATE, M.TUNED, 'unsloth-v31-iq4xs-q8-cvec-2slot-v0146'):

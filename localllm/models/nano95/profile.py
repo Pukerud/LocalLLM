@@ -1,13 +1,11 @@
 """Exact NemoChonk GGUF assets and llama.cpp launch contract. No lifecycle on import."""
 import hashlib
-import json
-import os
 from pathlib import Path
-import stat
 import subprocess
 import time
 
-from localllm.core.engine_safety import SafetyError
+from localllm.hive import llama_files as files
+from localllm.hive.llama_files import checked_file, checked_json, digest, need, RUNTIME_FILES
 from localllm.layout import REPO, source_hashes
 
 PROFILE = 'nemochonk-nano-95b-heretic-mxfp4'
@@ -23,8 +21,8 @@ ASSETS = {
     STEM + '00002-of-00002.gguf': (10254215520, '2f6f81587b3905b2f7aae23d52ca77183eb0455f08cfe9fb1d18611bd0335160'),
     'mmproj-NemoChonk-Nano-95B-A7B-Heretic-BF16.gguf': (3375479104, 'accc77e328e4db415df8819d34ec7bba0c0699d270b085a0584d1aaf7e22c869'),
 }
-RUNTIME_FILES = ('llama-server', 'libllama-server-impl.so', 'libllama-common.so.1', 'libllama.so.1',
-                 'libmtmd.so.1', 'libggml.so.1', 'libggml-base.so.1', 'libggml-cpu.so.1', 'libggml-cuda.so.1')
+TOKEN_KEY = 'HOSTLLM_NANO95_LAUNCH_ID'
+RECIPE_KEY = 'proposals'
 SEAL = ROOT / 'runtime.json'
 APPROVAL = ROOT / 'normal-hive.json'
 TRIAL_APPROVAL = ROOT / 'hive-commissioning.json'
@@ -34,73 +32,22 @@ CTX, SLOTS = 524288, 2  # fixed LAN context per slot; no context shift or RoPE s
 TRIAL_CTX = 131072  # preserve the original boot-bound, loopback-only commissioning recipe
 DRAFTS = (0, 1, 3)
 POLICIES = ('localllm/models/nano95/profile.py', 'localllm/models/nano95/supervisor.py',
+            'localllm/hive/llama_files.py', 'localllm/hive/llama_supervisor.py',
             'localllm/core/engine_safety.py', 'localllm/core/hosting_lifecycle.py',
             'localllm/hive/hive_profile_switch.py', 'localllm/strata/strata_v0213_activation.py',
             'localllm/qwen4/qwen4_release_compare.py', 'hive-llm-miner/profiles/' + PROFILE + '/h-run.sh')
 
 
-def need(value, message):
-    if not value:
-        raise SafetyError(message)
-
-
-def digest(path):
-    with path.open('rb') as f:
-        return hashlib.file_digest(f, 'sha256').hexdigest() if hasattr(hashlib, 'file_digest') else _hash(f)
-
-
-def _hash(f):
-    h = hashlib.sha256()
-    for buf in iter(lambda: f.read(4 * 1024 * 1024), b''):
-        h.update(buf)
-    return h.hexdigest()
-
-
-def checked_file(path, uid, *, private=False):
-    st = path.lstat()
-    need(path.resolve() == path and stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_uid == uid and
-         not st.st_mode & (0o077 if private else 0o022), 'Unsafe NemoChonk file: ' + path.name)
-    return st
-
-
-def checked_json(path, *, private=False):
-    need(checked_file(path, 0, private=private).st_size < 65536, 'Oversized NemoChonk metadata')
-    return json.loads(path.read_bytes())
-
-
 def runtime_hashes():
-    for p in (ROOT, RUNTIME):
-        st = p.lstat()
-        need(p.resolve() == p and stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022,
-             'NemoChonk runtime directory is not root-controlled')
-    need({p.name for p in RUNTIME.iterdir()} == set(RUNTIME_FILES), 'Unsealed NemoChonk library or missing runtime file')
-    out = {}
-    for name in RUNTIME_FILES:
-        path = RUNTIME / name
-        checked_file(path, 0)
-        out[name] = digest(path)
-    return out
+    return files.runtime_hashes(RUNTIME)
 
 
 def environment(*, cpu=False, token=None):
-    from localllm.strata.strata_v0213_activation import GPUS
-    env = {'HOME': '/home/user', 'USER': 'user', 'LOGNAME': 'user', 'PATH': '/usr/bin:/bin',
-           'PYTHONDONTWRITEBYTECODE': '1', 'LD_LIBRARY_PATH': f'{RUNTIME}:/usr/local/cuda-12.9/lib64',
-           'CUDA_DEVICE_ORDER': 'PCI_BUS_ID', 'CUDA_VISIBLE_DEVICES': '' if cpu else ','.join(GPUS[i] for i in (0, 1, 3, 2))}
-    if token is not None:
-        env['HOSTLLM_NANO95_LAUNCH_ID'] = token
-    return env
+    return files.environment(RUNTIME, TOKEN_KEY, cpu=cpu, token=token)
 
 
 def assets(full=False):
-    need(os.geteuid() == 1000, 'NemoChonk asset checks must run as inference UID1000')
-    for name, (size, sha) in ASSETS.items():
-        p = WEIGHTS / name
-        before = checked_file(p, 1000, private=True)
-        need(before.st_size == size and (not full or digest(p) == sha), 'NemoChonk model byte pin failed: ' + name)
-        after = checked_file(p, 1000, private=True)
-        fields = ('st_dev', 'st_ino', 'st_mode', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
-        need(all(getattr(before, k) == getattr(after, k) for k in fields), 'NemoChonk model identity changed: ' + name)
+    files.check_assets(WEIGHTS, ASSETS, full=full)
 
 
 def preflight(*, offline=False, full=False):

@@ -8,7 +8,7 @@ INSTALL="$ROOT/install-hive-llm-miner.sh"
 scratch="$(mktemp -d)";trap 'rm -rf -- "$scratch"' EXIT
 for script in "$HOST" "$MENU" "$INSTALL" "$ROOT/uninstall-hive-llm-miner.sh";do bash -n "$script";done
 PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/tests/menu_render_fixture.py" > "$scratch/rendered-menu"
-for expected in '[1] Swift 1.5 Uncensored' '[7] SC117 Q8 PLE' '[9] Stop owned' '[12] Swift' '[18] SC117 Q8 PLE' '[24] Unsloth' '[25] Qwen4' 'LOCKED';do grep -Fq "$expected" "$scratch/rendered-menu";done
+for expected in '[1] Swift 1.5 Uncensored' '[7] SC117 Q8 PLE' '[9] Stop owned' '[12] Swift' '[18] SC117 Q8 PLE' '[24] Unsloth' '[25] Qwen4' '[26] NemoChonk' '[27] Muse Glimmer' 'LOCKED';do grep -Fq "$expected" "$scratch/rendered-menu";done
 ! grep -Eq '\[(21|22|23)\]' "$scratch/rendered-menu"
 for retired in 2 3 4 5 6 8 13 14 15 16 17 19;do ! grep -Eq "^[[:space:]]*echo .*\\[$retired\\]" "$HOST";done
 grep -Fq '12|18)' "$HOST"
@@ -20,7 +20,8 @@ grep -Fq 'set_next_hive_profile "$hive_profile"' "$HOST"
 grep -Fq 'initial_profile=swift15u-q8' "$INSTALL"
 grep -Fq -- '--publish-retained-profiles' "$INSTALL"
 grep -Fq -- '--add-ple-q8-profiles' "$INSTALL"
-for profile in swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146;do
+grep -Fq '15|muse-glimmer-1.5-30b-uncensored)' "$MENU"
+for profile in swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored;do
  for file in h-manifest.conf h-config.sh h-run.sh h-stats.sh llm-hosting.conf;do [[ -f "$ROOT/hive-llm-miner/profiles/$profile/$file" && ! -L "$ROOT/hive-llm-miner/profiles/$profile/$file" ]];done
 done
 python3 - "$MENU" > "$scratch/labels.sh" <<'PY'

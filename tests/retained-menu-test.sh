@@ -246,10 +246,12 @@ confirmation_trace="$scratch/hive-confirm.trace"
   main < <(printf '25\nn\n25\n\n25\nmaybe\n25\n') > "$scratch/hive-confirm-cancel.log"
   [[ ! -e "$confirmation_trace" ]]
   [[ "$(grep -Fc 'Switch cancelled; no miner was stopped.' "$scratch/hive-confirm-cancel.log")" -eq 4 ]]
-  main < <(printf '25\nY\n11\n') > "$scratch/hive-confirm-yes.log"
+  main < <(printf '25\nY\n27\nno\n27\ny\n11\n') > "$scratch/hive-confirm-yes.log"
 )
 grep -Fq 'switch models? [y/N]' "$scratch/hive-confirm-yes.log"
-[[ "$(<"$confirmation_trace")" == "/usr/bin/python3 $root/hive_profile_switch.py --profile qwen4-35b-a3b-heretic-q8" ]]
+[[ "$(wc -l < "$confirmation_trace")" -eq 2 ]]
+grep -Fxq "/usr/bin/python3 $root/hive_profile_switch.py --profile qwen4-35b-a3b-heretic-q8" "$confirmation_trace"
+grep -Fxq "/usr/bin/python3 $root/hive_profile_switch.py --profile muse-glimmer-1.5-30b-uncensored" "$confirmation_trace"
 # Exercise the inner package/pointer stage with inert installed files. The
 # transaction's owned-stop/OctaSpace ordering has dedicated Python tests.
 hive_menu_trace="$scratch/hive-menu.trace"

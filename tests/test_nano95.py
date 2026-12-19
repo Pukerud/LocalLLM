@@ -12,7 +12,8 @@ import nano95_live_client as client
 from localllm.core.engine_safety import SafetyError
 from localllm.hive import hive_profile_switch as S
 from localllm.hive import hostllm_menu as M
-from localllm.models.nano95 import profile as P, supervisor as N
+from localllm.hive import llama_supervisor as N
+from localllm.models.nano95 import profile as P
 
 
 class Nano95Profile(unittest.TestCase):
@@ -86,7 +87,7 @@ class Nano95Lifecycle(unittest.TestCase):
     def prove(self, child, parent, token):
         with mock.patch.object(N.E, 'proc', side_effect={10: child, 4: parent}.get), \
                 mock.patch.object(N, 'token_of', return_value=token):
-            return N.prove_process(self.state, normal=True)
+            return N.prove_process(P, self.state, normal=True)
 
     def test_exact_parent_birth_argv_and_token(self):
         self.assertEqual(self.prove(self.child, self.parent, 'expected'), self.child)
@@ -118,15 +119,15 @@ class Nano95Lifecycle(unittest.TestCase):
         values = {'/v1/models': {'data': [info]}, '/props': props, '/health': {'status': 'ok'}}
         with mock.patch.object(N, 'listener'), mock.patch.object(N, 'http', side_effect=lambda _, k: json.dumps(values[k]).encode()):
             with self.assertRaisesRegex(SafetyError, 'geometry'):
-                N.ready(self.child, P.LAN)
+                N.ready(P, self.child, P.LAN)
             info['meta']['n_ctx'] = P.CTX
-            N.ready(self.child, P.LAN)
+            N.ready(P, self.child, P.LAN)
             with self.assertRaisesRegex(SafetyError, 'geometry'):
-                N.ready(self.child, P.TRIAL)
+                N.ready(P, self.child, P.TRIAL)
             info['meta']['n_ctx'] = props['default_generation_settings']['n_ctx'] = P.TRIAL_CTX
-            N.ready(self.child, P.TRIAL)
+            N.ready(P, self.child, P.TRIAL)
             with self.assertRaisesRegex(SafetyError, 'geometry'):
-                N.ready(self.child, P.LAN)
+                N.ready(P, self.child, P.LAN)
 
     def test_only_verified_listening_identity_is_accepted(self):
         line = 'LISTEN 0 512 192.168.1.69:8080 0.0.0.0:* users:(("llama-server",pid=10,fd=7))\n'
