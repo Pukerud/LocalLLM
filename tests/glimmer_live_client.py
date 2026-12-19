@@ -34,23 +34,34 @@ class GlimmerAPI(API):
         return strengths
 
 
+def timed_set(api, drafts, prompts, *, temperature, seed):
+    """One fixed-length, cold stream per prompt. Do not retain answer or reasoning text."""
+    rows = []
+    for prompt in prompts:
+        r = api.chat(prompt, cap=256, stream=True, temperature=temperature, seed=seed, ignore_eos=True)
+        t = r['timings']
+        n, a = t.get('draft_n', 0), t.get('draft_n_accepted', 0)
+        need(t['predicted_n'] == r['usage']['completion_tokens'] == 256 and r['finish'] == 'length' and
+             t['cache_n'] == 0 and t['prompt_n'] == r['usage']['prompt_tokens'], 'Unmatched speed sample')
+        need((0 < a <= n <= drafts * 256) if drafts else (a == n == 0), 'Unexpected native speculative decoding counters')
+        rows.append({'input': t['prompt_n'], 'output': 256, 'ttft_s': r['ttft_s'], 'wall_s': r['wall_s'],
+                     'decode_tok_s': t['predicted_per_second'], 'accepted': a, 'drafted': n})
+    return {'rows': rows, 'median_tok_s': statistics.median(r['decode_tok_s'] for r in rows),
+            'median_wall_s': statistics.median(r['wall_s'] for r in rows)}
+
+
 def speed(api, drafts):
-    """Fixed input, seed and output lengths. Include a sampled xhigh workload, not just greedy."""
-    result = {}
-    for kind, temp in (('greedy', 0), ('sampled', 1)):
-        rows = []
-        for prompt in PROMPTS:
-            r = api.chat(prompt, cap=256, stream=True, temperature=temp, seed=528, ignore_eos=True)
-            t = r['timings']
-            n, a = t.get('draft_n', 0), t.get('draft_n_accepted', 0)
-            need(t['predicted_n'] == r['usage']['completion_tokens'] == 256 and r['finish'] == 'length' and
-                 t['cache_n'] == 0 and t['prompt_n'] == r['usage']['prompt_tokens'], 'Unmatched speed sample')
-            need((0 < a <= n) if drafts else (a == n == 0), 'Unexpected native speculative decoding counters')
-            rows.append({'input': t['prompt_n'], 'output': 256, 'ttft_s': r['ttft_s'], 'wall_s': r['wall_s'],
-                         'decode_tok_s': t['predicted_per_second'], 'accepted': a, 'drafted': n})
-        result[kind] = {'rows': rows, 'median_tok_s': statistics.median(r['decode_tok_s'] for r in rows),
-                        'median_wall_s': statistics.median(r['wall_s'] for r in rows)}
-    return result
+    """Keep the original six-stream baseline comparable across target quantizations."""
+    return {kind: timed_set(api, drafts, PROMPTS, temperature=temp, seed=528)
+            for kind, temp in (('greedy', 0), ('sampled', 1))}
+
+
+# Different tasks and seed from the original comparison. Never use these to pick a draft length.
+HOLDOUT = (
+    'A shop cuts 3-metre rolls into 35 cm and 55 cm lengths. Find the minimum waste for 32 of each. Explain your proof.',
+    'Implement an LRU cache in Rust using standard library types. Give edge cases, tradeoffs and tests.',
+    'Write a story in which two cartographers disagree about the location of a bridge. Give each a distinct voice.',
+)
 
 
 def retrieval(api, *, long):
@@ -72,8 +83,8 @@ def retrieval(api, *, long):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('mode', choices=('features', 'speed', 'long', 'lan'))
-    p.add_argument('--drafts', type=int, choices=(0, 7, 15), default=0)
+    p.add_argument('mode', choices=('features', 'speed', 'holdout', 'long', 'lan'))
+    p.add_argument('--drafts', type=int, choices=(0, 3, 5, 7, 11, 15), default=0)
     a = p.parse_args()
     need(os.geteuid() == 1000, 'Run as the unprivileged inference user')
     api = GlimmerAPI(LAN, 8080) if a.mode == 'lan' else GlimmerAPI(LOOP, 18080)
@@ -83,6 +94,8 @@ def main():
         result['cold'] = retrieval(api, long=False)
     if a.mode == 'speed':
         result['speed'] = speed(api, a.drafts)
+    if a.mode == 'holdout':
+        result['holdout'] = timed_set(api, a.drafts, HOLDOUT, temperature=1, seed=19083)
     if a.mode == 'long':
         result['cold'] = retrieval(api, long=True)
     print(json.dumps(result, indent=2))

@@ -39,6 +39,11 @@ CASES = {
     'q4': ('Q4_K_M', 0, None), 'q8': ('Q8_0', 0, None),
     'q4-d15': ('Q4_K_M', 15, 'greedy'), 'q4-d7': ('Q4_K_M', 7, 'greedy'),
     'q4-p15': ('Q4_K_M', 15, 'probabilistic'), 'q4-p7': ('Q4_K_M', 7, 'probabilistic'),
+    # The DFlash-2 block has 16 positions including the anchor. Compare the cost
+    # of verifying fewer rows without changing the Q8 target or its sampler.
+    'q8-d7': ('Q8_0', 7, 'greedy'), 'q8-d15': ('Q8_0', 15, 'greedy'),
+    'q8-p3': ('Q8_0', 3, 'probabilistic'), 'q8-p5': ('Q8_0', 5, 'probabilistic'),
+    'q8-p7': ('Q8_0', 7, 'probabilistic'), 'q8-p11': ('Q8_0', 11, 'probabilistic'),
     'q8-p15': ('Q8_0', 15, 'probabilistic'),
 }
 POLICIES = ('localllm/models/glimmer/profile.py', 'localllm/models/glimmer/supervisor.py',

@@ -335,7 +335,10 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     glimmer = data.get('glimmer_case')
     selected = data['selected'] == GLIMMER
     note = ('SELECTED / ' if selected else '') + '1M / vision / xhigh / ' + (glimmer or 'LOCKED')
-    p.option(27, 'Muse Glimmer 1.5 30B Uncensored', note, selected=selected, locked=not glimmer)
+    label = 'Muse Glimmer 1.5 30B Uncensored'
+    if glimmer:
+        label += ' ' + Glimmer.recipe(glimmer)[0]
+    p.option(27, label, note, selected=selected, locked=not glimmer)
     p.row()
     p.section('LOCAL HOSTING')
     if p.width >= 70:
@@ -371,7 +374,12 @@ def details():
     print(f'       llama.cpp 752103e, {Nano95.SLOTS} x {Nano95.CTX} fixed, F16 KV, MTP off on LAN.')
     print('       Requires its own locally qualified exact root permission.')
     print('  [27] OpenUncensored Muse Glimmer 1.5 30B: 1 x 1048576, F16 KV, BF16 vision, xhigh.')
-    print('       llama.cpp b4db4eb / ' + (glimmer_authorized() or 'LOCKED'))
+    case = glimmer_authorized()
+    print('       llama.cpp b4db4eb / ' + (case or 'LOCKED'))
+    if case:
+        quant, drafts, sampling = Glimmer.recipe(case)
+        assistant = f'DFlash-2 Q4_K, {sampling}, up to {drafts} proposals' if drafts else 'off'
+        print(f'       Target: {quant}; assistant: {assistant}.')
     print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')
     print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[24]/[25]/[26]/[27].')

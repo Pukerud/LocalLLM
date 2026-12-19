@@ -9,7 +9,7 @@ from localllm.core.engine_safety import SafetyError
 from localllm.hive import hive_profile_switch as S, hostllm_menu as M, llama_supervisor as L
 from localllm.models.glimmer import profile as G
 from localllm.models.nano95 import profile as N
-from glimmer_live_client import GlimmerAPI, retrieval, speed
+from glimmer_live_client import GlimmerAPI, HOLDOUT, PROMPTS, retrieval, speed, timed_set
 
 
 class Glimmer(unittest.TestCase):
@@ -46,6 +46,38 @@ class Glimmer(unittest.TestCase):
         for case, ep in [(True, G.TRIAL), ('q4', ('0.0.0.0', 8080)), ('arbitrary', G.LAN)]:
             with self.assertRaises(SafetyError):
                 G.argv(case, ep)
+
+    def test_q8_tuning_changes_only_the_draft_policy(self):
+        cases = {name for name in G.CASES if name.startswith('q8-')}
+        self.assertEqual(cases, {'q8-p3', 'q8-p5', 'q8-p7', 'q8-p11', 'q8-p15', 'q8-d7', 'q8-d15'})
+        for case in cases:
+            self.assertEqual(G.assets(case), G.assets('q8-p15'))
+            self.assertEqual(G.recipe(case), ('Q8_0', int(case[4:]), 'probabilistic' if case[3] == 'p' else 'greedy'))
+            for ep in (G.TRIAL, G.LAN):
+                args = G.argv(case, ep)
+                self.assertEqual(args[args.index('-m') + 1], str(G.WEIGHTS / 'glimmer-Q8_0.gguf'))
+                args[args.index('--spec-draft-n-max') + 1] = '15'
+                args[args.index('--spec-draft-sampling') + 1] = 'probabilistic'
+                self.assertEqual(args, G.argv('q8-p15', ep))
+        for case in ('q8-p16', 'q8-d0', 'q8-p7 --temp 0'):
+            with self.assertRaises(SafetyError):
+                G.argv(case, G.LAN)
+
+    def test_holdout_is_disjoint_cold_bounded_and_does_not_log_text(self):
+        self.assertTrue(set(HOLDOUT).isdisjoint(PROMPTS))
+        api = Mock()
+        t = dict(predicted_n=256, cache_n=0, prompt_n=177, predicted_per_second=56, draft_n=700, draft_n_accepted=110)
+        api.chat.return_value = dict(timings=t, usage=dict(completion_tokens=256, prompt_tokens=177), finish='length',
+                                     wall_s=5, ttft_s=.3, content='private', reasoning='private')
+        def run():
+            return timed_set(api, 3, HOLDOUT, temperature=1, seed=19083)
+        results = run()
+        self.assertNotIn('private', str(results))
+        self.assertEqual(len(results['rows']), 3)
+        self.assertEqual(api.chat.call_args.kwargs, dict(cap=256, stream=True, temperature=1, seed=19083, ignore_eos=True))
+        t['draft_n'] = 769
+        with self.assertRaisesRegex(RuntimeError, 'speculative'):
+            run()
 
     def test_distinct_boot_bound_loopback_and_exact_serving_grants(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -97,6 +97,12 @@ class Menu(unittest.TestCase):
         self.assertNotIn('SELECTED', nano)
         self.assertIn('Muse Glimmer', glimmer)
         self.assertIn('SELECTED / 1M / vision / xhigh / q4-p15', glimmer)
+        self.assertIn('Uncensored Q4_K_M', glimmer)
+        data['glimmer_case'] = 'q8-p7'
+        text = M.render_menu(data, width=80, color=False, unicode=False).split('[27]', 1)[1]
+        self.assertIn('Uncensored Q8_0', text)
+        self.assertIn('SELECTED / 1M / vision / xhigh / q8-p7', text)
+        self.assertNotIn('Q4', text)
 
     def test_llama_api_badge_is_display_only_and_requires_matching_live_metrics(self):
         for profile in (M.GLIMMER, M.NANO95):
