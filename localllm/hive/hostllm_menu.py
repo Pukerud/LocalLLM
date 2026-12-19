@@ -153,12 +153,12 @@ def glimmer_authorized():
         return None
 
 
-def api_activity(llama_live):
+def api_activity(llama_live, *, endpoint=Nano95.LAN):
     # A clear Docker list does not mean the LLM listener is idle. This is display
     # only; the privileged switch still checks ownership, requests and sockets.
     requests = None
     if llama_live:
-        host, port = Glimmer.LAN
+        host, port = endpoint
         raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2',
                      '-H', 'Connection: close', f'http://{host}:{port}/metrics'])
         if raw is not None:
@@ -178,9 +178,12 @@ def snapshot(active):
     selected = selected_profile()
     running = running_label(active)
     llama_live = False
+    endpoint = Glimmer.LAN if selected == GLIMMER else Nano95.LAN
     if active == 'unmanaged' and selected in (NANO95, GLIMMER):
         # Display only. Exact ownership still requires root-side procfs and listener verification.
-        raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2', 'http://192.168.1.69:8080/v1/models'])
+        host, port = endpoint
+        raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2',
+                     '-H', 'Connection: close', f'http://{host}:{port}/v1/models'])
         try:
             if [x['id'] for x in json.loads(raw)['data']] == [selected]:
                 running = 'Muse Glimmer 1.5 / llama.cpp' if selected == GLIMMER else 'NemoChonk Heretic / llama.cpp'
@@ -189,7 +192,7 @@ def snapshot(active):
             pass
     return {
         'active': active, 'running': running, 'selected': selected,
-        'api': api_activity(llama_live), 'glimmer_case': glimmer_authorized(),
+        'api': api_activity(llama_live, endpoint=endpoint), 'glimmer_case': glimmer_authorized(),
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
@@ -269,8 +272,12 @@ class Paint:
 def render_menu(data, *, width=80, color=False, unicode=True):
     """Pure rendering, supplied a snapshot: safe to exercise with fixtures after approval."""
     p = Paint(width, color, unicode)
-    live = data['active'] not in ('none', 'unknown', 'unmanaged')
-    badge = ('● ' if unicode else '') + ('LIVE' if live else ('IDLE' if data['active'] == 'none' else 'CHECK'))
+    # A matching llama.cpp API plus valid metrics proves availability, not process ownership.
+    api_live = (data['active'] == 'unmanaged' and data['selected'] in (GLIMMER, NANO95) and
+                (data.get('api') or {}).get('requests') is not None)
+    live = api_live or data['active'] not in ('none', 'unknown', 'unmanaged')
+    state = 'API LIVE' if api_live else 'LIVE' if live else 'IDLE' if data['active'] == 'none' else 'CHECK'
+    badge = ('● ' if unicode else '') + state
     p.edge('top')
     p.columns(p.ink('HostLLM', 'title') + '  ' + p.ink('LOCAL AI / HIVE', 'muted'), p.ink(badge, 'ok' if live else 'warn'))
     p.edge('mid')

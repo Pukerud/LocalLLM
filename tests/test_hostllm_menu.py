@@ -98,6 +98,17 @@ class Menu(unittest.TestCase):
         self.assertIn('Muse Glimmer', glimmer)
         self.assertIn('SELECTED / 1M / vision / xhigh / q4-p15', glimmer)
 
+    def test_llama_api_badge_is_display_only_and_requires_matching_live_metrics(self):
+        for profile in (M.GLIMMER, M.NANO95):
+            data = {**DATA, 'selected': profile, 'active': 'unmanaged',
+                    'api': {'connections': 1, 'requests': (0, 0)}}
+            text = M.render_menu(data, color=False, unicode=False)
+            self.assertIn('API LIVE', text)
+            self.assertIn('close idle clients', text)
+            self.assertEqual(data['active'], 'unmanaged')
+            data['api']['requests'] = None
+            self.assertIn('CHECK', M.render_menu(data, color=False, unicode=False))
+
     def test_historical_profiles_recognized_but_not_selectable(self):
         for key in (M.CANDIDATE, M.TUNED, 'unsloth-v31-iq4xs-q8-cvec-2slot-v0146'):
             self.assertIn(key, M.PROFILES)

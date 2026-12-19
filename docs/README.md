@@ -6,6 +6,7 @@
 
 | Profile | Reference |
 |---|---|
+| Muse Glimmer 1.5 30B Uncensored · [27] / [15] | [Native 1M, xhigh, vision and DFlash-2 comparison](profiles/MUSE_GLIMMER_15_20261219.md) |
 | Qwen4 Heretic Q8_0 · [25] | [Current streaming tune and full comparison](profiles/QWEN4_HERETIC_20261204_CUDA74_NIGHT.md) · [Four-slot configuration and LAN validation](profiles/QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) · [Four-GPU comparison](profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md) · [0.1.74 benchmark and LAN handoff](profiles/QWEN4_HERETIC_20261204_CUDA74_RETRY.md) · [MTP trial](profiles/QWEN4_HERETIC_20261204_CUDA74_MTP.md) |
 | NemoChonk Nano 95B Heretic MXFP4 · [26] / [14] | [512K-per-slot LAN serving](profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) · [Checkpoint intake](profiles/NEMOCHONK_NANO95_HERETIC_20261218.md) · [Context, shared 1M and MTP3 comparison](profiles/NEMOCHONK_NANO95_CONTEXT_TUNING_20261218.md) |
 | Unsloth V3.1 IQ4_XS · [24] | [524,288 YaRN2, two slots, browser defaults](profiles/STRATA_V0166_524K_DEFAULTS_20261124.md) |
