@@ -20,8 +20,8 @@ class GlimmerAPI(API):
     model_id = 'muse-glimmer-1.5-30b-uncensored'
     vocab_size = 202048
 
-    def defaults(self):
-        self.model(CTX, 1)
+    def defaults(self, *, slots=2):
+        self.model(CTX, slots)
         messages = [{'role': 'user', 'content': 'Reply with 63.'}]
         strengths = {}
         for k, v in ((None, 512), ('low', 8), ('medium', 32), ('high', 256), ('xhigh', 512)):

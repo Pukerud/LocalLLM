@@ -48,7 +48,7 @@ profile_label() {
             fi ;;
         muse-glimmer-1.5-30b-uncensored)
             if llama_permission "$1" normal-hive >/dev/null 2>&1; then
-                printf '%s' 'Muse Glimmer 1.5 30B Uncensored - 1M / vision / xhigh / AUTHORIZED'
+                printf '%s' 'Muse Glimmer 1.5 30B Uncensored - 2x1M / vision / xhigh / AUTHORIZED'
             else
                 printf '%s' 'Muse Glimmer 1.5 30B Uncensored - LOCKED'
             fi ;;

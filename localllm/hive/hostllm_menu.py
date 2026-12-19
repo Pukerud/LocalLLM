@@ -35,7 +35,7 @@ PROFILES = {
     NATIVE66: 'Unsloth V3.1 IQ4_XS / .66 / 512K YaRN2 / UI64K',
     QWEN4: 'Qwen4-35B-A3B Heretic Q8 / native 1M',
     NANO95: 'NemoChonk Nano 95B Heretic MXFP4 / Pixtral',
-    GLIMMER: 'Muse Glimmer 1.5 30B Uncensored / native 1M',
+    GLIMMER: f'Muse Glimmer 1.5 30B Uncensored / {Glimmer.SLOTS}x native 1M',
 }
 STATES = (
     ('unsloth-v31-iq4xs-q8-cvec-2slot-trial', 'unsloth-v31-iq4xs-q8-cvec-2slot', 'Unsloth V3.1 IQ4_XS / Strata 0.1.46'),
@@ -334,7 +334,7 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     p.option(26, 'NemoChonk Nano 95B Heretic', nano_note, selected=nano_selected, locked=nano is None)
     glimmer = data.get('glimmer_case')
     selected = data['selected'] == GLIMMER
-    note = ('SELECTED / ' if selected else '') + '1M / vision / xhigh / ' + (glimmer or 'LOCKED')
+    note = ('SELECTED / ' if selected else '') + f'{Glimmer.SLOTS}x1M / vision / xhigh / ' + (glimmer or 'LOCKED')
     label = 'Muse Glimmer 1.5 30B Uncensored'
     if glimmer:
         label += ' ' + Glimmer.recipe(glimmer)[0]
@@ -373,7 +373,7 @@ def details():
     print('  [26] NemoChonk Nano 95B Heretic: native MXFP4 routed experts, Q8_0 dense, BF16 Pixtral.')
     print(f'       llama.cpp 752103e, {Nano95.SLOTS} x {Nano95.CTX} fixed, F16 KV, MTP off on LAN.')
     print('       Requires its own locally qualified exact root permission.')
-    print('  [27] OpenUncensored Muse Glimmer 1.5 30B: 1 x 1048576, F16 KV, BF16 vision, xhigh.')
+    print(f'  [27] OpenUncensored Muse Glimmer 1.5 30B: {Glimmer.SLOTS} x {Glimmer.CTX} fixed, F16 KV, BF16 vision, xhigh.')
     case = glimmer_authorized()
     print('       llama.cpp b4db4eb / ' + (case or 'LOCKED'))
     if case:

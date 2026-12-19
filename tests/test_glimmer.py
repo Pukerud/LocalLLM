@@ -17,7 +17,7 @@ class Glimmer(unittest.TestCase):
         for case, (quant, draft, sampling) in G.CASES.items():
             for ep in (G.TRIAL, G.LAN):
                 args = G.argv(case, ep)
-                expected = {'--host': ep[0], '--port': str(ep[1]), '--parallel': '1', '--ctx-size': '1048576',
+                expected = {'--host': ep[0], '--port': str(ep[1]), '--parallel': '2', '--ctx-size': '2097152',
                             '--cache-type-k': 'f16', '--cache-type-v': 'f16', '--ubatch-size': '512',
                             '--predict': '-1', '--reasoning-budget': '-1', '--temp': '1.0', '--top-k': '64',
                             '--top-p': '0.95', '--min-p': '0', '--mmproj': str(G.WEIGHTS / G.VISION),
@@ -105,6 +105,13 @@ class Glimmer(unittest.TestCase):
                 G.TRIAL_APPROVAL.unlink()
                 load.return_value = normal
                 self.assertEqual(G.authorize_activation(), normal)
+                for key, wrong in (('--parallel', '1'), ('--ctx-size', '1048576'),
+                                   ('--no-kv-unified', '--kv-unified')):
+                    changed = normal['argv'].copy()
+                    changed[changed.index(key) + int(key != '--no-kv-unified')] = wrong
+                    load.return_value = dict(normal, argv=changed)
+                    with self.subTest(key=key), self.assertRaises(SafetyError):
+                        G.authorize_activation()
                 load.return_value = dict(normal, models={})
                 with self.assertRaises(SafetyError):
                     G.authorize_activation()

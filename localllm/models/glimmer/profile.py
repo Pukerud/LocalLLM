@@ -31,7 +31,9 @@ PINS = {
     'glimmer-Q8_0.gguf': (29612974944, '864586184b4cd8b42b2b45066f5bfb815514477bf1186a7363e504a60b70da2b'),
 }
 LAN, TRIAL = ('192.168.1.69', 8080), ('127.0.0.1', 18080)
-CTX, SLOTS = 1048576, 1
+# CTX is the native context *per sequence*. With a non-unified KV cache
+# llama.cpp divides the requested total evenly among the parallel slots.
+CTX, SLOTS = 1048576, 2
 # A draft is only an accelerator. It cannot replace the edited target or its projector.
 # Target quantization, maximum DFlash-2 proposals, draft sampling method. The
 # target retains the publisher's sampling defaults even with a greedy draft.
@@ -86,7 +88,7 @@ def argv(case, endpoint):
             '--chat-template-kwargs', '{"reasoning_effort":"xhigh"}', '--reasoning-budget', '-1', '--predict', '-1',
             '--temp', '1.0', '--top-k', '64', '--top-p', '0.95', '--min-p', '0',
             '--fit', 'off', '--gpu-layers', 'all', '--split-mode', 'layer', '--tensor-split', '11,16,15,11',
-            '--ctx-size', str(ctx), '--parallel', str(SLOTS), '--no-kv-unified', '--no-context-shift',
+            '--ctx-size', str(ctx * SLOTS), '--parallel', str(SLOTS), '--no-kv-unified', '--no-context-shift',
             '--flash-attn', 'on', '--cache-type-k', 'f16', '--cache-type-v', 'f16', '--cache-ram', '2048',
             '--batch-size', '1024', '--ubatch-size', '512', '--threads', '6', '--threads-batch', '6',
             '--no-warmup', '--log-colors', 'off']
