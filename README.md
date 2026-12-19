@@ -4,7 +4,7 @@ Run local language models on a HiveOS GPU worker. HostLLM brings profile selecti
 
 [Quick start](#quick-start) · [Profiles](#profiles) · [HiveOS setup](hive-llm-miner/README.md) · [Documentation & archive](docs/README.md)
 
-![HostLLM showing Muse Glimmer 1.5 as option 27, API activity and four GPU memory bars.](docs/assets/hostllm-menu.png)
+![HostLLM showing the Muse Glimmer 1.5 Q8_0 target as option 27, API activity and four GPU memory bars.](docs/assets/hostllm-menu.png)
 
 *HostLLM’s read-only menu view on a prepared four-GPU worker.*
 
@@ -16,7 +16,7 @@ On a **prepared HiveOS worker**, run this as the regular operator from the repos
 ./HostLLM.sh
 ```
 
-Choose **[27] Muse Glimmer 1.5 30B Uncensored** for one native 1M slot, vision and `xhigh` reasoning, **[25] Qwen4 Heretic** for four slots, or **[26] NemoChonk** for MXFP4 and Pixtral. Each requires its own local approval. Confirm with `y` only when the current API is idle. Then connect from your LAN:
+Choose **[27] Muse Glimmer 1.5 30B Uncensored** for Q8_0 with one native 1M slot, vision and `xhigh` reasoning, **[25] Qwen4 Heretic** for four slots, or **[26] NemoChonk** for MXFP4 and Pixtral. Each requires its own local approval. Confirm with `y` only when the current API is idle. Then connect from your LAN:
 
 | Client | Address |
 |---|---|
@@ -34,7 +34,7 @@ No API key is required on a **trusted, firewalled LAN**. Do not expose the key-f
 | Unsloth V3.1 IQ4_XS · Strata 0.1.66 | — | 24 | 12 | 2 | 524,288 via YaRN2 |
 | **Qwen4-35B-A3B Heretic Q8_0** · Strata 0.1.74 | — | **25** | **13** | **4** | **1,048,576 native** |
 | [NemoChonk Nano 95B Heretic MXFP4](docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) · llama.cpp | — | 26 | 14 | 2 | 524,288 per slot, F16 KV, MTP off |
-| [Muse Glimmer 1.5 30B Uncensored](docs/profiles/MUSE_GLIMMER_15_20261219.md) · llama.cpp | — | 27 | 15 | 1 | 1,048,576 native, F16 KV, BF16 vision |
+| [Muse Glimmer 1.5 30B Uncensored Q8_0](docs/profiles/MUSE_GLIMMER_15_Q8_20261219.md) · llama.cpp | — | 27 | 15 | 1 | 1,048,576 native, F16 KV, BF16 vision |
 
 Swift is the installation default. Qwen4 uses the exact Q8_0 weights and Q8 Engram with BF16 CPU vision. Context includes input and output; four simultaneous requests were verified, not four simultaneous full context windows. See the [Qwen4 tuning results and LAN validation](docs/profiles/QWEN4_HERETIC_20261204_CUDA74_NIGHT.md).
 
