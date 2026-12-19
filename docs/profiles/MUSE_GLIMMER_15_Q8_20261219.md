@@ -1,8 +1,10 @@
-# Muse Glimmer 1.5 30B Uncensored — Q8_0 serving profile
+# Muse Glimmer 1.5 30B Uncensored — single-slot Q8_0 baseline
+
+**Historical configuration.** The [two-slot qualification and LAN handoff](MUSE_GLIMMER_15_DUAL_20261219.md) supersede this one-slot setup. All timings below are for one slot.
 
 **19 December 2026 · HostLLM [27] / Hive [15] · `q8-p7`**
 
-The live target is `glimmer-Q8_0.gguf`, made directly from the OpenUncensored BF16 export, not by converting a Q4 file back to Q8. The separate `dflash-Q4_K.gguf` assistant proposes up to **seven** tokens at a time. The Q8_0 model verifies the proposals. This replaces the [initial Q4_K_M handoff](MUSE_GLIMMER_15_20261219.md); do not switch back to a lower-precision target for speed without explicit approval.
+The target was `glimmer-Q8_0.gguf`, made directly from the OpenUncensored BF16 export, not by converting a Q4 file back to Q8. The separate `dflash-Q4_K.gguf` assistant proposes up to **seven** tokens at a time. The Q8_0 model verifies the proposals. This replaces the [initial Q4_K_M handoff](MUSE_GLIMMER_15_20261219.md); do not switch back to a lower-precision target for speed without explicit approval.
 
 [Measurements, including individual streams](../../results/muse-glimmer-15-q8-20261219.json) · [Client example and original build](MUSE_GLIMMER_15_20261219.md#using-the-profile) · [Profile and hashes](../../localllm/models/glimmer/profile.py) · [Test client](../../tests/glimmer_live_client.py)
 

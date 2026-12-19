@@ -2,7 +2,7 @@
 
 HostLLM **[27]** / stock Hive selector **[15]** · `muse-glimmer-1.5-30b-uncensored`
 
-**Initial handoff:** `q4-p15`, superseded by the [Q8_0 serving profile](MUSE_GLIMMER_15_Q8_20261219.md). [Measured results](../../results/muse-glimmer-15-20261219.json) · [Comparison](#results) · [Build](#provenance-and-build)
+**Initial handoff:** `q4-p15`, superseded by [single-slot Q8_0](MUSE_GLIMMER_15_Q8_20261219.md) and then [two independent Q8_0 slots](MUSE_GLIMMER_15_DUAL_20261219.md). [Measured results](../../results/muse-glimmer-15-20261219.json) · [Comparison](#results) · [Build](#provenance-and-build)
 
 ## Using the profile
 
