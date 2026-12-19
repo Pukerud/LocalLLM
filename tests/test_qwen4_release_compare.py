@@ -169,6 +169,36 @@ class Compare(unittest.TestCase):
         r=subprocess.CompletedProcess([],1,'No Sockets found in /run/screen/S-root.\n','')
         with patch.object(R.subprocess,'run',return_value=r):self.assertIsNone(R.stock_screen({}))
 
+    def test_stock_screen_procfs_exit_race_still_requires_exact_live_child(self):
+        import subprocess
+        listing = subprocess.CompletedProcess([], 0, '1234.miner  (Detached)\n', '')
+        screen = dict(pid=1234, uid=0, ppid=1, pgid=1234, sid=1234, start_ticks=100,
+                      exe='/usr/bin/screen', cmd=['SCREEN', '-c', '/hive/etc/screenrc.miner'])
+        child = dict(screen, pid=1235, ppid=1234, exe='/usr/bin/bash',
+                     cmd=['bash', '/hive/bin/miner-run', 'custom', '1'])
+        wrapper = dict(child, pid=1236, ppid=1235, cmd=['bash', 'h-run.sh'])
+        live = {p['pid']: p for p in (screen, child, wrapper)}
+        dirs = [Path('/proc/1235'), Path('/proc/9999')]
+        stat = '1235 (bash) S 1234 0 0'
+        with patch.object(R.subprocess, 'run', return_value=listing), \
+             patch.object(R.E, 'proc', side_effect=live.get), patch.object(Path, 'iterdir', return_value=dirs):
+            for gone in (FileNotFoundError, ProcessLookupError):
+                with self.subTest(gone=gone), patch.object(Path, 'read_text', side_effect=[stat, gone()]):
+                    self.assertEqual(R.stock_screen({1236: wrapper}), screen)
+            for rows in ([ProcessLookupError(), '9999 (job) S 1 0 0'], [stat, '9999 (extra) S 1234 0 0']):
+                with patch.object(Path, 'read_text', side_effect=rows), self.assertRaises(R.E.SafetyError):
+                    R.stock_screen({1236: wrapper})
+            with patch.object(Path, 'read_text', side_effect=[stat, PermissionError()]), self.assertRaises(PermissionError):
+                R.stock_screen({1236: wrapper})
+
+            def change_during_scan():
+                yield stat
+                live[1235] = dict(child, start_ticks=101)
+                raise ProcessLookupError
+
+            with patch.object(Path, 'read_text', side_effect=change_during_scan()), self.assertRaises(R.E.SafetyError):
+                R.stock_screen({1236: wrapper})
+
     def test_headroom_is_not_inferred_from_cuda_slot_count(self):
         s={'gpu_free_mib':[6656]*4,'temp_c':[72]*4,'ram_available_mib':27000}
         self.assertTrue(R.resource_ok(s,for_mtp=True))

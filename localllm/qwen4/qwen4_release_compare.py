@@ -90,8 +90,10 @@ def stock_screen(wrappers):
     direct=set()
     for procdir in Path('/proc').iterdir():
         if not procdir.name.isdecimal():continue
+        # An exiting task can give ENOENT on open or ESRCH on read. The exact
+        # miner-run must still be seen and both identities re-proved below.
         try:fields=(procdir/'stat').read_text().rsplit(')',1)[1].split()
-        except FileNotFoundError:continue
+        except (FileNotFoundError, ProcessLookupError):continue
         if fields[0] not in ('Z','X','x') and int(fields[1])==sid:direct.add(int(procdir.name))
     end=E.proc(child['pid'])
     need(direct=={child['pid']} and E.same_process(child,end) and end['ppid']==sid and E.same_process(p,E.proc(sid)),
