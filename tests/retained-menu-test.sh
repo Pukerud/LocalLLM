@@ -242,12 +242,34 @@ confirmation_trace="$scratch/hive-confirm.trace"
 (
   detect_engine() { echo unmanaged; }
   show_menu() { :; }
-  run_as_root() { printf '%s\n' "$*" >> "$confirmation_trace"; }
+  HIVE_PROFILE_ROOT="$scratch/confirmation/profiles"
+  mkdir -p "$HIVE_PROFILE_ROOT"
+  ln -s profiles/muse-glimmer-1.5-30b-uncensored "$scratch/confirmation/current"
+  hive_switch_status() { printf '%s\n' "$*" >> "$scratch/watch.trace"; }
+  run_as_root() {
+    printf '%s\n' "$*" >> "$confirmation_trace"
+    ln -sfn "profiles/$4" "$scratch/confirmation/current"
+  }
   main < <(printf '25\nn\n25\n\n25\nmaybe\n25\n') > "$scratch/hive-confirm-cancel.log"
-  [[ ! -e "$confirmation_trace" ]]
+  [[ ! -e "$confirmation_trace" && ! -e "$scratch/watch.trace" ]]
   [[ "$(grep -Fc 'Switch cancelled; no miner was stopped.' "$scratch/hive-confirm-cancel.log")" -eq 4 ]]
-  main < <(printf '25\nY\n27\nno\n27\ny\n11\n') > "$scratch/hive-confirm-yes.log"
+  main < <(printf '25\nY\n25\n27\nno\n27\ny\n11\n') > "$scratch/hive-confirm-yes.log"
+  diff -u - "$scratch/watch.trace" <<'WATCH'
+--wait-idle muse-glimmer-1.5-30b-uncensored
+--wait-ready qwen4-35b-a3b-heretic-q8
+--wait-ready qwen4-35b-a3b-heretic-q8
+--wait-idle qwen4-35b-a3b-heretic-q8
+--wait-ready muse-glimmer-1.5-30b-uncensored
+WATCH
+  # Failed drain must not switch; failed helper must not wait for success or retry.
+  hive_switch_status() { [[ $1 == --wait-idle ]] || exit 1; return 5; }
+  set_next_hive_profile qwen4-35b-a3b-heretic-q8 <<<y > /dev/null && exit 1 || [[ $? == 5 ]]
+  hive_switch_status() { [[ $1 == --wait-idle ]] || exit 1; }
+  run_as_root() { echo called >> "$scratch/failure.trace"; return 7; }
+  set_next_hive_profile qwen4-35b-a3b-heretic-q8 <<<yes > /dev/null && exit 1 || [[ $? == 7 ]]
+  [[ "$(wc -l < "$scratch/failure.trace")" -eq 1 ]]
 )
+grep -Fq 'without restarting' "$scratch/hive-confirm-yes.log"
 grep -Fq 'switch models? [y/N]' "$scratch/hive-confirm-yes.log"
 [[ "$(wc -l < "$confirmation_trace")" -eq 2 ]]
 grep -Fxq "/usr/bin/python3 $root/hive_profile_switch.py --profile qwen4-35b-a3b-heretic-q8" "$confirmation_trace"

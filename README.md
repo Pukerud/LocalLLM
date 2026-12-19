@@ -16,7 +16,7 @@ On a **prepared HiveOS worker**, run this as the regular operator from the repos
 ./HostLLM.sh
 ```
 
-Choose **[27] Muse Glimmer 1.5 30B Uncensored** for Q8_0 with two independent native 1M slots, vision and `xhigh` reasoning, **[25] Qwen4 Heretic** for four slots, or **[26] NemoChonk** for MXFP4 and Pixtral. Each requires its own local approval. Confirm with `y` only when the current API is idle. Then connect from your LAN:
+Choose **[27] Muse Glimmer 1.5 30B Uncensored** for Q8_0 with two independent native 1M slots, vision and `xhigh` reasoning, **[25] Qwen4 Heretic** for four slots, or **[26] NemoChonk** for MXFP4 and Pixtral. Each requires its own local approval. Close API clients, confirm the switch with `y`, and wait for **API READY**. **SELECTED** is only the Hive pointer; Qwen4 can take several minutes to load. Selecting the same model again checks readiness without restarting it. Then connect from your LAN:
 
 | Client | Address |
 |---|---|

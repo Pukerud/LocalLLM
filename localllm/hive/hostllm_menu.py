@@ -14,6 +14,10 @@ import sys
 import unicodedata
 
 from localllm.core.engine_safety import SafetyError, owner_home, proc, same_process
+from localllm.core import hosting_lifecycle as H
+from localllm.hive import switch_status as status
+from localllm.models.sc117 import sc117_q8_2slot_profile as SC117
+from localllm.qwen4 import qwen4_heretic_profile as Qwen4
 from localllm.models.glimmer import profile as Glimmer
 from localllm.models.nano95 import profile as Nano95
 
@@ -23,7 +27,7 @@ CURRENT = Path('/hive/miners/custom/llm-hosting/current')
 CANDIDATE = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0159'
 TUNED = CANDIDATE + '-tuned'
 NATIVE66 = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166'
-QWEN4 = 'qwen4-35b-a3b-heretic-q8'
+QWEN4 = Qwen4.HIVE_PROFILE
 NANO95 = Nano95.PROFILE
 GLIMMER = Glimmer.PROFILE
 PROFILES = {
@@ -43,8 +47,9 @@ STATES = (
     (TUNED + '-trial', TUNED, 'Unsloth V3.1 IQ4_XS / Strata 0.1.59 TUNED'),
     (NATIVE66 + '-trial', NATIVE66, 'Unsloth .66 retained native262K state'),
     (NATIVE66 + '-yarn2-524k-trial', NATIVE66, 'Unsloth .66 / 512K YaRN2 / UI64K'),
+    (Qwen4.CUDA74_HOME.name, QWEN4, 'Qwen4 Heretic Q8 / Strata 0.1.74 / native 1M'),
     (QWEN4, QWEN4, 'Qwen4 Heretic Q8 / native 1M / BF16 vision'),
-    ('sc117-iq3s-ple-q8-2slot-trial', 'sc117-q8-2slot', 'SC117 Q8 PLE / Strata 0.1.46'),
+    (SC117.STATE_NAME, SC117.PROFILE, 'SC117 Q8 PLE / Strata 0.1.46'),
 )
 ANSI = re.compile(r'\x1b\[[0-9;]*m')
 
@@ -66,20 +71,25 @@ def selected_profile():
         return None
 
 
+def live_strata():
+    for name, profile, label in STATES:
+        path = BASE / name / 'server.json'
+        try:
+            if path.parent.is_symlink() or path.is_symlink() or not path.is_file() or path.stat().st_size > 65536:
+                continue
+            state = json.loads(path.read_text())
+            identity = state['identity']
+            if state.get('profile') == profile and same_process(identity, proc(identity['pid'])):
+                key = SC117.HIVE_PROFILE if profile == SC117.PROFILE else profile
+                return key, label
+        except (OSError, ValueError, KeyError, TypeError, SafetyError):
+            continue
+    return None, 'Strata (profile unverified)'
+
+
 def running_label(active):
     if active == 'strata':
-        for name, profile, label in STATES:
-            path = BASE / name / 'server.json'
-            try:
-                if path.is_symlink() or path.stat().st_size > 65536:
-                    continue
-                state = json.loads(path.read_text())
-                identity = state['identity']
-                if state.get('profile') == profile and same_process(identity, proc(identity['pid'])):
-                    return label
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
-        return 'Strata (profile unverified)'
+        return live_strata()[1]
     return {'none': 'idle', 'qwen38': 'Swift / llama.cpp', 'unmanaged': 'unmanaged workload',
             'unknown': 'UNKNOWN - starts blocked'}.get(active, 'unverified workload')
 
@@ -129,8 +139,7 @@ def native66_authorized():
 
 def qwen4_authorized():
     try:
-        from localllm.qwen4 import qwen4_heretic_profile as Q
-        grant=Q.authorize_activation()
+        grant=Qwen4.authorize_activation()
         return grant['case'] if grant['phase']=='normal-hive' else None
     except (SafetyError, OSError, ValueError):
         return None
@@ -153,19 +162,15 @@ def glimmer_authorized():
         return None
 
 
-def api_activity(llama_live, *, endpoint=Nano95.LAN):
+def api_activity(llama_live, *, endpoint=Nano95.LAN, strata_model=None):
     # A clear Docker list does not mean the LLM listener is idle. This is display
     # only; the privileged switch still checks ownership, requests and sockets.
     requests = None
-    if llama_live:
-        host, port = endpoint
-        raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2',
-                     '-H', 'Connection: close', f'http://{host}:{port}/metrics'])
-        if raw is not None:
-            counts = [re.findall(rf'^llamacpp:requests_{key}[ \t]+([0-9]+)[ \t]*$', raw, re.M)
-                      for key in ('processing', 'deferred')]
-            if all(len(row) == 1 for row in counts):
-                requests = tuple(int(row[0]) for row in counts)
+    if llama_live or strata_model:
+        try:
+            requests = status.counts(status.get(endpoint, '/metrics'), strata_model=strata_model)
+        except (OSError, SafetyError, ValueError, TypeError, AttributeError, KeyError):
+            pass
     sockets = query(['ss', '-Htn', 'state', 'established', '( sport = :8080 )'])
     return {'requests': requests, 'connections': None if sockets is None else len(sockets.splitlines())}
 
@@ -176,23 +181,40 @@ def snapshot(active):
         containers = query(['sudo', '-n', 'docker', 'ps', '--format', '{{.ID}}'])
     octa = query(['systemctl', 'is-active', 'osn.service'])
     selected = selected_profile()
-    running = running_label(active)
-    llama_live = False
-    endpoint = Glimmer.LAN if selected == GLIMMER else Nano95.LAN
+    profile, running = live_strata() if active == 'strata' else (None, running_label(active))
     if active == 'unmanaged' and selected in (NANO95, GLIMMER):
-        # Display only. Exact ownership still requires root-side procfs and listener verification.
-        host, port = endpoint
-        raw = query(['curl', '--noproxy', '*', '-fsS', '--max-time', '2',
-                     '-H', 'Connection: close', f'http://{host}:{port}/v1/models'])
+        profile = selected
+    elif active == 'qwen38':
+        profile = status.SWIFT
+    # API availability is not permission to stop. A live process may still be loading.
+    api_state = 'CHECK'
+    endpoint, llama_live, strata_model = status.LOCAL, False, None
+    if profile in status.CHOICES and containers == '':
         try:
-            if [x['id'] for x in json.loads(raw)['data']] == [selected]:
-                running = 'Muse Glimmer 1.5 / llama.cpp' if selected == GLIMMER else 'NemoChonk Heretic / llama.cpp'
-                llama_live = True
-        except (ValueError, TypeError, KeyError):
+            want = status.target(profile)
+            if status.ready(want):
+                api_state = 'API LIVE'
+                endpoint = want.endpoint
+                if want.version:
+                    strata_model = want.model
+                elif profile in (NANO95, GLIMMER):
+                    running = 'Muse Glimmer 1.5 / llama.cpp' if profile == GLIMMER else 'NemoChonk Heretic / llama.cpp'
+                    llama_live = True
+            else:
+                api_state = 'NOT READY'
+        except (SafetyError, OSError, ValueError, TypeError, KeyError, AttributeError):
             pass
+    elif active == 'none':
+        api_state = 'IDLE'
+        if (selected in status.CHOICES and containers == '' and octa == 'active' and
+                H.RUN.is_file() and not H.STOP.exists()):
+            api_state, running = 'WAITING', 'Hive run marked; waiting for the model API'
+    api = api_activity(llama_live, endpoint=endpoint, strata_model=strata_model)
+    if llama_live and api['requests'] is None:
+        api_state = 'CHECK'
     return {
-        'active': active, 'running': running, 'selected': selected,
-        'api': api_activity(llama_live, endpoint=endpoint), 'glimmer_case': glimmer_authorized(),
+        'active': active, 'running': running, 'selected': selected, 'api_state': api_state,
+        'api': api, 'glimmer_case': glimmer_authorized(),
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
@@ -272,11 +294,8 @@ class Paint:
 def render_menu(data, *, width=80, color=False, unicode=True):
     """Pure rendering, supplied a snapshot: safe to exercise with fixtures after approval."""
     p = Paint(width, color, unicode)
-    # A matching llama.cpp API plus valid metrics proves availability, not process ownership.
-    api_live = (data['active'] == 'unmanaged' and data['selected'] in (GLIMMER, NANO95) and
-                (data.get('api') or {}).get('requests') is not None)
-    live = api_live or data['active'] not in ('none', 'unknown', 'unmanaged')
-    state = 'API LIVE' if api_live else 'LIVE' if live else 'IDLE' if data['active'] == 'none' else 'CHECK'
+    state = data.get('api_state', 'CHECK')
+    live = state == 'API LIVE'
     badge = ('● ' if unicode else '') + state
     p.edge('top')
     p.columns(p.ink('HostLLM', 'title') + '  ' + p.ink('LOCAL AI / HIVE', 'muted'), p.ink(badge, 'ok' if live else 'warn'))
@@ -292,6 +311,8 @@ def render_menu(data, *, width=80, color=False, unicode=True):
         summary = 'TCP unknown' if sockets is None else f'{sockets} open TCP'
         if counts is not None:
             summary += f' / {counts[0]} running / {counts[1]} queued'
+        elif data['active'] == 'strata':
+            summary += ' / requests unknown'
         p.row(p.ink('API     ', 'muted') + p.ink(summary, 'warn' if busy or sockets is None else 'text'))
         if busy:
             p.row(p.ink('        Let requests finish; close idle clients before switching.', 'warn'))
@@ -395,14 +416,25 @@ def main():
     mode.add_argument('--gpus', action='store_true')
     mode.add_argument('--details', action='store_true')
     mode.add_argument('--selected', action='store_true')
+    mode.add_argument('--wait-idle', choices=status.CHOICES, help='wait briefly for existing API clients to drain')
+    mode.add_argument('--wait-ready', choices=status.CHOICES, help='observe startup without starting or restarting anything')
     a = ap.parse_args()
-    if a.menu:
+    if a.wait_idle or a.wait_ready:
+        try:
+            status.watch(a.wait_idle or a.wait_ready, draining=bool(a.wait_idle))
+        except KeyboardInterrupt:
+            sys.exit('[Hive] Wait cancelled. No background action queued.')
+        except SafetyError as error:
+            sys.exit(f'[Hive] {error}')
+        except (OSError, ValueError, TypeError, KeyError, AttributeError):
+            sys.exit('[Hive] Cannot verify API or Hive status. Refresh the menu and check the miner log.')
+    elif a.menu:
         color = sys.stdout.isatty() and not a.plain and 'NO_COLOR' not in os.environ and os.environ.get('TERM') != 'dumb'
         unicode = not a.plain and 'utf' in (sys.stdout.encoding or '').lower()
         print(render_menu(snapshot(a.active), width=shutil.get_terminal_size((80, 24)).columns, color=color, unicode=unicode))
     elif a.status:
         d = snapshot(a.active)
-        print('  Running  ' + d['running'])
+        print('  Running  ' + d['running'] + ' / ' + d['api_state'])
         print('  Hive     ' + PROFILES.get(d['selected'], 'unrecognized selection'))
         print(f'  Safety   Docker {d["docker"]} | OctaSpace {d["admission"]} | renters first')
         print('  Compute  ' + d['compute'])

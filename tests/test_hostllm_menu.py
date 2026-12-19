@@ -1,7 +1,10 @@
 """Offline UI regressions; no real lifecycle operation or model generation."""
 import copy
+import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -63,11 +66,12 @@ class Menu(unittest.TestCase):
 
     def test_api_activity_is_visible_even_without_renters(self):
         metrics = 'llamacpp:requests_processing 1\nllamacpp:requests_deferred 0'
-        with patch.object(M, 'query', side_effect=[metrics, 'one socket\nanother socket']) as q:
+        with patch.object(M.status, 'get', return_value=metrics) as get, \
+                patch.object(M, 'query', return_value='one socket\nanother socket') as q:
             api = M.api_activity(True)
         self.assertEqual(api, {'requests': (1, 0), 'connections': 2})
-        self.assertIn('/metrics', q.call_args_list[0].args[0][-1])
-        self.assertEqual(q.call_args_list[1].args[0][0], 'ss')
+        get.assert_called_once_with(M.Nano95.LAN, '/metrics')
+        self.assertEqual(q.call_args.args[0][0], 'ss')
         d = {**DATA, 'docker': 'clear', 'admission': 'active', 'api': api}
         text = M.render_menu(d, width=92, color=False, unicode=False)
         self.assertIn('Docker clear', text)
@@ -76,13 +80,13 @@ class Menu(unittest.TestCase):
 
     def test_idle_keepalive_and_failed_api_probe_are_not_called_idle(self):
         metrics = 'llamacpp:requests_processing 0\nllamacpp:requests_deferred 0'
-        with patch.object(M, 'query', side_effect=[metrics, 'one socket']):
+        with patch.object(M.status, 'get', return_value=metrics), patch.object(M, 'query', return_value='one socket'):
             api = M.api_activity(True)
         text = M.render_menu({**DATA, 'api': api}, width=92, color=False)
         self.assertIn('1 open TCP / 0 running / 0 queued', text)
         self.assertIn('close idle clients', text)
         for raw in (metrics+'\n'+metrics, None):
-            with patch.object(M, 'query', side_effect=[raw, None]):
+            with patch.object(M.status, 'get', return_value=raw), patch.object(M, 'query', return_value=None):
                 self.assertEqual(M.api_activity(True), {'requests': None, 'connections': None})
         with patch.object(M, 'query', return_value='') as q:
             self.assertEqual(M.api_activity(False), {'requests': None, 'connections': 0})
@@ -104,16 +108,58 @@ class Menu(unittest.TestCase):
         self.assertIn('SELECTED / 2x1M / vision / xhigh / q8-p7', text)
         self.assertNotIn('Q4', text)
 
+    def snapshot(self, active, selected, *, ready=True, metrics=None, docker=''):
+        with patch.object(M, 'query', side_effect=[docker, 'active', 'one socket', '', '']), \
+                patch.object(M, 'selected_profile', return_value=selected), \
+                patch.object(M, 'native66_authorized', return_value=False), \
+                patch.object(M, 'glimmer_authorized', return_value=None), \
+                patch.object(M, 'nano95_authorized', return_value=0), \
+                patch.object(M.Qwen4, 'authorize_activation', return_value={'case': 'quad-4-cuda74-overlap', 'phase': 'normal-hive'}), \
+                patch.object(M.status, 'ready', return_value=ready) as probe, \
+                patch.object(M.status, 'get', return_value=metrics):
+            data = M.snapshot(active)
+            if docker:
+                probe.assert_not_called()
+            return data
+
     def test_llama_api_badge_is_display_only_and_requires_matching_live_metrics(self):
         for profile in (M.GLIMMER, M.NANO95):
-            data = {**DATA, 'selected': profile, 'active': 'unmanaged',
-                    'api': {'connections': 1, 'requests': (0, 0)}}
+            data = self.snapshot('unmanaged', profile, metrics='llamacpp:requests_processing 0\nllamacpp:requests_deferred 0')
             text = M.render_menu(data, color=False, unicode=False)
             self.assertIn('API LIVE', text)
             self.assertIn('close idle clients', text)
             self.assertEqual(data['active'], 'unmanaged')
-            data['api']['requests'] = None
-            self.assertIn('CHECK', M.render_menu(data, color=False, unicode=False))
+            self.assertEqual(self.snapshot('unmanaged', profile)['api_state'], 'CHECK')
+            self.assertEqual(self.snapshot('unmanaged', profile, docker='renter')['api_state'], 'CHECK')
+
+    def test_qwen_versioned_and_legacy_state_require_the_actual_process(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(M, 'BASE', Path(tmp)):
+            identity = M.proc(os.getpid())
+            state = {'profile': M.QWEN4, 'identity': identity}
+            path = Path(tmp) / M.Qwen4.CUDA74_HOME.name / 'server.json'
+            path.parent.mkdir()
+            path.write_text(json.dumps(state))
+            self.assertIn('0.1.74', M.running_label('strata'))
+            metrics = json.dumps({'engine': {'model': M.QWEN4}, 'live': {'running': 1, 'queued': 2}})
+            data = self.snapshot('strata', M.QWEN4, metrics=metrics)
+            self.assertIn('API LIVE', M.render_menu(data))
+            self.assertIn('1 running / 2 queued', M.render_menu(data))
+            self.assertEqual(self.snapshot('strata', M.QWEN4, ready=False)['api_state'], 'NOT READY')
+            identity['start_ticks'] += 1
+            path.write_text(json.dumps(state))
+            self.assertIn('unverified', M.running_label('strata'))
+            self.assertEqual(self.snapshot('strata', M.QWEN4)['api_state'], 'CHECK')
+            identity['start_ticks'] -= 1
+            legacy = Path(tmp) / M.QWEN4 / 'server.json'
+            legacy.parent.mkdir()
+            legacy.write_text(json.dumps(state))
+            self.assertIn('Qwen4', M.running_label('strata'))
+            self.assertNotIn('0.1.74', M.running_label('strata'))
+            path.unlink()
+            path.symlink_to(legacy)
+            self.assertNotIn('0.1.74', M.running_label('strata'))
+            legacy.write_text(json.dumps(dict(state, profile='different')))
+            self.assertIn('unverified', M.running_label('strata'))
 
     def test_historical_profiles_recognized_but_not_selectable(self):
         for key in (M.CANDIDATE, M.TUNED, 'unsloth-v31-iq4xs-q8-cvec-2slot-v0146'):

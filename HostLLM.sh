@@ -49,18 +49,33 @@ hive_profile_package_is_current() {
         cmp -s "$source_file" "$installed_file" || return 1
     done
 }
+hive_switch_status() {
+    /usr/bin/python3 -B "$SCRIPT_DIR/scripts/run.py" menu "$@"
+}
 set_next_hive_profile() {
-    local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py" answer
+    local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py" answer current
     if [[ ! -f "$helper" || -L "$helper" ]]; then
         echo 'Hive profile-switch helper is missing or unsafe; no miner was stopped.' >&2
         return 1
     fi
-    printf 'Stop the current miner (if running) and switch models? [y/N] '
-    if ! read -r answer || [[ "${answer,,}" != y && "${answer,,}" != yes ]]; then
-        echo 'Switch cancelled; no miner was stopped.'
-        return 0
+    current="$(readlink -- "${HIVE_PROFILE_ROOT%/*}/current")" || {
+        echo 'Cannot read the Hive selection; no switch requested.' >&2
+        return 1
+    }
+    if [[ "$current" == "profiles/$profile" ]]; then
+        echo 'Already selected. Checking the API without restarting the miner.'
+    else
+        printf 'Stop the current miner (if running) and switch models? [y/N] '
+        if ! read -r answer || [[ "${answer,,}" != y && "${answer,,}" != yes ]]; then
+            echo 'Switch cancelled; no miner was stopped.'
+            return 0
+        fi
+        # Both waits are read-only and outside the helper's lifecycle reservation.
+        # Never retry a switch: a refusal or a partially completed transaction needs review.
+        hive_switch_status --wait-idle "${current#profiles/}" || return $?
+        run_as_root /usr/bin/python3 "$helper" --profile "$profile" || return $?
     fi
-    run_as_root /usr/bin/python3 "$helper" --profile "$profile"
+    hive_switch_status --wait-ready "$profile"
 }
 
 apply_next_hive_profile() {

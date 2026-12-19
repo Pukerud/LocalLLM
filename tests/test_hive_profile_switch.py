@@ -35,6 +35,28 @@ class SwitchTransaction(unittest.TestCase):
   S.switch_profile(TARGET)
   self.assertEqual(os.readlink(self.current),'profiles/'+TARGET);self.assertTrue(self.miner);self.assertEqual(self.service,'active')
   self.assertEqual([x[1] for x in self.events],['stop','--apply-hive-profile','start']);self.assertFalse(self.journal.exists());self.assertFalse(self.stop.exists())
+ def test_guarded_glimmer_to_qwen_and_back_use_one_stock_restart_per_change(self):
+  glimmer,qwen=S.glimmer.PROFILE,S.q4h.HIVE_PROFILE
+  self.current.unlink();self.current.symlink_to('profiles/'+glimmer)
+  self.execute.side_effect=lambda args,timeout=180:self.command(args[args.index(S.hosting.MINER):] if S.hosting.MINER in args else args,timeout)
+  with mock.patch.object(S.glimmer,'authorize_activation'),mock.patch.object(S.q4h,'authorize_activation'), \
+       mock.patch('localllm.strata.strata_v0213_activation.hardware'),mock.patch('localllm.qwen4.qwen4_release_compare.stock_screen'), \
+       mock.patch.object(S,'llama_marker',return_value=[1,2,3,4]),mock.patch.object(S.hosting,'active_api_connections',return_value=''), \
+       mock.patch.object(S,'llama_owned_idle',return_value=self.wrappers[10]) as proof:
+   for source,target in ((glimmer,qwen),(qwen,glimmer)):
+    self.events.clear();proof.reset_mock()
+    S.switch_profile(target)
+    self.assertEqual(proof.call_args_list,[mock.call('profiles/'+source,self.wrappers)]*2)
+    self.assertEqual([event[1] for event in self.events],['stop','--apply-hive-profile','start'])
+    self.assertEqual(os.readlink(self.current),'profiles/'+target)
+    self.assertFalse(self.stop.exists() or self.journal.exists());self.assertTrue(self.miner)
+ def test_client_returning_after_menu_wait_still_blocks_guarded_handoff(self):
+  self.current.unlink();self.current.symlink_to('profiles/'+S.glimmer.PROFILE)
+  with mock.patch.object(S.q4h,'authorize_activation'),mock.patch('localllm.strata.strata_v0213_activation.hardware'), \
+       mock.patch.object(S.hosting,'active_api_connections',side_effect=['','new connection']):
+   with self.assertRaisesRegex(SafetyError,'connection appeared'):S.switch_profile(S.q4h.HIVE_PROFILE)
+  self.execute.assert_not_called();self.assertFalse(self.journal.exists() or self.stop.exists())
+  self.assertEqual(os.readlink(self.current),'profiles/'+S.glimmer.PROFILE)
  def test_exact_readiness_is_before_any_mutation(self):
   def ready(profile):
    self.assertEqual(profile,TARGET);self.assertEqual(self.service,'active');self.assertTrue(self.miner);self.assertFalse(self.stop.exists());self.assertEqual(self.events,[])

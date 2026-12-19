@@ -10,7 +10,17 @@ From the repository checkout, run the menu as the regular operator:
 ./HostLLM.sh
 ```
 
-Use **[27]** (low **[15]**) for [Muse Glimmer 1.5 30B Uncensored Q8_0](../docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) with two independent native 1M slots, BF16 vision and `xhigh` reasoning, **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for [NemoChonk Nano 95B Heretic](../docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) with two fixed 524,288-position F16 slots and no MTP. [9] requests an owned stop, [d] shows details, and [11] exits. **Docker clear** is not the same as an idle API: the menu shows open port-8080 connections separately, plus running/queued requests when Glimmer or NemoChonk is serving. Let requests finish and close remaining clients before switching. **API LIVE** means the selected llama.cpp model ID and live metrics responded, not that a stop is safe. **VERIFIED** means an exact profile approval is present. Confirm a switch with `y` at the prompt; pressing Enter cancels. A confirmation does not bypass the ownership, idleness, or rental checks. For a read-only view without entering the menu:
+Use **[27]** (low **[15]**) for [Muse Glimmer 1.5 30B Uncensored Q8_0](../docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) with two independent native 1M slots, BF16 vision and `xhigh` reasoning, **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for [NemoChonk Nano 95B Heretic](../docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) with two fixed 524,288-position F16 slots and no MTP. [9] requests an owned stop, [d] shows details, and [11] exits.
+
+### Switching a running Hive miner
+
+1. Let requests finish and close clients. **Docker clear** is not the same as an idle API. The menu shows port-8080 connections plus running/queued requests on Strata, Glimmer and NemoChonk.
+2. Select the new number and confirm with `y` (Enter cancels). HostLLM waits up to 60 seconds for clients to disconnect naturally before invoking the guarded switch **once**. It never forces a client off. A rental, changed listener or failed safety check can still block the switch.
+3. Wait for **API READY**. **SELECTED** is the next-start pointer and **VERIFIED** is a profile approval. Neither means the new model has loaded. Qwen4 can take several minutes to verify weights and start. The foreground check reports elapsed time and verifies the model, context, serving slots and, for Strata, the engine version. It runs after releasing the launch lock, without sending a chat request.
+
+Selecting the same profile checks the API without stopping or reloading anything. **API LIVE** on the dashboard means the API responds with the expected configuration; it does not prove ownership or idleness. If an operator left Hive stopped, a selection does not start it. If the run changes or readiness times out (15 minutes), check the Hive miner log and refresh the menu. There is no background retry. Cancelling the readiness display does not cancel a completed selection or stop the new miner.
+
+For a read-only view without entering the menu:
 
 ```bash
 ./HostLLM.sh --show-menu --plain
