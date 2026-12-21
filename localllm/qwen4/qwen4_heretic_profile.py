@@ -91,7 +91,7 @@ for _name,(_slots,_groups,_cuts,_gpu) in QUICK_LAYOUTS.items():
 
 def case_recipe(case):
     if case in C89.CASES:
-        return case_recipe(C74.OVERLAP)
+        return C89.recipe(case_recipe(C74.OVERLAP), case)
     return C74.recipe(CASES[C74.BASE],case) if case in C74.CASES else CASES[case]
 
 
@@ -103,7 +103,7 @@ def case_runtime(case):
 
 
 def case_state(case, isolated):
-    if case == C89.NATIVE:
+    if case in C89.ENGINE_ONLY:
         return ENGINE89_TRIAL_HOME if isolated else ENGINE89_HOME
     if case == C89.OVERLAP:
         return CUDA89_TRIAL_HOME if isolated else CUDA89_HOME
@@ -247,7 +247,7 @@ def contract(case, *, trial=False, lease=None, boot_id=None):
     release = C89 if case in C89.CASES else C74
     extra = {'release_component_sha256':release.MANIFEST_SHA256} if upgraded else {}
     if release is C89:
-        extra['control_tree_sha256'] = C89.RETAINED_CONTROL if case==C89.NATIVE else C89.FRONTEND_TREE
+        extra['control_tree_sha256'] = C89.RETAINED_CONTROL if case in C89.ENGINE_ONLY else C89.FRONTEND_TREE
     policies = POLICIES + ('localllm/qwen4/qwen4_release_compare.py','localllm/qwen4/qwen4_night_sweep.py',
                          'tests/qwen4_release_client.py','tests/qwen4_quick_client.py') if upgraded else POLICIES
     return {**extra,'scope':('QWEN4-HERETIC-Q8-CUDA89' if release is C89 else 'QWEN4-HERETIC-Q8-CUDA74') if upgraded else SCOPE,
@@ -294,7 +294,7 @@ def case_ready(case, *, full=False):
     ready(full=full)
     if case in C89.CASES:
         C89.checked_payload(full=full)
-        if case == C89.NATIVE:
+        if case in C89.ENGINE_ONLY:
             FO.verify(SOURCE,C74.FRONTEND)
             if C89.fingerprint(C74.FRONTEND)!=C89.RETAINED_CONTROL:
                 raise SafetyError('Retained Qwen4 Control differs')

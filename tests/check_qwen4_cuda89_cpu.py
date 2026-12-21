@@ -36,8 +36,9 @@ def main():
     tok=Tokenizer(tokens,(root/'merges.txt').read_text().splitlines(),json.loads((root/'token_type.json').read_bytes()),
                   meta['pre'],meta.get('special_ids') or None,normalizer=meta.get('normalizer'))
     template=ChatTemplate(root/'chat_template.jinja')
-    for trial in (False,True):
-        cfg=P.configuration(case,trial=trial)
+    profiles=V.ENGINE_ONLY if retained else (case,)
+    for profile,trial in ((p,t) for p in profiles for t in (False,True)):
+        cfg=P.configuration(profile,trial=trial)
         assert not offline.ensure_strictly_offline(cfg)
         policy='hardware_for' if retained else 'hardware_of_config'
         cards={i:'sm_86' for i in range(4)} if retained else ['sm_86']*4
@@ -54,7 +55,8 @@ def main():
             assert env['CUDA_VISIBLE_DEVICES']=='0,1,3,2' and env['STRATA_OFFLINE']=='1'
             assert all(env[k]==v for k,v in cfg['env'].items())
             assert env['LD_LIBRARY_PATH'].split(':')[0]==str(P.TOOLKIT/'lib64' if retained else V.PAYLOAD)
-            assert args==cfg['args']+['--vision','--layer-split','8,20,32','--batch','4','--conversation-cache-min-tokens','1024'],args
+            assert args==cfg['args']+['--vision','--layer-split',P.case_recipe(profile)[4],
+                                      '--batch','4','--conversation-cache-min-tokens','1024'],args
     engine=s.MockEngine(tok,'63',max_context=P.CONTEXT);engine.info={'version':V.VERSION};engine.batch=4
     service=s.Service(engine,tok,template,model_name=P.PROFILE)
     h=s.serve(service,host='127.0.0.1',port=0)
@@ -76,7 +78,7 @@ def main():
     finally:
         h.shutdown();h.server_close()
     with tempfile.TemporaryDirectory() as tmp:
-        print(json.dumps({'case':case,'native_metadata':V.VERSION,'gpu':False,'real_inference':False,'scripted_sse':r['content'],
+        print(json.dumps({'case':case,'checked_profiles':profiles,'native_metadata':V.VERSION,'gpu':False,'real_inference':False,'scripted_sse':r['content'],
                           'cpu_count':needle,'vision':vision_check(Path(tmp))}))
 
 

@@ -90,3 +90,45 @@ def decision(base, arm, base_high, arm_high, *, lan=False):
         result['eligible']=False
         result['reasons'].append('lost high effort answer')
     return result
+
+
+def tuning_decision(base, arm, *, lan=False):
+    """The paired test plus independent controls for tuning several candidates."""
+    result = decision(base, arm, base['high'], arm['high'], lan=lan)
+    for row in (base, arm):
+        require('warm_round' in row and len(row['copies']) == 3, 'missing tuning controls')
+        require(len({c['body_sha256'] for c in row['copies']}) == 3, 'duplicate copy probe')
+        for c in row['copies']:
+            require(c['cache'] == 0 and type(c['correct']) is bool and c['n'] > 0, 'invalid copy probe')
+        for r in row['rounds']:
+            for k in ('short', 'long'):
+                require(math.isfinite(r[k]['tg']) and r[k]['tg'] > 0, 'invalid native decode')
+        join = row['join']
+        require(len(join['emissions_during_prefill']) == 3 and join['writers_output'] == [384]*3 and
+                all(math.isfinite(join[k]) and join[k] > 0 for k in ('reader_ttft_s','max_writer_gap_during_read_s')),
+                'missing writer measurements')
+    require(base['lookup']['input'] == arm['lookup']['input'] and
+            all(base['join'][k] == arm['join'][k] for k in ('writers_input', 'reader_input')),
+            'different retrieval or writer inputs')
+    lost = []
+    for i, (a, b) in enumerate(zip(base['copies'], arm['copies']), 1):
+        require((a['body_sha256'], a['p']) == (b['body_sha256'], b['p']), 'unmatched copy probe')
+        if a['correct'] and not b['correct']:
+            lost.append(i)
+    if lost:
+        result['reasons'].append('copy answer lost')
+    n = len(arm['rounds'])
+    def total(r):
+        return sum(seconds(row, k) for row in r['rounds'][:n] for k in WORK)
+    def rate(r, k):
+        return median(row[k]['tg'] for row in r['rounds'][:n])
+    change = {k:100*(rate(arm,k)/rate(base,k)-1) for k in ('short','long')}
+    if total(arm) >= total(base):
+        result['reasons'].append('no total wall-time win')
+    if min(*change.values(), result['by_workload_pct']['four']) < -2.0:
+        result['reasons'].append('decode or four-client regression over 2%')
+    if lan and not all(x>1 for x in result['paired_speed_ratios']):
+        result['reasons'].append('LAN gain did not repeat twice')
+    result.update(lost_copies=lost, decode_pct=change, total_wall_change_pct=100*(total(arm)/total(base)-1),
+                  eligible=not result['reasons'])
+    return result

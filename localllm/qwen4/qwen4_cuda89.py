@@ -1,6 +1,6 @@
 """Strata v0.2.37: signed CUDA12 GGUF engine and matching Control, without self-update.
 
-Use only on the fixed Qwen4 split. No permission, service or selector writes.
+Only reviewed four-card Qwen4 splits. No permission, service or selector writes.
 The application bundles its own Python; we use the existing pinned local Python
 and CPU vision reader. Keep the previous releases and their state independent.
 """
@@ -28,7 +28,26 @@ FRONTEND = ROOT / 'terminal-owned'
 RELEASE = ROOT / 'release'
 OVERLAP = 'quad-4-cuda89-exact'
 NATIVE = 'quad-4-cuda89-engine'
-CASES = (OVERLAP, NATIVE)
+# New-engine trials use the same Control, full host arena, GPUs and isolated
+# engine-only namespace. These recipes do not accept caller-supplied flags.
+# Values: layer boundaries, prefill cap, pipeline cost ratio, batch kernels,
+# maximum prompt-lookup verify window (zero leaves the stock policy alone).
+FUSED = 'quad-4-cuda89-fused'
+BALANCED = 'quad-4-cuda89-balanced'
+SMALL = 'quad-4-cuda89-pf1024'
+BATCH = 'quad-4-cuda89-batch'
+PIPE = 'quad-4-cuda89-pipe3072'
+LOOKUP = 'quad-4-cuda89-lookup6'
+TUNING = {
+    FUSED:    ('8,20,32',  2048,    0, False, 0),
+    BALANCED: ('9,20,31',  2048,    0, False, 0),
+    SMALL:    ('9,20,31',  1024,    0, False, 0),
+    BATCH:    ('9,20,31',  2048,    0, True,  0),
+    PIPE:     ('10,20,30', 3072, 1024, True,  0),
+    LOOKUP:   ('9,20,31',  2048,    0, True,  6),
+}
+ENGINE_ONLY = (NATIVE, *TUNING)
+CASES = (OVERLAP, *ENGINE_ONLY)
 RETAINED_CONTROL = '59918f2d714d70af3285e2274cb3ad87d3ddf9d73a2680d2a48e4ae21ffdbd03'
 FEED_SHA256 = '20ce54b25060fc396cab0534047ca08b620e32202a6376fa2ca600273d8bac2b'
 MANIFEST_SHA256 = 'b037d4d4904b92b090fffd4f78bcca4b3be73aef7361b22b5ddec4591dc88d52'
@@ -133,7 +152,7 @@ def cpu_probe(environment, *, case=OVERLAP):
     cpu_only()
     require(case in CASES and environment.get('CUDA_VISIBLE_DEVICES') == '', 'invalid offline probe')
     from localllm.qwen4 import qwen4_heretic_profile as P
-    libraries = P.TOOLKIT/'lib64' if case == NATIVE else PAYLOAD
+    libraries = P.TOOLKIT/'lib64' if case in ENGINE_ONLY else PAYLOAD
     for flag, value in (('--version','strata '+VERSION),('--geometry','q4_lite')):
         z = subprocess.run([ENGINE,flag], cwd=ROOT, capture_output=True, text=True, timeout=10, check=True,
                            env=dict(environment, LD_LIBRARY_PATH=str(libraries)))
@@ -185,12 +204,37 @@ def stage():
     checked_payload(full=True)
 
 
+def recipe(base, case):
+    require(case in CASES, 'unknown release profile')
+    if case not in TUNING:
+        return base
+    cuts, cap, _, _, _ = TUNING[case]
+    slots, groups, _, resident, _, spec, draft, overlap = base
+    return slots, groups, cap, resident, cuts, spec, draft, overlap
+
+
 def configure(base, case):
     # The engine-only comparison keeps the original host arena and frontend.
     # A mapped GGUF saves RAM but disables concurrent pipelined reads here.
     require(case in CASES, 'unknown release profile')
     env = dict(base['env'], STRATA_RTX30_Q4_EXACT='1', STRATA_KV_GROW='0',
                STRATA_KQP_CUDA_FAST='0', STRATA_PF_GEMM_W8A8='0', STRATA_PA_I8_TR='0')
+    if case in TUNING:
+        cuts, cap, pipe, batch, lookup = TUNING[case]
+        args = list(base['args'])
+        args[args.index('--prefill')+1] = str(cap)
+        # Restore two Ampere defaults overridden by the old profile. QFUSE
+        # writes the existing q8_1 image in its producer; compact PLE sends
+        # the original rows to the GPU, not a lower-precision Engram table.
+        env.update(STRATA_QFUSE='1', STRATA_PLE_COMPACT='1', STRATA_PLE_COPY_STREAM='1',
+                   STRATA_PREFILL_PIPE=str(pipe))
+        if batch:
+            env.update(STRATA_BATCH_QSA_STREAM_OPT='1', STRATA_BATCH_SIDE_MIXER='1',
+                       STRATA_BATCH_SLOT_RUNS='1')
+        if lookup:
+            # Extend only target-verified suffix speculation, not MTP or DFlash2.
+            args += ['--lookup-max-t', str(lookup)]
+        return dict(base, exe=str(ENGINE), env=env, args=args, layer_split=cuts)
     if case == NATIVE:
         return dict(base, exe=str(ENGINE), env=env)
     return dict(base, exe=str(ENGINE), cwd=str(FRONTEND), lib_dirs=[str(PAYLOAD)], env=env,

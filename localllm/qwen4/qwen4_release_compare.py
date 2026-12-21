@@ -136,10 +136,10 @@ def placement(st, case):
         need(all(metrics.get(k)==v for k,v in {'model':P.PROFILE,'version':P.C89.VERSION,'expert_slots':10240,
              'experts':10240,'drafting':'off','batch_slots':4,'batch_groups':2,'kv':'int8',
              'kv_resident':32768,'max_context':P.CONTEXT}.items()), 'Qwen4 .89 live precision, residency or capacity differs')
-    if mapped or proposals or case==P.C89.NATIVE:
+    if mapped or proposals or case in P.C89.ENGINE_ONLY:
         engine_log=Path(st['log']); engine_log=engine_log.with_name(engine_log.stem+'-engine.log')
         with engine_log.open('rb') as f:startup=f.read(1024*1024)
-        if case==P.C89.NATIVE:
+        if case in P.C89.ENGINE_ONLY:
             need(b'expert arena:' in startup and b'experts via mmap' not in startup and
                  b'100% of the experts resident' in startup and b'STRATA_PIPED_CONCURRENT is off' not in startup,
                  'Full expert arena, residency or concurrent read mode not confirmed')
