@@ -89,6 +89,7 @@ def main():
     ap.add_argument('version',choices=(P.C74.VERSION,P.C89.VERSION))
     ap.add_argument('output',type=Path)
     ap.add_argument('seed')
+    ap.add_argument('--warm-round',action='store_true',help='Record one complete matched round before scoring')
     ap.add_argument('--length',type=int,choices=(65536,131072,262144,524288,786432,1021000))
     a=ap.parse_args()
     if os.geteuid()!=1000 or not a.output.is_absolute() or a.output.exists():
@@ -107,6 +108,8 @@ def main():
         warm=c.stream(msgs('What is 7 times 9? Reply with only the integer.'),32)
         if warm['content'].strip()!='63' or warm['finish']!='stop':
             raise RuntimeError('Known answer failed')
+        if a.warm_round:
+            result['warm_round']=round_trip(c,f'{a.seed}:warm')
         result['rounds']=[]
         for i in range(2 if a.mode=='lan' else ROUNDS):
             r=round_trip(c,f'{a.seed}:speed:{i}')

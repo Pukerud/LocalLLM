@@ -41,6 +41,10 @@ CUDA74_HOME = STATE_BASE/(PROFILE+'-v0174')
 CUDA74_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0174-qualification')
 CUDA89_HOME = STATE_BASE/(PROFILE+'-v0189')
 CUDA89_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0189-qualification')
+ENGINE89_HOME = STATE_BASE/(PROFILE+'-v0189-engine')
+ENGINE89_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0189-engine-qualification')
+ALL_STATES = (STATE_HOME, TRIAL_HOME, CUDA74_HOME, CUDA74_TRIAL_HOME, CUDA89_HOME, CUDA89_TRIAL_HOME,
+              ENGINE89_HOME, ENGINE89_TRIAL_HOME)
 APPROVAL = Path('/var/lib/localllm-strata/approvals/qwen4-heretic-q8.json')
 TRIAL_APPROVAL = APPROVAL.with_name('qwen4-heretic-q8-qualification-20261204.json')
 BENCH_PORT = 18080
@@ -99,7 +103,9 @@ def case_runtime(case):
 
 
 def case_state(case, isolated):
-    if case in C89.CASES:
+    if case == C89.NATIVE:
+        return ENGINE89_TRIAL_HOME if isolated else ENGINE89_HOME
+    if case == C89.OVERLAP:
         return CUDA89_TRIAL_HOME if isolated else CUDA89_HOME
     if case in C74.CASES:
         return CUDA74_TRIAL_HOME if isolated else CUDA74_HOME
@@ -119,7 +125,7 @@ def checked_json(path, uid, *, private=False):
 
 
 def state_check(state):
-    if state not in (STATE_HOME, TRIAL_HOME, CUDA74_HOME, CUDA74_TRIAL_HOME, CUDA89_HOME, CUDA89_TRIAL_HOME) or any(x.is_symlink() for x in (state,*state.parents)):
+    if state not in ALL_STATES or any(x.is_symlink() for x in (state,*state.parents)):
         raise SafetyError('Refusing noncanonical Qwen4 state')
     s = state.lstat()
     if not stat.S_ISDIR(s.st_mode) or s.st_uid != 1000 or s.st_mode & 0o077:
@@ -128,7 +134,7 @@ def state_check(state):
 
 def configuration(case, *, trial=False):
     if case in C89.CASES:
-        return C89.configure(configuration(C74.OVERLAP,trial=trial))
+        return C89.configure(configuration(C74.OVERLAP,trial=trial),case)
     if case in C74.CASES:
         return C74.configure(configuration(C74.BASE, trial=trial),case,MTP)
     if case not in CASES:
@@ -241,7 +247,7 @@ def contract(case, *, trial=False, lease=None, boot_id=None):
     release = C89 if case in C89.CASES else C74
     extra = {'release_component_sha256':release.MANIFEST_SHA256} if upgraded else {}
     if release is C89:
-        extra['control_tree_sha256'] = C89.FRONTEND_TREE
+        extra['control_tree_sha256'] = C89.RETAINED_CONTROL if case==C89.NATIVE else C89.FRONTEND_TREE
     policies = POLICIES + ('localllm/qwen4/qwen4_release_compare.py','localllm/qwen4/qwen4_night_sweep.py',
                          'tests/qwen4_release_client.py','tests/qwen4_quick_client.py') if upgraded else POLICIES
     return {**extra,'scope':('QWEN4-HERETIC-Q8-CUDA89' if release is C89 else 'QWEN4-HERETIC-Q8-CUDA74') if upgraded else SCOPE,
@@ -288,6 +294,10 @@ def case_ready(case, *, full=False):
     ready(full=full)
     if case in C89.CASES:
         C89.checked_payload(full=full)
+        if case == C89.NATIVE:
+            FO.verify(SOURCE,C74.FRONTEND)
+            if C89.fingerprint(C74.FRONTEND)!=C89.RETAINED_CONTROL:
+                raise SafetyError('Retained Qwen4 Control differs')
     elif case in C74.CASES:
         C74.checked_payload(full=full)
         FO.verify(SOURCE,C74.FRONTEND)

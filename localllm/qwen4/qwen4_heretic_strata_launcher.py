@@ -401,9 +401,10 @@ def main():
         P.case_ready(a.case_ready,full=a.full_readiness)
         P.state_check(P.case_state(a.case_ready,False))
         P.state_check(P.case_state(a.case_ready,True))
-        if a.case_ready in P.RELEASE_CASES:
-            release = P.C89 if a.case_ready in P.C89.CASES else P.C74
-            release.cpu_probe({**P.cpu_environment(),'LD_LIBRARY_PATH':str(P.TOOLKIT/'lib64')})
+        if a.case_ready in P.C89.CASES:
+            P.C89.cpu_probe(P.cpu_environment(),case=a.case_ready)
+        elif a.case_ready in P.C74.CASES:
+            P.C74.cpu_probe({**P.cpu_environment(),'LD_LIBRARY_PATH':str(P.TOOLKIT/'lib64')})
         print(READY);return
     state=E.strata_state()
     if (a.trial or a.stop_trial) and state!=P.TRIAL_HOME:
@@ -418,7 +419,7 @@ def main():
     with (state/'lifecycle.lock').open('a') as lock:
         current=L.acquire_action_lock(lock,stopping=a.stop)
         if a.stop:
-            variant(current,a.stop_trial,state in (P.TRIAL_HOME,P.CUDA74_TRIAL_HOME,P.CUDA89_TRIAL_HOME) and not a.stop_trial)
+            variant(current,a.stop_trial,state in (P.TRIAL_HOME,P.CUDA74_TRIAL_HOME,P.CUDA89_TRIAL_HOME,P.ENGINE89_TRIAL_HOME) and not a.stop_trial)
             L.stop(expected=current)
         else:
             start(a,state,lock)

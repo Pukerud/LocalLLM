@@ -17,9 +17,12 @@ def main():
     if not __debug__:
         sys.exit('Assertions required')
     os.umask(0o077)
-    P.case_ready(V.OVERLAP)
-    V.cpu_probe(P.cpu_environment())
-    sys.path[:0]=[str(V.FRONTEND),str(V.FRONTEND/'tools')]
+    if sys.argv[1:] not in ([],['--engine-only']):sys.exit('expected optional --engine-only')
+    retained=bool(sys.argv[1:]);case=V.NATIVE if retained else V.OVERLAP
+    frontend=P.C74.FRONTEND if retained else V.FRONTEND
+    P.case_ready(case)
+    V.cpu_probe(P.cpu_environment(),case=case)
+    sys.path[:0]=[str(frontend),str(frontend/'tools')]
     os.environ['STRATA_EXTERNAL_LIFECYCLE']='1'
     from serve import server as s
     from serve.frontend import ChatTemplate
@@ -34,18 +37,23 @@ def main():
                   meta['pre'],meta.get('special_ids') or None,normalizer=meta.get('normalizer'))
     template=ChatTemplate(root/'chat_template.jinja')
     for trial in (False,True):
-        cfg=P.configuration(V.OVERLAP,trial=trial)
+        cfg=P.configuration(case,trial=trial)
         assert not offline.ensure_strictly_offline(cfg)
-        with patch.object(s.drafting,'hardware_of_config',return_value=('cuda',['sm_86']*4)), \
+        policy='hardware_for' if retained else 'hardware_of_config'
+        cards={i:'sm_86' for i in range(4)} if retained else ['sm_86']*4
+        with patch.object(s.drafting,policy,return_value=('cuda',cards)), \
              patch.object(s,'drafting_vram_mib',return_value=24576), \
              patch.object(s.socket,'create_connection',side_effect=AssertionError('Unexpected network')):
-            actual=s.vision_policy(s.apply_vision_defaults(s.with_component_engine(s.qwen4_kind.amd_main_cpu_reader(cfg))))
+            if retained:
+                actual=s.apply_vision_defaults(s.with_component_engine(cfg))
+            else:
+                actual=s.vision_policy(s.apply_vision_defaults(s.with_component_engine(s.qwen4_kind.amd_main_cpu_reader(cfg))))
             args=s.engine_args(actual,cfg['exe'],announce=False)
             env=s.child_env(actual,offline=True)
             assert actual['vision']==P.configuration(P.C74.OVERLAP)['vision'] and actual['exe']==str(V.ENGINE)
             assert env['CUDA_VISIBLE_DEVICES']=='0,1,3,2' and env['STRATA_OFFLINE']=='1'
             assert all(env[k]==v for k,v in cfg['env'].items())
-            assert env['LD_LIBRARY_PATH'].split(':')[0]==str(V.PAYLOAD)
+            assert env['LD_LIBRARY_PATH'].split(':')[0]==str(P.TOOLKIT/'lib64' if retained else V.PAYLOAD)
             assert args==cfg['args']+['--vision','--layer-split','8,20,32','--batch','4','--conversation-cache-min-tokens','1024'],args
     engine=s.MockEngine(tok,'63',max_context=P.CONTEXT);engine.info={'version':V.VERSION};engine.batch=4
     service=s.Service(engine,tok,template,model_name=P.PROFILE)
@@ -68,7 +76,7 @@ def main():
     finally:
         h.shutdown();h.server_close()
     with tempfile.TemporaryDirectory() as tmp:
-        print(json.dumps({'native_metadata':V.VERSION,'gpu':False,'real_inference':False,'scripted_sse':r['content'],
+        print(json.dumps({'case':case,'native_metadata':V.VERSION,'gpu':False,'real_inference':False,'scripted_sse':r['content'],
                           'cpu_count':needle,'vision':vision_check(Path(tmp))}))
 
 

@@ -27,7 +27,9 @@ ENGINE = PAYLOAD / 'strata'
 FRONTEND = ROOT / 'terminal-owned'
 RELEASE = ROOT / 'release'
 OVERLAP = 'quad-4-cuda89-exact'
-CASES = (OVERLAP,)
+NATIVE = 'quad-4-cuda89-engine'
+CASES = (OVERLAP, NATIVE)
+RETAINED_CONTROL = '59918f2d714d70af3285e2274cb3ad87d3ddf9d73a2680d2a48e4ae21ffdbd03'
 FEED_SHA256 = '20ce54b25060fc396cab0534047ca08b620e32202a6376fa2ca600273d8bac2b'
 MANIFEST_SHA256 = 'b037d4d4904b92b090fffd4f78bcca4b3be73aef7361b22b5ddec4591dc88d52'
 ENGINE_SHA256 = 'bd54eb7a921b7cad3471e3f8527338870cc56d55d9d09c7ac35f5d03a7586181'
@@ -127,12 +129,14 @@ def cpu_only():
             'requires GPU-hidden UID1000 on Linux')
 
 
-def cpu_probe(environment):
+def cpu_probe(environment, *, case=OVERLAP):
     cpu_only()
-    require(environment.get('CUDA_VISIBLE_DEVICES') == '', 'probe GPUs not hidden')
+    require(case in CASES and environment.get('CUDA_VISIBLE_DEVICES') == '', 'invalid offline probe')
+    from localllm.qwen4 import qwen4_heretic_profile as P
+    libraries = P.TOOLKIT/'lib64' if case == NATIVE else PAYLOAD
     for flag, value in (('--version','strata '+VERSION),('--geometry','q4_lite')):
         z = subprocess.run([ENGINE,flag], cwd=ROOT, capture_output=True, text=True, timeout=10, check=True,
-                           env=dict(environment, LD_LIBRARY_PATH=str(PAYLOAD)))
+                           env=dict(environment, LD_LIBRARY_PATH=str(libraries)))
         require(z.stdout.strip()==value, 'unexpected native metadata')
 
 
@@ -181,11 +185,14 @@ def stage():
     checked_payload(full=True)
 
 
-def configure(base):
-    # Exact mode, no route skipping, drafts or KV resizing. The file-backed
-    # expert source avoids an extra host copy. Require full GPU residency live.
+def configure(base, case):
+    # The engine-only comparison keeps the original host arena and frontend.
+    # A mapped GGUF saves RAM but disables concurrent pipelined reads here.
+    require(case in CASES, 'unknown release profile')
     env = dict(base['env'], STRATA_RTX30_Q4_EXACT='1', STRATA_KV_GROW='0',
                STRATA_KQP_CUDA_FAST='0', STRATA_PF_GEMM_W8A8='0', STRATA_PA_I8_TR='0')
+    if case == NATIVE:
+        return dict(base, exe=str(ENGINE), env=env)
     return dict(base, exe=str(ENGINE), cwd=str(FRONTEND), lib_dirs=[str(PAYLOAD)], env=env,
                 args=[*base['args'],'--mmap-experts'], draft_costs=False)
 

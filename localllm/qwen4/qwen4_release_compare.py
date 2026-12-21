@@ -113,7 +113,7 @@ def placement(st, case):
     want={k:cfg['args'][cfg['args'].index(k)+1] for k in flags}
     groups=P.case_recipe(case)[1]
     proposals=V.DRAFTS.get(case,0)
-    mapped=case in V.MAPPED or case in P.C89.CASES
+    mapped=case in V.MAPPED or case==P.C89.OVERLAP
     want.update({'--batch':'4','--batch-groups':str(groups),'--layer-split':cfg['layer_split']})
     if proposals:want.update({'--mtp':str(P.MTP),'--spec-min-p':'0.5'})
     need(all(argv.count(k)==1 and argv[argv.index(k)+1:argv.index(k)+2]==[v] for k,v in want.items()) and
@@ -136,9 +136,13 @@ def placement(st, case):
         need(all(metrics.get(k)==v for k,v in {'model':P.PROFILE,'version':P.C89.VERSION,'expert_slots':10240,
              'experts':10240,'drafting':'off','batch_slots':4,'batch_groups':2,'kv':'int8',
              'kv_resident':32768,'max_context':P.CONTEXT}.items()), 'Qwen4 .89 live precision, residency or capacity differs')
-    if mapped or proposals:
+    if mapped or proposals or case==P.C89.NATIVE:
         engine_log=Path(st['log']); engine_log=engine_log.with_name(engine_log.stem+'-engine.log')
         with engine_log.open('rb') as f:startup=f.read(1024*1024)
+        if case==P.C89.NATIVE:
+            need(b'expert arena:' in startup and b'experts via mmap' not in startup and
+                 b'100% of the experts resident' in startup and b'STRATA_PIPED_CONCURRENT is off' not in startup,
+                 'Full expert arena, residency or concurrent read mode not confirmed')
         if mapped:
             need(b'experts via mmap (--mmap-experts;' in startup and b'100% of the experts resident' in startup,
                  'Exact mapped weights and full GPU expert residency not proved; no benchmark')
@@ -413,7 +417,7 @@ class Session:
         need(self.fallback==case and self.base==P.contract(case),'Exact normal LAN fallback grant not proved; nothing stopped')
         self.grant=self.base
         active_root=P.case_state(case,False)
-        extras={P.STATE_HOME,P.TRIAL_HOME,P.CUDA74_HOME,P.CUDA74_TRIAL_HOME,P.CUDA89_HOME,P.CUDA89_TRIAL_HOME}-{active_root}
+        extras=set(P.ALL_STATES)-{active_root}
         need(not any(Q.state(p) for p in extras),'Existing Qwen4 trial/state; do not adopt or copy it')
         for candidate in candidates:P.preflight(offline=True,full=full,case=candidate)
         st,birth=self.verify(case,LAN);placement(st,case);idle(LAN)

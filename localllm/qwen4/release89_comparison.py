@@ -25,7 +25,8 @@ def evidence(row, mode, version):
     require(a['ordered']==4 and a['cache']==0 and abs(a['input']-49152)<=180,'invalid retrieval')
     require(len(row['rounds'])==(2 if mode=='lan' else 5),'missing repeat')
     hashes=[]
-    for r in row['rounds']:
+    all_rounds=([row['warm_round']] if 'warm_round' in row else [])+row['rounds']
+    for r in all_rounds:
         for key in WORK:
             run=r[key]; wall=seconds(r,key)
             require(math.isfinite(wall) and wall>0,'bad wall clock')
@@ -38,15 +39,31 @@ def evidence(row, mode, version):
                         (s['p']=={180:3508,1500:28588}[s['lines']] if key!='four' else 3500<=s['p']<=3600),
                         'prefill, output or cache differs')
             hashes.append(sorted((s['body_sha256'],s['p'],s['n']) for s in rows))
-    require(len({h for batch in hashes for h,_,_ in batch})==10*len(row['rounds']),'duplicate timed prompt')
+    require(len({h for batch in hashes for h,_,_ in batch})==10*len(all_rounds),'duplicate timed prompt')
     return hashes
+
+
+def reasoning(reference, candidate):
+    """Keep answer format and numeric accuracy separate; never grade a private reasoning trace."""
+    a, b = reference['scores'], candidate['scores']
+    require(reference['version']=='0.1.74' and candidate['version']=='0.1.89' and len(a)==len(b)==8,
+            'wrong high effort holdout')
+    require(len({q['request'] for q in a})==8, 'duplicate high effort question')
+    for left, right in zip(a, b):
+        require(left['request']==right['request'] and left['input']==right['input'], 'changed high effort question')
+        for r in (left,right):
+            require(r['parsed'] is True and all(type(r[k]) is bool for k in ('correct','numeric')),
+                    'incomplete high effort result')
+    lost=lambda key:[i+1 for i,(x,y) in enumerate(zip(a,b)) if x[key] and not y[key]]
+    return {'lost_high':lost('correct'), 'lost_numeric':lost('numeric'),
+            'same_final':sum(x['final_sha256']==y['final_sha256'] for x,y in zip(a,b))}
 
 
 def compare(base, arm, *, lan=False):
     """Equal log weights, paired rounds. A small win must repeat, never buy a lost answer."""
     ah=evidence(base,'baseline','0.1.74')
     bh=evidence(arm,'lan' if lan else 'candidate','0.1.89')
-    require(ah[:len(bh)]==bh,'requests do not match')
+    require(('warm_round' in base)==('warm_round' in arm) and ah[:len(bh)]==bh,'requests do not match')
     ratios={k:[seconds(a,k)/seconds(b,k) for a,b in zip(base['rounds'],arm['rounds'])] for k in WORK}
     paired=[math.prod(xs)**.25 for xs in zip(*ratios.values())]
     effect=median(paired)
@@ -64,3 +81,12 @@ def compare(base, arm, *, lan=False):
         reasons.append('speedup not reproduced')
     return {'eligible':not reasons,'reasons':reasons,'lost_questions':lost,'paired_speed_ratios':paired,
             'median_speedup_pct':100*(effect-1),'by_workload_pct':{k:100*(median(v)-1) for k,v in ratios.items()}}
+
+
+def decision(base, arm, base_high, arm_high, *, lan=False):
+    result=compare(base,arm,lan=lan)
+    result.update(reasoning(base_high,arm_high))
+    if result['lost_high'] or result['lost_numeric']:
+        result['eligible']=False
+        result['reasons'].append('lost high effort answer')
+    return result

@@ -34,6 +34,29 @@ class PinnedRelease(unittest.TestCase):
             self.assertEqual(env['STRATA_KEEP_LEFTOVERS'],'1')
             self.assertNotIn('STRATA_API_KEY',env)
 
+    def test_engine_only_keeps_the_original_frontend_and_expert_arena(self):
+        self.assertEqual(len(P.ALL_STATES),len(set(P.ALL_STATES)))
+        for trial in (True,False):
+            baseline=P.configuration(P.C74.OVERLAP,trial=trial)
+            trial_cfg=P.configuration(V.NATIVE,trial=trial)
+            self.assertEqual({k for k in baseline.keys()|trial_cfg.keys() if baseline.get(k)!=trial_cfg.get(k)},
+                             {'env','exe'})
+            self.assertEqual(trial_cfg['exe'],str(V.ENGINE))
+            self.assertEqual(trial_cfg['cwd'],str(P.C74.FRONTEND))
+            self.assertNotIn('--mmap-experts',trial_cfg['args'])
+            self.assertEqual(trial_cfg['env']['STRATA_PIPED_CONCURRENT'],'1')
+            self.assertEqual(trial_cfg['env']['STRATA_RTX30_Q4_EXACT'],'1')
+            self.assertTrue(baseline['env'].items()<=trial_cfg['env'].items())
+            self.assertEqual(P.case_state(V.NATIVE,trial),P.ENGINE89_TRIAL_HOME if trial else P.ENGINE89_HOME)
+        with patch.object(P.F,'digest',return_value='a'*64):
+            self.assertEqual(V.RETAINED_CONTROL,P.contract(V.NATIVE)['control_tree_sha256'])
+        with self.assertRaises(P.SafetyError):V.configure({},'unknown')
+        with self.assertRaisesRegex(ValueError,'changed high effort question'):
+            h=dict(version='0.1.74',scores=[dict(request=str(i),input=86,parsed=True,correct=True,
+                numeric=True,final_sha256='same') for i in range(8)])
+            k=copy.deepcopy(h);k['version']=V.VERSION;k['scores'][2]['input']-=1
+            bench.reasoning(h,k)
+
     def test_no_legacy_or_wrong_grant(self):
         with patch.object(P.F,'digest',return_value='a'*64):
             approval=P.contract(V.OVERLAP);temporary=P.commissioning_contract(V.OVERLAP,700,boot_id='test')
@@ -103,6 +126,32 @@ class Decision(unittest.TestCase):
             self.assertFalse(bench.compare(a,row)['eligible'])
         b['join']['emissions_during_prefill'][0]=0
         self.assertFalse(bench.compare(a,b)['eligible'])
+
+    def test_warm_round_must_match_but_is_not_scored(self):
+        a=arm('baseline');b=arm('candidate',1.02)
+        r=copy.deepcopy(a['rounds'][0]);r['short']['seconds']=100
+        for k in bench.WORK:
+            for q in r[k].get('rows',[r[k]]):q['body_sha256']+='-warm'
+        a['warm_round']=r
+        with self.assertRaises(ValueError):bench.compare(a,b)
+        b['warm_round']=copy.deepcopy(r);b['warm_round']['short']['seconds']=1
+        self.assertAlmostEqual(bench.compare(a,b)['median_speedup_pct'],2.)
+        b['warm_round']['short']['cache']=12
+        with self.assertRaises(ValueError):bench.compare(a,b)
+
+    def test_high_effort_answers_cannot_be_traded_for_speed(self):
+        base=arm('baseline');candidate=arm('candidate',1.05)
+        high=dict(version=P.C74.VERSION,scores=[dict(request=str(i),input=90,parsed=True,correct=False,
+            numeric=True,final_sha256=str(i)) for i in range(8)])
+        new=copy.deepcopy(high);new['version']=V.VERSION
+        self.assertTrue(bench.decision(base,candidate,high,new)['eligible'])
+        new['scores'][1].update(numeric=False,final_sha256='different')
+        decision=bench.decision(base,candidate,high,new)
+        self.assertFalse(decision['eligible']);self.assertEqual([2],decision['lost_numeric'])
+        self.assertEqual(7,decision['same_final'])
+        for key,value in [('request','different'),('input',94),('parsed',False)]:
+            broken=copy.deepcopy(new);broken['scores'][0][key]=value
+            with self.assertRaises(ValueError):bench.decision(base,candidate,high,broken)
 
     def test_mismatched_evidence_never_promotes(self):
         for key,value in [('cache',1),('body_sha256','changed'),('seconds',math.nan),('p',99),('n',8)]:
