@@ -1,5 +1,7 @@
 # Qwen4 Heretic Q8_0: tuning Strata 0.1.89 on four RTX 3090s
 
+**Follow-up:** [The remaining five settings completed against a new reference](QWEN4_HERETIC_20261221_FINISH89.md). This report preserves the first window only.
+
 **Keep HostLLM [25] / Hive [13] on 0.1.74 `quad-4-cuda74-overlap`.** The best measured 0.1.89 configuration won five of five paired rounds, with a median speedup of **3.66%**. It read long prompts **8.93% faster** but generated tokens slightly more slowly. Both tuned configurations lost the same four short-answer passes. Neither met the quality requirement. This was a **partial sweep**, not a measurement of the engine's upper limit.
 
 [Machine-readable measurements](../../results/qwen4-heretic-tuning89-20261221.json) · [Earlier direct replacement tests](QWEN4_HERETIC_20261221_CUDA89.md) · [Upstream v0.2.37](https://github.com/Niko1221/Strata/releases/tag/v0.2.37)
