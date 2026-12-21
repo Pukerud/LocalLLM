@@ -54,8 +54,11 @@ def quality(c,seed):
     if not x['high']['reasoning_used']:
         raise RuntimeError('Missing parsed high reasoning')
     grades=[]
+    work=[]
     for i,(q,a) in enumerate(QA):
         r=c.stream(msgs(q,tag(f'{seed}:qa:{i}')),48)
+        # Keep enough to distinguish truncation and tokenizer drift without saving answers.
+        work.append({'request':r['body_sha256'], 'input':r['p'], 'output':r['n'], 'finish':r['finish']})
         grades.append(r['content'].strip().casefold()==a and r['finish']=='stop')
     m=msgs(ROW*180+'\nWhat is 7 times 9? Output only the number.',tag(seed+':cache'))
     first=c.stream(m,32)
@@ -65,7 +68,7 @@ def quality(c,seed):
     if (first['content'].strip()!='63' or follow['content'].strip()!='32' or
             any(y['finish']!='stop' for y in (first,follow)) or reused < .95*first['p']):
         raise RuntimeError('Cached two-turn answer or reuse failed')
-    return {'holdout':grades,'features':True,'reasoning':True,'ordered_vision':True,'tool_and_json':True,
+    return {'holdout':grades,'holdout_work':work,'features':True,'reasoning':True,'ordered_vision':True,'tool_and_json':True,
             'cached_input':follow['p'],'reused':reused,'ui_host_origin':True,'text':x['plain']['content'].strip()}
 
 

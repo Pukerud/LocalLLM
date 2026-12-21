@@ -64,6 +64,12 @@ def compare(base, arm, *, lan=False):
     ah=evidence(base,'baseline','0.1.74')
     bh=evidence(arm,'lan' if lan else 'candidate','0.1.89')
     require(('warm_round' in base)==('warm_round' in arm) and ah[:len(bh)]==bh,'requests do not match')
+    # Archived pairs have only the grades. Never mix them with a new capture.
+    if any('holdout_work' in row['quality'] for row in (base, arm)):
+        a, b = (row['quality'].get('holdout_work', []) for row in (base, arm))
+        require(len(a)==len(b)==20 and len({x['request'] for x in a})==20 and
+                all(x['request']==y['request'] and x['input']==y['input']>0 for x,y in zip(a,b)),
+                'changed short question or token count')
     ratios={k:[seconds(a,k)/seconds(b,k) for a,b in zip(base['rounds'],arm['rounds'])] for k in WORK}
     paired=[math.prod(xs)**.25 for xs in zip(*ratios.values())]
     effect=median(paired)

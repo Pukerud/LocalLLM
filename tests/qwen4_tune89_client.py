@@ -63,19 +63,25 @@ def measure(client, seed, mode, out):
     bench.save(out, r)
 
 
+def endpoint(mode):
+    # The same measurement function can run on a freshly loaded .74 loopback
+    # reference. Never fall back to the other port when the expected one is busy.
+    isolated = mode in ('baseline-loopback', 'candidate')
+    baseline = mode in ('baseline', 'baseline-loopback')
+    return api.Client('127.0.0.1' if isolated else '192.168.1.69', P.BENCH_PORT if isolated else 8080, 4,
+                      version=P.C74.VERSION if baseline else P.C89.VERSION, timeout=115)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=('baseline', 'candidate', 'lan'))
+    parser.add_argument('mode', choices=('baseline', 'baseline-loopback', 'candidate', 'lan'))
     parser.add_argument('output', type=Path)
     parser.add_argument('seed')
     a = parser.parse_args()
     if os.geteuid()!=1000 or not a.output.is_absolute() or a.output.exists() or a.output.with_suffix('.timed.json').exists():
         parser.error('Use UID1000 and a fresh private output')
     os.umask(0o077)
-    trial = a.mode=='candidate'
-    client = api.Client('127.0.0.1' if trial else '192.168.1.69', P.BENCH_PORT if trial else 8080, 4,
-                        version=P.C74.VERSION if a.mode=='baseline' else P.C89.VERSION, timeout=115)
-    measure(client, a.seed, a.mode, a.output)
+    measure(endpoint(a.mode), a.seed, 'baseline' if a.mode=='baseline-loopback' else a.mode, a.output)
 
 
 if __name__=='__main__':

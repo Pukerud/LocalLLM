@@ -75,6 +75,29 @@ class TuneDecision(unittest.TestCase):
     def setUp(self):
         self.base = trial('baseline',1)
 
+    def test_reference_and_candidate_endpoints(self):
+        from qwen4_tune89_client import endpoint
+        for mode, loopback, version in (('baseline-loopback', True, P.C74.VERSION),
+                                        ('baseline', False, P.C74.VERSION),
+                                        ('candidate', True, V.VERSION), ('lan', False, V.VERSION)):
+            c = endpoint(mode)
+            self.assertEqual((c.host, c.port), ('127.0.0.1', P.BENCH_PORT) if loopback else ('192.168.1.69', 8080))
+            self.assertEqual((c.version, c.slots), (version, 4))
+
+    def test_short_question_match_does_not_require_identical_answers(self):
+        candidate = trial()
+        work = [dict(request=str(i), input=60, output=2, finish='stop') for i in range(20)]
+        self.base['quality']['holdout_work'] = work
+        with self.assertRaisesRegex(ValueError, 'short question'):
+            B.tuning_decision(self.base, candidate)
+        other = candidate['quality']['holdout_work'] = copy.deepcopy(work)
+        other[6]['output'] = 3
+        self.assertTrue(B.tuning_decision(self.base, candidate)['eligible'])
+        for k, v in [('input', 59), ('request', 'different')]:
+            other[6] = dict(work[6], **{k:v})
+            with self.assertRaisesRegex(ValueError, 'short question'):
+                B.tuning_decision(self.base, candidate)
+
     def test_bounded_gain(self):
         for mode in ('candidate','lan'):
             r = trial(mode)
