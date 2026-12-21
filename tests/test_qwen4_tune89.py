@@ -27,6 +27,10 @@ class TuningMatrix(unittest.TestCase):
                     expected['layer_split'] = cuts
                     expected['env'].update(STRATA_QFUSE='1', STRATA_PLE_COMPACT='1', STRATA_PLE_COPY_STREAM='1',
                                            STRATA_PREFILL_PIPE=str(ratio))
+                    if case == V.COMPAT:
+                        expected['env'].update(STRATA_KQP_CUDA='0', STRATA_HC_BF16TC='0', STRATA_K256_CPASYNC='0',
+                                               STRATA_DQ_FAST='0', STRATA_Q8_V70='0', STRATA_MMVQ_IL_86Q='0',
+                                               STRATA_ATTN_PF='0', STRATA_UC_SWZ='0')
                     if batch:
                         expected['env'].update(STRATA_BATCH_QSA_STREAM_OPT='1', STRATA_BATCH_SIDE_MIXER='1',
                                                STRATA_BATCH_SLOT_RUNS='1')
@@ -36,6 +40,16 @@ class TuningMatrix(unittest.TestCase):
         self.assertEqual({r[1] for r in V.TUNING.values()}, {1024,2048,3072})
         self.assertEqual({r[0] for r in V.TUNING.values()}, {'8,20,32','9,20,31','10,20,30'})
         self.assertEqual(sum(bool(r[4]) for r in V.TUNING.values()), 1)
+
+    def test_compat_changes_only_new_ampere_defaults(self):
+        for isolated in (False, True):
+            before = P.configuration(V.BALANCED, trial=isolated)
+            after = P.configuration(V.COMPAT, trial=isolated)
+            changes = {'STRATA_'+key:'0' for key in V.AMPERE_ADDITIONS}
+            self.assertFalse(before['env'].keys() & changes.keys())
+            self.assertEqual(after, dict(before, env={**before['env'], **changes}))
+            self.assertEqual(after['env']['STRATA_RTX30_Q4_EXACT'], '1')
+            self.assertEqual(P.configuration(V.BALANCED, trial=isolated), before)
 
     def test_exact_permissions_and_recipe_family(self):
         with patch.object(P.F, 'digest', return_value='f'*64):

@@ -38,6 +38,11 @@ SMALL = 'quad-4-cuda89-pf1024'
 BATCH = 'quad-4-cuda89-batch'
 PIPE = 'quad-4-cuda89-pipe3072'
 LOOKUP = 'quad-4-cuda89-lookup6'
+COMPAT = 'quad-4-cuda89-compat'
+# nv_defaults.cpp adds these independently of RTX30_Q4_EXACT on SM86.
+# Isolate the group on the balanced split; no claim of bitwise .74 parity.
+AMPERE_ADDITIONS = ('KQP_CUDA', 'HC_BF16TC', 'K256_CPASYNC', 'DQ_FAST',
+                    'Q8_V70', 'MMVQ_IL_86Q', 'ATTN_PF', 'UC_SWZ')
 TUNING = {
     FUSED:    ('8,20,32',  2048,    0, False, 0),
     BALANCED: ('9,20,31',  2048,    0, False, 0),
@@ -45,6 +50,7 @@ TUNING = {
     BATCH:    ('9,20,31',  2048,    0, True,  0),
     PIPE:     ('10,20,30', 3072, 1024, True,  0),
     LOOKUP:   ('9,20,31',  2048,    0, True,  6),
+    COMPAT:   ('9,20,31',  2048,    0, False, 0),
 }
 ENGINE_ONLY = (NATIVE, *TUNING)
 CASES = (OVERLAP, *ENGINE_ONLY)
@@ -228,6 +234,8 @@ def configure(base, case):
         # the original rows to the GPU, not a lower-precision Engram table.
         env.update(STRATA_QFUSE='1', STRATA_PLE_COMPACT='1', STRATA_PLE_COPY_STREAM='1',
                    STRATA_PREFILL_PIPE=str(pipe))
+        if case == COMPAT:
+            env.update({'STRATA_'+name:'0' for name in AMPERE_ADDITIONS})
         if batch:
             env.update(STRATA_BATCH_QSA_STREAM_OPT='1', STRATA_BATCH_SIDE_MIXER='1',
                        STRATA_BATCH_SLOT_RUNS='1')
