@@ -67,7 +67,7 @@ def variant(state, trial, commissioning=False):
     expected_port=P.BENCH_PORT if isolated else 8080
     if ((state.get('profile'),state.get('runtime_version'),state.get('port'),state.get('source_commit')) != (
             P.PROFILE,version,expected_port,source) or state.get('identity',{}).get('uid')!=1000 or
-            (case in P.C74.CASES and (trial or P.case_state(case,isolated)!=E.strata_state() or
+            (case in P.RELEASE_CASES and (trial or P.case_state(case,isolated)!=E.strata_state() or
              state.get('allowed_executables')!=[str(P.PYTHON.resolve()),str(engine),str(P.VISION)]))):
         raise E.SafetyError('Wrong Qwen4 profile/runtime/owner/port, no process stopped')
     if trial:
@@ -156,8 +156,8 @@ def quarantine_stale_hive_state(state_root,case,port,version,source,engine,grant
     state,file_identity=_read_private_state(path)
     if state is None:
         return None
-    if case not in P.C74.CASES or Path(state_root)!=P.CUDA74_HOME or not isinstance(grant,dict) or grant.get('phase')!='normal-hive':
-        raise E.SafetyError('Existing Qwen4 state needs exact inspection; automatic recovery is limited to the approved normal .74 profile')
+    if case not in P.RELEASE_CASES or Path(state_root)!=P.case_state(case,False) or not isinstance(grant,dict) or grant.get('phase')!='normal-hive':
+        raise E.SafetyError('Existing Qwen4 state needs exact inspection; automatic recovery is limited to the approved normal .74 or .89 profile')
     expected=[str(P.PYTHON.resolve()),str(engine),str(P.VISION)]
     if ((state.get('profile'),state.get('runtime_version'),state.get('source_commit'),state.get('recipe'),
          state.get('port'),state.get('hive_commissioning'),state.get('allowed_executables')) !=
@@ -305,7 +305,7 @@ def start(args, state_root, lock):
                  '--host',cfg['host'],'--port',str(port),'--offline']
             if not api_key:
                 cmd+=['--no-api-key']
-            linked={'preexec_fn':parent_death_check(os.getpid())} if case in P.C74.CASES else {}
+            linked={'preexec_fn':parent_death_check(os.getpid())} if case in P.RELEASE_CASES else {}
             with log.open('x') as out:
                 child=subprocess.Popen(cmd,cwd=cfg['cwd'],env=P.serving_environment(state_root,token),
                                        stdout=out,stderr=subprocess.STDOUT,start_new_session=True,**linked)
@@ -390,7 +390,7 @@ def main():
     g.add_argument('--trial',choices=P.CASES)
     ap.add_argument('--stop-trial',action='store_true')
     ap.add_argument('--full-readiness',action='store_true')
-    ap.add_argument('--case-ready',choices=(*P.CASES,*P.C74.CASES))
+    ap.add_argument('--case-ready',choices=(*P.CASES,*P.RELEASE_CASES))
     a=ap.parse_args()
     if a.stop_trial and not a.stop:ap.error('--stop-trial requires --stop')
     if (a.full_readiness or a.case_ready) and not a.check_ready:ap.error('Readiness options require --check-ready')
@@ -401,8 +401,9 @@ def main():
         P.case_ready(a.case_ready,full=a.full_readiness)
         P.state_check(P.case_state(a.case_ready,False))
         P.state_check(P.case_state(a.case_ready,True))
-        if a.case_ready in P.C74.CASES:
-            P.C74.cpu_probe({**P.cpu_environment(),'LD_LIBRARY_PATH':str(P.TOOLKIT/'lib64')})
+        if a.case_ready in P.RELEASE_CASES:
+            release = P.C89 if a.case_ready in P.C89.CASES else P.C74
+            release.cpu_probe({**P.cpu_environment(),'LD_LIBRARY_PATH':str(P.TOOLKIT/'lib64')})
         print(READY);return
     state=E.strata_state()
     if (a.trial or a.stop_trial) and state!=P.TRIAL_HOME:
@@ -417,7 +418,7 @@ def main():
     with (state/'lifecycle.lock').open('a') as lock:
         current=L.acquire_action_lock(lock,stopping=a.stop)
         if a.stop:
-            variant(current,a.stop_trial,state in (P.TRIAL_HOME,P.CUDA74_TRIAL_HOME) and not a.stop_trial)
+            variant(current,a.stop_trial,state in (P.TRIAL_HOME,P.CUDA74_TRIAL_HOME,P.CUDA89_TRIAL_HOME) and not a.stop_trial)
             L.stop(expected=current)
         else:
             start(a,state,lock)

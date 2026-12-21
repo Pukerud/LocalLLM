@@ -12,7 +12,9 @@ from localllm.core.engine_safety import SafetyError
 from localllm.qwen4 import fetch_qwen4_heretic_q8 as F
 from localllm.qwen4 import qwen4_heretic_overlay as O
 
-from localllm.qwen4 import cuda74_frontend as FO, qwen4_cuda74 as C74
+from localllm.qwen4 import cuda74_frontend as FO, qwen4_cuda74 as C74, qwen4_cuda89 as C89
+
+RELEASE_CASES = (*C74.CASES, *C89.CASES)
 
 PROFILE = F.PROFILE
 HIVE_PROFILE = PROFILE
@@ -37,6 +39,8 @@ STATE_HOME = STATE_BASE/PROFILE
 TRIAL_HOME = STATE_BASE/(PROFILE+'-qualification-20261204')
 CUDA74_HOME = STATE_BASE/(PROFILE+'-v0174')
 CUDA74_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0174-qualification')
+CUDA89_HOME = STATE_BASE/(PROFILE+'-v0189')
+CUDA89_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0189-qualification')
 APPROVAL = Path('/var/lib/localllm-strata/approvals/qwen4-heretic-q8.json')
 TRIAL_APPROVAL = APPROVAL.with_name('qwen4-heretic-q8-qualification-20261204.json')
 BENCH_PORT = 18080
@@ -45,7 +49,8 @@ POLICIES = ('localllm/qwen4/qwen4_heretic_profile.py', 'qwen4_heretic_profile.py
             'localllm/qwen4/qwen4_heretic_prepare.py','localllm/qwen4/qwen4_hive_supervisor.py', 'qwen4_hive_supervisor.py','scripts/qwen4/prepare_qwen4_heretic_runtime.sh', 'scripts/run.py','localllm/qwen4/fetch_qwen4_heretic_q8.py',
             'localllm/strata/strata_launcher.py', 'strata_launcher.py','localllm/core/engine_safety.py', 'engine_safety.py','localllm/core/hosting_lifecycle.py', 'hosting_lifecycle.py','localllm/strata/strata_v0213_activation.py', 'strata_v0213_activation.py',
             'localllm/hive/hive_profile_switch.py', 'hive_profile_switch.py','localllm/qwen4/qualify_qwen4_heretic.py','localllm/qwen4/commission_qwen4_hive.py','tests/qwen4_heretic_client.py',
-            'localllm/qwen4/qwen4_cuda74.py','localllm/qwen4/cuda74_frontend.py','hive-llm-miner/profiles/'+PROFILE+'/h-run.sh')
+            'localllm/qwen4/qwen4_cuda74.py','localllm/qwen4/cuda74_frontend.py','localllm/qwen4/qwen4_cuda89.py',
+            'hive-llm-miner/profiles/'+PROFILE+'/h-run.sh')
 # Test candidates change only scheduling / placement / verified draft settings. No degree of precision,
 # layer, context, expert route, n-gram or image encoder is replaced across arms.
 CASES = {
@@ -81,14 +86,21 @@ for _name,(_slots,_groups,_cuts,_gpu) in QUICK_LAYOUTS.items():
 
 
 def case_recipe(case):
+    if case in C89.CASES:
+        return case_recipe(C74.OVERLAP)
     return C74.recipe(CASES[C74.BASE],case) if case in C74.CASES else CASES[case]
 
 
 def case_runtime(case):
-    return (C74.VERSION, C74.SOURCE, C74.ENGINE) if case in C74.CASES else (VERSION, O.SOURCE_PIN, ENGINE)
+    if case in RELEASE_CASES:
+        release = C89 if case in C89.CASES else C74
+        return release.VERSION, release.SOURCE, release.ENGINE
+    return VERSION, O.SOURCE_PIN, ENGINE
 
 
 def case_state(case, isolated):
+    if case in C89.CASES:
+        return CUDA89_TRIAL_HOME if isolated else CUDA89_HOME
     if case in C74.CASES:
         return CUDA74_TRIAL_HOME if isolated else CUDA74_HOME
     return TRIAL_HOME if isolated else STATE_HOME
@@ -107,7 +119,7 @@ def checked_json(path, uid, *, private=False):
 
 
 def state_check(state):
-    if state not in (STATE_HOME, TRIAL_HOME, CUDA74_HOME, CUDA74_TRIAL_HOME) or any(x.is_symlink() for x in (state,*state.parents)):
+    if state not in (STATE_HOME, TRIAL_HOME, CUDA74_HOME, CUDA74_TRIAL_HOME, CUDA89_HOME, CUDA89_TRIAL_HOME) or any(x.is_symlink() for x in (state,*state.parents)):
         raise SafetyError('Refusing noncanonical Qwen4 state')
     s = state.lstat()
     if not stat.S_ISDIR(s.st_mode) or s.st_uid != 1000 or s.st_mode & 0o077:
@@ -115,6 +127,8 @@ def state_check(state):
 
 
 def configuration(case, *, trial=False):
+    if case in C89.CASES:
+        return C89.configure(configuration(C74.OVERLAP,trial=trial))
     if case in C74.CASES:
         return C74.configure(configuration(C74.BASE, trial=trial),case,MTP)
     if case not in CASES:
@@ -168,6 +182,9 @@ def serving_environment(state, token=None):
               'LD_LIBRARY_PATH':str(TOOLKIT/'lib64'),'STRATA_EXTERNAL_LIFECYCLE':'1',
               'STRATA_KEEP_LEFTOVERS':'1','STRATA_START_RETRIES':'0','STRATA_ENGINE_NICE':'0',
               'STRATA_VISION_DEFAULTS':'0','SETUPTOOLS_USE_DISTUTILS':'stdlib'})
+    if state in (CUDA89_HOME, CUDA89_TRIAL_HOME):
+        e.update(STRATA_OOMD_PACER='0', STRATA_OOMD_ROOM='0', STRATA_OOMD_TRIM='0',
+                 LD_LIBRARY_PATH=str(C89.PAYLOAD))
     if token is not None:
         e['HIVE_STRATA_LAUNCH_ID'] = token
     return e
@@ -220,11 +237,14 @@ def contract(case, *, trial=False, lease=None, boot_id=None):
     if trial and case not in CASES:
         raise SafetyError('The CUDA12 release is only evaluated through ordinary Hive commissioning')
     cases = list(CASES) if trial else [case]
-    upgraded = case in C74.CASES
-    extra = {'release_component_sha256':C74.MANIFEST_SHA256} if upgraded else {}
+    upgraded = case in RELEASE_CASES
+    release = C89 if case in C89.CASES else C74
+    extra = {'release_component_sha256':release.MANIFEST_SHA256} if upgraded else {}
+    if release is C89:
+        extra['control_tree_sha256'] = C89.FRONTEND_TREE
     policies = POLICIES + ('localllm/qwen4/qwen4_release_compare.py','localllm/qwen4/qwen4_night_sweep.py',
                          'tests/qwen4_release_client.py','tests/qwen4_quick_client.py') if upgraded else POLICIES
-    return {**extra,'scope':'QWEN4-HERETIC-Q8-CUDA74' if upgraded else SCOPE,
+    return {**extra,'scope':('QWEN4-HERETIC-Q8-CUDA89' if release is C89 else 'QWEN4-HERETIC-Q8-CUDA74') if upgraded else SCOPE,
             'phase':'qualification' if trial else 'normal-hive','case':case,
             'boot':boot_id if trial else None,'lease_id':lease if trial else None,
             'manifest_sha256':F.digest(MANIFEST), 'runtime_source':case_runtime(case)[1],'owner_uid':1000,
@@ -248,7 +268,7 @@ def authorize_activation(*, trial=False, lease=None):
             if not stat.S_ISDIR(info.st_mode) or info.st_uid or info.st_mode&0o022:
                 raise SafetyError('Unsafe Qwen4 approval parent')
         grant = checked_json(path,0)
-        if (not trial and grant.get('case') not in (*CASES,*C74.CASES)) or (trial and (not lease or grant.get('boot')!=boot())):
+        if (not trial and grant.get('case') not in (*CASES,*RELEASE_CASES)) or (trial and (not lease or grant.get('boot')!=boot())):
             raise SafetyError('Qwen4 approval scope differs')
         if not trial and grant.get('phase')=='hive-commissioning':
             until=grant.get('deadline_monotonic');now=time.monotonic()
@@ -266,7 +286,9 @@ def authorize_activation(*, trial=False, lease=None):
 
 def case_ready(case, *, full=False):
     ready(full=full)
-    if case in C74.CASES:
+    if case in C89.CASES:
+        C89.checked_payload(full=full)
+    elif case in C74.CASES:
         C74.checked_payload(full=full)
         FO.verify(SOURCE,C74.FRONTEND)
 
@@ -279,7 +301,7 @@ def preflight(*, offline=False, full=False, case=None):
         if case is not None and case!=granted:
             raise SafetyError('Qwen4 offline case differs from granted startup case')
         case=granted
-    if case is not None and case not in (*CASES,*C74.CASES):
+    if case is not None and case not in (*CASES,*RELEASE_CASES):
         raise SafetyError('Unknown Qwen4 readiness case')
     res=subprocess.run(['/usr/sbin/runuser','-u','user','--','/usr/bin/env','-i',
                         *[f'{k}={v}' for k,v in cpu_environment().items()],

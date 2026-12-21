@@ -47,6 +47,7 @@ STATES = (
     (TUNED + '-trial', TUNED, 'Unsloth V3.1 IQ4_XS / Strata 0.1.59 TUNED'),
     (NATIVE66 + '-trial', NATIVE66, 'Unsloth .66 retained native262K state'),
     (NATIVE66 + '-yarn2-524k-trial', NATIVE66, 'Unsloth .66 / 512K YaRN2 / UI64K'),
+    (Qwen4.CUDA89_HOME.name, QWEN4, 'Qwen4 Heretic Q8 / Strata 0.1.89 / native 1M'),
     (Qwen4.CUDA74_HOME.name, QWEN4, 'Qwen4 Heretic Q8 / Strata 0.1.74 / native 1M'),
     (QWEN4, QWEN4, 'Qwen4 Heretic Q8 / native 1M / BF16 vision'),
     (SC117.STATE_NAME, SC117.PROFILE, 'SC117 Q8 PLE / Strata 0.1.46'),

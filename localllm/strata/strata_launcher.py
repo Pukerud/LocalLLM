@@ -683,15 +683,17 @@ def remember_children(state):
     return True
 
 
-def qwen4_cuda74_family(state):
+def qwen4_release_family(state):
     # Recipe names are registered in one place; adding a reviewed arm must not
     # drift from the family contract. This is not approval or a child allowance.
-    if state.get('profile')!='qwen4-35b-a3b-heretic-q8' or state.get('runtime_version')!='0.1.74':
+    if state.get('profile')!='qwen4-35b-a3b-heretic-q8':
         return False
-    from localllm.qwen4 import qwen4_cuda74 as C74
+    from localllm.qwen4 import qwen4_cuda74, qwen4_cuda89
     allowed=state['allowed_executables']
-    return (state.get('source_commit')==C74.SOURCE and state.get('recipe') in C74.CASES and
-            len(allowed)==3 and allowed[1]==str(C74.ENGINE))
+    return len(allowed)==3 and any(
+        state.get('runtime_version')==release.VERSION and state.get('source_commit')==release.SOURCE
+        and state.get('recipe') in release.CASES and allowed[1]==str(release.ENGINE)
+        for release in (qwen4_cuda74, qwen4_cuda89))
 
 
 def family(state):
@@ -733,7 +735,7 @@ def family(state):
                                 (state.get('profile') == 'deepseek41-abiray-iq2_xxs' and
                                  state.get('runtime_version') == '0.1.51') or
                                 (state.get('profile') == 'qwen4-35b-a3b-heretic-q8' and state.get('runtime_version') == '0.1.73') or
-                                qwen4_cuda74_family(state))
+                                qwen4_release_family(state))
             if (not isolated_release or
                     p['pgid'] != p['pid'] or p['exe'] == leader['exe'] or p['exe'] not in allowed or
                     (known is not None and not same_process(known, p)) or
