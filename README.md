@@ -36,7 +36,7 @@ No API key is required on a **trusted, firewalled LAN**. Do not expose the key-f
 | [NemoChonk Nano 95B Heretic MXFP4](docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) · llama.cpp | — | 26 | 14 | 2 | 524,288 per slot, F16 KV, MTP off |
 | [Muse Glimmer 1.5 30B Uncensored Q8_0](docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) · llama.cpp | — | 27 | 15 | 2 | 1,048,576 native per slot, F16 KV, BF16 vision |
 
-Swift is the installation default. Qwen4 uses the exact Q8_0 weights and Q8 Engram with BF16 CPU vision. Context includes input and output; four simultaneous requests were verified, not four simultaneous full context windows. See the [Qwen4 tuning results and LAN validation](docs/profiles/QWEN4_HERETIC_20261204_CUDA74_NIGHT.md).
+Swift is the installation default. Qwen4 uses the exact Q8_0 weights and Q8 Engram with BF16 CPU vision. Context includes input and output; four simultaneous requests were verified, not four simultaneous full context windows. See the [Strata 0.1.89 vs 0.1.74 measurements and LAN checks](docs/profiles/QWEN4_HERETIC_20261221_CUDA89.md).
 
 ## Documentation
 
