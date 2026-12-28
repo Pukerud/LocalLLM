@@ -151,7 +151,7 @@ class Menu(unittest.TestCase):
             self.assertIn('LOCKED', row)
         data['hy41_case'] = M.Hy41.CASE
         row = M.render_menu(data).split('[28]', 1)[1]
-        self.assertIn('Hy4.1-Flash Unbound 220B NKQ-Q3_K_M', row)
+        self.assertIn('Hy4.1-Flash Unbound 220B Q8_0', row)
         self.assertIn('SELECTED / 2x1M / vision / Q8 KV', row)
         self.assertNotIn('LOCKED', row)
         live = self.snapshot('unmanaged', M.HY41, metrics='llamacpp:requests_processing 0\nllamacpp:requests_deferred 0')

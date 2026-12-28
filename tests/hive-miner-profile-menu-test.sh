@@ -21,10 +21,10 @@ grep -Fq 'initial_profile=swift15u-q8' "$INSTALL"
 grep -Fq -- '--publish-retained-profiles' "$INSTALL"
 grep -Fq -- '--add-ple-q8-profiles' "$INSTALL"
 grep -Fq '15|muse-glimmer-1.5-30b-uncensored)' "$MENU"
-grep -Fq '16|hy4.1-flash-unbound-q3_k_m)' "$MENU"
-grep -Fq '28) set_next_hive_profile hy4.1-flash-unbound-q3_k_m' "$HOST"
+grep -Fq '16|hy4.1-flash-unbound-q8_0)' "$MENU"
+grep -Fq '28) set_next_hive_profile hy4.1-flash-unbound-q8_0' "$HOST"
 grep -Fq -- '--stop-owned-hy41' "$HOST"
-for profile in swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored hy4.1-flash-unbound-q3_k_m;do
+for profile in swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored hy4.1-flash-unbound-q8_0;do
  for file in h-manifest.conf h-config.sh h-run.sh h-stats.sh llm-hosting.conf;do [[ -f "$ROOT/hive-llm-miner/profiles/$profile/$file" && ! -L "$ROOT/hive-llm-miner/profiles/$profile/$file" ]];done
 done
 python3 - "$MENU" > "$scratch/labels.sh" <<'PY'
@@ -36,9 +36,9 @@ PY
 source "$scratch/labels.sh"
 profile_label swift15u-q8 | grep -Fq 'DEFAULT'
 llama_permission() { return 1; }
-profile_label hy4.1-flash-unbound-q3_k_m | grep -Fq 'LOCKED'
-llama_permission() { [[ $1 == hy4.1-flash-unbound-q3_k_m && $2 == normal-hive ]]; }
-profile_label hy4.1-flash-unbound-q3_k_m | grep -Fq '220B NKQ-Q3_K_M - 2x1M / vision / AUTHORIZED'
+profile_label hy4.1-flash-unbound-q8_0 | grep -Fq 'LOCKED'
+llama_permission() { [[ $1 == hy4.1-flash-unbound-q8_0 && $2 == normal-hive ]]; }
+profile_label hy4.1-flash-unbound-q8_0 | grep -Fq '220B Q8_0 - 2x1M / vision / AUTHORIZED'
 profile_label iq3_s-sc117-abliterated-ple-q8-2slot-v0146 | grep -Fq 'unqualified'
 for retired in unsloth-v31-iq4xs-q8-cvec-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0159 unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned hauhau-q8-fastmtp-q4kv-xhigh swift15-heretic-re iq3_s-sc117-abliterated iq3_s-sc117-abliterated-v0146 swift15-heretic-re-ple-q8 iq3_s-sc117-abliterated-ple-q8-v0146 orca-q4_k_s deepseek41-abiray-iq2_xxs swift15u-q8-tensorsharp;do
  if profile_label "$retired";then echo 'Retired/failed profile selectable' >&2;exit 1;fi

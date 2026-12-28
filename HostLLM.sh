@@ -269,7 +269,7 @@ stop_owned_engines() {
         profiles/nemochonk-nano-95b-heretic-mxfp4)
             run_as_root /usr/bin/python3 "$SCRIPT_DIR/hive_profile_switch.py" --stop-owned-nano95
             return "$?" ;;
-        profiles/hy4.1-flash-unbound-q3_k_m)
+        profiles/hy4.1-flash-unbound-q8_0)
             run_as_root /usr/bin/python3 "$SCRIPT_DIR/hive_profile_switch.py" --stop-owned-hy41
             return "$?" ;;
         profiles/muse-glimmer-1.5-30b-uncensored)
@@ -771,7 +771,7 @@ main() {
             25) set_next_hive_profile qwen4-35b-a3b-heretic-q8 ;;
             26) set_next_hive_profile nemochonk-nano-95b-heretic-mxfp4 ;;
             27) set_next_hive_profile muse-glimmer-1.5-30b-uncensored ;;
-            28) set_next_hive_profile hy4.1-flash-unbound-q3_k_m ;;
+            28) set_next_hive_profile hy4.1-flash-unbound-q8_0 ;;
             d|D) show_profile_details ;;
             q|Q) return 0 ;;
             9) stop_owned_engines ;;
@@ -809,7 +809,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
                 PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]);import qwen4_heretic_profile as C;C.authorize_activation()' "$SCRIPT_DIR" || exit 1 ;;
             unsloth-v31-iq4xs-q8-cvec-2slot-v0166)
                 PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]);import unsloth_v31_v0166_profile as C;C.authorize_activation()' "$SCRIPT_DIR" || exit 1 ;;
-            nemochonk-nano-95b-heretic-mxfp4|muse-glimmer-1.5-30b-uncensored|hy4.1-flash-unbound-q3_k_m)
+            nemochonk-nano-95b-heretic-mxfp4|muse-glimmer-1.5-30b-uncensored|hy4.1-flash-unbound-q8_0)
                 PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 -c 'import sys;sys.path.insert(0,sys.argv[1]);from localllm.hive.hive_profile_switch import LLAMA_PROFILES;LLAMA_PROFILES[sys.argv[2]].authorize_activation()' "$SCRIPT_DIR" "$2" || exit 1 ;;
             *) echo 'Unknown Hive profile; no files changed.' >&2; exit 2 ;;
         esac

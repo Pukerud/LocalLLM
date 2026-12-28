@@ -39,28 +39,46 @@ class Hy41(unittest.TestCase):
             with self.assertRaises(SafetyError):
                 P.argv(case, ep)
 
-    def test_compact_q3_pack_and_balanced_expert_sets(self):
-        self.assertEqual(P.PROFILE, 'hy4.1-flash-unbound-q3_k_m')
-        self.assertEqual(sum(size for size, _ in A.PINS.values()), 115235265088)
-        for i, name in enumerate((A.FIRST, A.SECOND), 1):
-            self.assertTrue(name.endswith(f'-NKQ-Q3_K_M-{i:05d}-of-00002.gguf'))
+    def test_large_q8_startup_memory_guard(self):
+        limit = 118 * 1024**2
+        P.check_start_ram(f'MemAvailable: {limit} kB\n')
+        for text in ('', f'MemFree: {limit} kB', f'MemAvailable: {limit-1} kB', f'MemAvailable: {limit} kB\n' * 2):
+            with self.assertRaises(SafetyError):
+                P.check_start_ram(text)
+
+    def test_four_q8_shards_and_balanced_expert_sets(self):
+        self.assertEqual(P.PROFILE, 'hy4.1-flash-unbound-q8_0')
+        self.assertEqual(sum(size for size, _ in A.PINS.values()), 202183864800)
+        self.assertEqual(len(A.SHARDS), 4)
+        self.assertEqual(A.SHARDS[0], A.FIRST)
+        for i, name in enumerate(A.SHARDS, 1):
+            self.assertTrue(name.endswith(f'-Q8_0-{i:05d}-of-00004.gguf'))
         self.assertTrue(A.VISION.endswith('-BF16.gguf'))
         self.assertTrue(A.ENGRAM.endswith('-IQ4_NL.gguf'))
         args = P.argv(P.CASE, P.LAN)
-        self.assertEqual(args[args.index('--tensor-split') + 1], '10,11,11,11')
-        table, experts = args[args.index('--override-tensor') + 1].split(',')
+        self.assertEqual(args[args.index('--tensor-split') + 1], '10,9,9,15')
+        self.assertEqual(args[args.index('--load-mode') + 1], 'mmap')
+        self.assertEqual(args[args.index('--lazy-mode') + 1], 'auto')
+        self.assertIn('--no-repack', args)
+        table, *experts = args[args.index('--override-tensor') + 1].split(',')
         self.assertEqual(table, 'per_layer_token_embd=CPU')
-        self.assertTrue(experts.endswith('=CPU'))
+        self.assertTrue(all(x.endswith('=CPU') for x in experts))
+
+        def on_cpu(tensor):
+            return any(re.search(x[:-4], tensor) for x in experts)
+
+        gpu = []
         for op in ('up', 'gate', 'down'):
-            cpu = {i for i in range(1, 42) if re.search(experts[:-4], f'blk.{i}.ffn_{op}_exps.weight')}
-            self.assertEqual(cpu, set(P.HOST_BLOCKS))
-            cuts = (1, 10, 21, 32, 42)
-            self.assertEqual([len(set(range(a, b)) - cpu) for a, b in zip(cuts, cuts[1:])], [4, 6, 5, 5])
-        self.assertIsNone(re.search(experts[:-4], 'blk.14.ffn_down_shexp.weight'))
-        self.assertIsNone(re.search(experts[:-4], 'blk.14.attn_output.weight'))
+            cpu = {i for i in range(1, 42) if on_cpu(f'blk.{i}.ffn_{op}_exps.weight')}
+            self.assertEqual(cpu, set(P.HOST_BLOCKS) | ({40} if op == 'down' else set()))
+            gpu.extend(set(range(1, 42)) - cpu)
+        cuts = (1, 10, 19, 28, 42)
+        self.assertEqual([sum(a <= i < b for i in gpu) for a, b in zip(cuts, cuts[1:])], [6, 9, 9, 5])
+        self.assertFalse(on_cpu('blk.14.ffn_down_shexp.weight'))
+        self.assertFalse(on_cpu('blk.14.attn_output.weight'))
 
     def test_all_files_and_both_engine_sources_are_bound(self):
-        self.assertEqual(set(A.PINS), {A.FIRST, A.SECOND, A.VISION, A.ENGRAM})
+        self.assertEqual(set(A.PINS), {*A.SHARDS, A.VISION, A.ENGRAM})
         for size, digest in A.PINS.values():
             self.assertGreater(size, 10**9)
             self.assertRegex(digest, r'^[0-9a-f]{64}$')

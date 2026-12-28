@@ -12,7 +12,7 @@ from nano95_live_client import API, LAN, LOOP, http_controls, need, png, respons
 
 
 class Hy41(API):
-    model_id = 'hy4.1-flash-unbound-q3_k_m'
+    model_id = 'hy4.1-flash-unbound-q8_0'
     vocab_size = 120832
 
     def fast(self, prompt, **options):
@@ -56,7 +56,7 @@ def dual(api, lines):
     filler = ''.join(f'Archive row {i}: ordinary paper and blue ink.\n' for i in range(lines))
     # Prompt ingestion can alternate between slots; the second stream may
     # wait for nearly both prefills even when both requests are processing.
-    deadline = 750 if lines else 120
+    deadline = 1050 if lines else 120
 
     def one(i):
         prompt = (f'The pass number for this record is {codes[i]}.\n' + filler +
