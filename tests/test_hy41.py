@@ -21,7 +21,7 @@ class Hy41(unittest.TestCase):
             args = P.argv(P.CASE, ep)
             for flag, value in [('--ctx-size', '2097152'), ('--kv-unified-per-slot', '1048576'),
                                 ('--parallel', '2'), ('--host', ep[0]), ('--port', str(ep[1])),
-                                ('--fit', 'off'), ('--cache-type-k', 'q8_0'), ('--cache-type-v', 'q8_0'),
+                                ('--fit', 'off'), ('--cache-type-k', 'q4_0'), ('--cache-type-v', 'q4_0'),
                                 ('-m', str(A.WEIGHTS / A.FIRST)), ('--ple', str(A.WEIGHTS / A.ENGRAM)),
                                 ('--mmproj', str(A.WEIGHTS / A.VISION)), ('--alias', P.PROFILE)]:
                 self.assertEqual(args.count(flag), 1)
@@ -39,43 +39,40 @@ class Hy41(unittest.TestCase):
             with self.assertRaises(SafetyError):
                 P.argv(case, ep)
 
-    def test_large_q8_startup_memory_guard(self):
-        limit = 118 * 1024**2
+    def test_engram_startup_memory_guard(self):
+        limit = 48 * 1024**2
         P.check_start_ram(f'MemAvailable: {limit} kB\n')
         for text in ('', f'MemFree: {limit} kB', f'MemAvailable: {limit-1} kB', f'MemAvailable: {limit} kB\n' * 2):
             with self.assertRaises(SafetyError):
                 P.check_start_ram(text)
 
-    def test_four_q8_shards_and_balanced_expert_sets(self):
-        self.assertEqual(P.PROFILE, 'hy4.1-flash-unbound-q8_0')
-        self.assertEqual(sum(size for size, _ in A.PINS.values()), 202183864800)
-        self.assertEqual(len(A.SHARDS), 4)
+    def test_iq2_shards_and_all_routed_experts_on_gpu(self):
+        self.assertEqual(P.PROFILE, 'hy4.1-flash-unbound-iq2_m')
+        self.assertNotIn('hy4.1-flash-unbound-q8_0', S.PREPARED_PROFILES)
+        self.assertEqual(sum(size for size, _ in A.PINS.values()), 92916048800)
+        self.assertEqual(len(A.SHARDS), 2)
         self.assertEqual(A.SHARDS[0], A.FIRST)
         for i, name in enumerate(A.SHARDS, 1):
-            self.assertTrue(name.endswith(f'-Q8_0-{i:05d}-of-00004.gguf'))
+            self.assertTrue(name.endswith(f'-IQ2_M-{i:05d}-of-00002.gguf'))
         self.assertTrue(A.VISION.endswith('-BF16.gguf'))
         self.assertTrue(A.ENGRAM.endswith('-IQ4_NL.gguf'))
         args = P.argv(P.CASE, P.LAN)
-        self.assertEqual(args[args.index('--tensor-split') + 1], '10,9,9,15')
+        self.assertEqual(args[args.index('--tensor-split') + 1], '10,11,11,11')
+        self.assertEqual(args[args.index('--gpu-layers') + 1], 'all')
+        self.assertEqual(args[args.index('--ubatch-size') + 1], '64')
         self.assertEqual(args[args.index('--load-mode') + 1], 'mmap')
         self.assertEqual(args[args.index('--lazy-mode') + 1], 'auto')
         self.assertIn('--no-repack', args)
-        table, *experts = args[args.index('--override-tensor') + 1].split(',')
+        self.assertEqual(args.count('--override-tensor'), 1)
+        table, override = args[args.index('--override-tensor') + 1].split(',')
         self.assertEqual(table, 'per_layer_token_embd=CPU')
-        self.assertTrue(all(x.endswith('=CPU') for x in experts))
-
-        def on_cpu(tensor):
-            return any(re.search(x[:-4], tensor) for x in experts)
-
-        gpu = []
-        for op in ('up', 'gate', 'down'):
-            cpu = {i for i in range(1, 42) if on_cpu(f'blk.{i}.ffn_{op}_exps.weight')}
-            self.assertEqual(cpu, set(P.HOST_BLOCKS) | ({40} if op == 'down' else set()))
-            gpu.extend(set(range(1, 42)) - cpu)
-        cuts = (1, 10, 19, 28, 42)
-        self.assertEqual([sum(a <= i < b for i in gpu) for a, b in zip(cuts, cuts[1:])], [6, 9, 9, 5])
-        self.assertFalse(on_cpu('blk.14.ffn_down_shexp.weight'))
-        self.assertFalse(on_cpu('blk.14.attn_output.weight'))
+        pattern, device = override.split('=')
+        self.assertEqual(device, 'CUDA1')
+        moved = [(i, op) for i in range(1, 42) for op in ('up', 'gate', 'down')
+                 if re.search(pattern, f'blk.{i}.ffn_{op}_exps.weight')]
+        self.assertEqual(moved, [(21, 'down')])
+        self.assertNotIn('--cpu-moe', args)
+        self.assertNotIn('--n-cpu-moe', args)
 
     def test_all_files_and_both_engine_sources_are_bound(self):
         self.assertEqual(set(A.PINS), {*A.SHARDS, A.VISION, A.ENGRAM})
@@ -125,7 +122,8 @@ class Hy41(unittest.TestCase):
             P.TRIAL_APPROVAL.unlink()
             load.return_value = normal
             self.assertEqual(M.llama_authorized(P), P.CASE)
-            for key in ('--ctx-size', '--kv-unified-per-slot', '--parallel', '--mmproj', '--ple'):
+            for key in ('--ctx-size', '--kv-unified-per-slot', '--parallel', '--mmproj', '--ple',
+                        '--override-tensor', '--tensor-split', '--cache-type-k', '--cache-type-v'):
                 bad = copy.deepcopy(normal)
                 bad['argv'][bad['argv'].index(key) + 1] = '1'
                 load.return_value = bad

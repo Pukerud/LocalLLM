@@ -35,7 +35,7 @@ int main(int argc, char ** argv) try {
     // Match common_params (the server), not the C API's full-size SWA default.
     cp.swa_full = false;
     cp.op_offload = false;
-    cp.type_k = cp.type_v = GGML_TYPE_Q8_0;
+    cp.type_k = cp.type_v = GGML_TYPE_Q4_0;
     cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
     std::unique_ptr<llama_context, decltype(&llama_free)> ctx(llama_init_from_model(model.get(), cp), llama_free);
     need(ctx && llama_n_ctx(ctx.get()) == 2*window, "Wrong pool");

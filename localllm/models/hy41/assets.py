@@ -11,16 +11,14 @@ from concurrent.futures import ThreadPoolExecutor
 REPOSITORY = 'nokeepai/Hy4.1-flash-Unbound-v1.0-GGUF'
 REVISION = '8d96ace875b6aa88e6a5e63922361092b8b846f7'
 WEIGHTS = Path('/home/user/.local/share/localllm-hy41-20261228/model')
-QUANT = 'Q8_0'
-SHARDS = tuple(f'Hy4.1-flash-Unbound-v1.0-{QUANT}-{i:05d}-of-00004.gguf' for i in range(1, 5))
+QUANT = 'IQ2_M'
+SHARDS = tuple(f'Hy4.1-flash-Unbound-v1.0-{QUANT}-{i:05d}-of-00002.gguf' for i in range(1, 3))
 FIRST = SHARDS[0]
 ENGRAM = 'Hy4.1-flash-Unbound-v1.0-engram-IQ4_NL.gguf'
 VISION = 'mmproj-Hy4.1-flash-Unbound-v1.0-BF16.gguf'
 PINS = {
-    FIRST: (43871064608, '7ec01c49cfe5337753d67b89bf304aec2e2db717e6b91527e37599870f60e24c'),
-    SHARDS[1]: (44126485184, 'feb466b828730136f5040f9b0b2bb0717165196a7b97811bf3d50c2a6561c0a8'),
-    SHARDS[2]: (44123748352, '05cbf27d35737f0513cafd618919f9e9158696827af5d9500e53127903fb93b3'),
-    SHARDS[3]: (33377334240, '88ef1485e40431efb9468b35f4a7f3600c2f2eec53eae8f5c008061196c59bea'),
+    FIRST: (44859181504, '38de11f77e4a9094848779d713abcbaf981bc65ed0827541e43c1fe88e7f514f'),
+    SHARDS[1]: (11371634880, '21dd80745fc486d942667a50cf27ce5dd6431658d3a14403e174d0c39cc587b3'),
     ENGRAM: (35640834624, 'd7a40ee13b084f8615b08327cb1ada0d5c25a22e5f24fb76ee6dfc7cd73ec77e'),
     VISION: (1044397792, '39f6ed11a8b809fc3d4fd08eaa41336993bd6bd7e89e884ea22fba9f10b5b646'),
 }
@@ -81,9 +79,9 @@ def main():
     if WEIGHTS.resolve() != WEIGHTS or WEIGHTS.stat().st_uid != 1000 or WEIGHTS.stat().st_mode & 0o077:
         raise SystemExit('Expected a private operator-owned model directory')
     missing = sum(size for name, (size, _) in PINS.items() if not (WEIGHTS / name).exists())
-    if shutil.disk_usage(WEIGHTS).free < missing + (16 << 30):
+    if shutil.disk_usage(WEIGHTS).free < missing + (128 << 30):
         raise SystemExit('Insufficient disk space; no models removed')
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=2) as pool:
         list(pool.map(fetch, PINS))
 
 

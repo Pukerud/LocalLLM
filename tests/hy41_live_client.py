@@ -12,7 +12,7 @@ from nano95_live_client import API, LAN, LOOP, http_controls, need, png, respons
 
 
 class Hy41(API):
-    model_id = 'hy4.1-flash-unbound-q8_0'
+    model_id = 'hy4.1-flash-unbound-iq2_m'
     vocab_size = 120832
 
     def fast(self, prompt, **options):

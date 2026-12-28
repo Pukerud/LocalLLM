@@ -381,7 +381,7 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     p.option(27, label, note, selected=selected, locked=not glimmer)
     selected = data['selected'] == HY41
     allowed = data.get('hy41_case') == Hy41.CASE
-    note = ('SELECTED / ' if selected else '') + f'{Hy41.SLOTS}x1M / vision / ' + ('Q8 KV' if allowed else 'LOCKED')
+    note = ('SELECTED / ' if selected else '') + f'{Hy41.SLOTS}x1M / vision / ' + ('Q4 KV' if allowed else 'LOCKED')
     p.option(28, f'Hy4.1-Flash Unbound 220B {Hy41.A.QUANT}', note, selected=selected, locked=not allowed)
     p.edge('mid')
     p.section('LOCAL HOSTING', 'manual session')
@@ -425,8 +425,8 @@ def details():
         quant, drafts, sampling = Glimmer.recipe(case)
         assistant = f'DFlash-2 Q4_K, {sampling}, up to {drafts} proposals' if drafts else 'off'
         print(f'       Target: {quant}; assistant: {assistant}.')
-    print(f'  [28] Hy4.1-Flash Unbound (uncensored): {Hy41.SLOTS} x {Hy41.CTX} native, Q8 KV, BF16 CPU vision.')
-    print(f'       llama.cpp {Hy41.COMMIT[:7]} tiled / 220B {Hy41.A.QUANT} + IQ4_NL Engram')
+    print(f'  [28] Hy4.1-Flash Unbound (uncensored): {Hy41.SLOTS} x {Hy41.CTX} native, {Hy41.KV_TYPE.upper()} KV, BF16 CPU vision.')
+    print(f'       llama.cpp {Hy41.COMMIT[:7]} tiled / 220B {Hy41.A.QUANT} + IQ4_NL Engram / GPU experts')
     print('       ' + (llama_authorized(Hy41) or 'LOCKED'))
     print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')

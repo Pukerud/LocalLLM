@@ -9,7 +9,7 @@ CURRENT_LINK="$CUSTOM_DIR/current"
 LOCK_FILE='/run/llm-hosting-profile-menu.lock'
 LLM_ROOT='/home/user/LocalLLM'
 PORTS=(8080 18080)
-PROFILES=(swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0166 qwen4-35b-a3b-heretic-q8 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored hy4.1-flash-unbound-q8_0)
+PROFILES=(swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0166 qwen4-35b-a3b-heretic-q8 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored hy4.1-flash-unbound-iq2_m)
 say() { printf '[llm-hosting-profile] %s\n' "$*"; }
 fail() { say "ERROR: $*" >&2; exit 1; }
 secure_root_dir() {
@@ -46,11 +46,11 @@ profile_label() {
             else
                 printf '%s' 'Unsloth V3.1 IQ4_XS - .66 / 512K YaRN2 / UI64K / LOCKED'
             fi ;;
-        hy4.1-flash-unbound-q8_0)
+        hy4.1-flash-unbound-iq2_m)
             if llama_permission "$1" normal-hive >/dev/null 2>&1; then
-                printf '%s' 'Hy4.1-Flash Unbound 220B Q8_0 - 2x1M / vision / AUTHORIZED'
+                printf '%s' 'Hy4.1-Flash Unbound 220B IQ2_M - 2x1M / vision / AUTHORIZED'
             else
-                printf '%s' 'Hy4.1-Flash Unbound 220B Q8_0 - LOCKED'
+                printf '%s' 'Hy4.1-Flash Unbound 220B IQ2_M - LOCKED'
             fi ;;
         muse-glimmer-1.5-30b-uncensored)
             if llama_permission "$1" normal-hive >/dev/null 2>&1; then
@@ -76,7 +76,7 @@ read_current_profile() {
     [[ -L "$CURRENT_LINK" ]] || return 1
     target="$(readlink -- "$CURRENT_LINK")"
     case "$target" in
-        profiles/swift15u-q8|profiles/iq3_s-sc117-abliterated-ple-q8-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166|profiles/qwen4-35b-a3b-heretic-q8|profiles/nemochonk-nano-95b-heretic-mxfp4|profiles/muse-glimmer-1.5-30b-uncensored|profiles/hy4.1-flash-unbound-q8_0) printf '%s' "${target#profiles/}" ;;
+        profiles/swift15u-q8|profiles/iq3_s-sc117-abliterated-ple-q8-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166|profiles/qwen4-35b-a3b-heretic-q8|profiles/nemochonk-nano-95b-heretic-mxfp4|profiles/muse-glimmer-1.5-30b-uncensored|profiles/hy4.1-flash-unbound-iq2_m) printf '%s' "${target#profiles/}" ;;
         *) return 1 ;;
     esac
 }
@@ -104,7 +104,7 @@ show_profiles() {
     printf ' [13] %s\n' "$(profile_label qwen4-35b-a3b-heretic-q8)"
     printf ' [14] %s\n' "$(profile_label nemochonk-nano-95b-heretic-mxfp4)"
     printf ' [15] %s\n' "$(profile_label muse-glimmer-1.5-30b-uncensored)"
-    printf ' [16] %s\n' "$(profile_label hy4.1-flash-unbound-q8_0)"
+    printf ' [16] %s\n' "$(profile_label hy4.1-flash-unbound-iq2_m)"
 }
 check_selected_profile_ready() {
     local effective="$1"
@@ -151,7 +151,7 @@ case "${1:-}" in
             13|qwen4-35b-a3b-heretic-q8) target=qwen4-35b-a3b-heretic-q8 ;;
             14|nemochonk-nano-95b-heretic-mxfp4) target=nemochonk-nano-95b-heretic-mxfp4 ;;
             15|muse-glimmer-1.5-30b-uncensored) target=muse-glimmer-1.5-30b-uncensored ;;
-            16|hy4.1-flash-unbound-q8_0) target=hy4.1-flash-unbound-q8_0 ;;
+            16|hy4.1-flash-unbound-iq2_m) target=hy4.1-flash-unbound-iq2_m ;;
             q|Q|'') exit 0 ;;
             *) fail 'invalid/retired selection; no files changed' ;;
         esac ;;
@@ -166,7 +166,7 @@ if [[ "$target" == unsloth-v31-iq4xs-q8-cvec-2slot-v0166 ]]; then
       /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import unsloth_v31_v0166_profile as C;C.authorize_activation()' || fail '.66 locked; no pointer/marker/process/service action'
 fi
 case "$target" in
-    nemochonk-nano-95b-heretic-mxfp4|muse-glimmer-1.5-30b-uncensored|hy4.1-flash-unbound-q8_0)
+    nemochonk-nano-95b-heretic-mxfp4|muse-glimmer-1.5-30b-uncensored|hy4.1-flash-unbound-iq2_m)
         llama_permission "$target" || fail "$target locked; no pointer/marker/process/service action" ;;
 esac
 [[ -d /run && ! -L /run && "$(stat -c '%u' /run)" == 0 ]] || fail 'unsafe /run'
