@@ -7,7 +7,7 @@ import time
 from localllm.hive import llama_files as files
 from localllm.hive.llama_files import checked_json, digest, need
 from localllm.layout import REPO, source_hashes
-from localllm.models.hy41 import assets as A
+from localllm.models.hy41 import assets as A, template
 
 PROFILE = 'hy4.1-flash-unbound-iq2_m'
 CASE = 'iq2m-q4kv-dual-gpu-experts'
@@ -18,6 +18,7 @@ ROOT = Path('/var/lib/localllm-hy41')
 RUNTIME = ROOT / 'runtime-5f73971-tiled'
 ENGINE = RUNTIME / 'llama-server'
 SEAL = ROOT / 'runtime.json'
+CHAT = ROOT / f'chat-{template.SHA256[:8]}.jinja'
 APPROVAL = ROOT / 'normal-hive.json'
 TRIAL_APPROVAL = ROOT / 'hive-commissioning.json'
 STATE = Path('/run/localllm-hy41')
@@ -30,7 +31,8 @@ CTX, SLOTS = 1048576, 2
 # to give CUDA2 room for flash-attention scratch. Only Engram is forced to CPU.
 PLACEMENT = r'per_layer_token_embd=CPU,blk\.21\.ffn_down_exps=CUDA1'
 POLICIES = ('localllm/models/hy41/profile.py', 'localllm/models/hy41/supervisor.py',
-            'localllm/models/hy41/assets.py', 'scripts/build_hy41.sh', 'scripts/hy41-pool.patch',
+            'localllm/models/hy41/assets.py', 'localllm/models/hy41/template.py',
+            'scripts/build_hy41.sh', 'scripts/hy41-pool.patch',
             'localllm/hive/llama_files.py', 'localllm/hive/llama_supervisor.py',
             'localllm/core/engine_safety.py', 'localllm/core/hosting_lifecycle.py',
             'localllm/hive/hive_profile_switch.py', 'localllm/strata/strata_v0213_activation.py',
@@ -56,7 +58,8 @@ def argv(case, endpoint):
             '--mmproj', str(A.WEIGHTS / A.VISION), '--no-mmproj-offload', '--image-max-tokens', '4096',
             '--alias', PROFILE, '--host', host, '--port', str(port),
             '--cors-origins', 'localhost' if endpoint == TRIAL else f'http://{host}:{port}',
-            '--no-ui-mcp-proxy', '--no-slots', '--metrics', '--jinja', '--reasoning-format', 'deepseek',
+            '--no-ui-mcp-proxy', '--no-slots', '--metrics', '--jinja',
+            '--chat-template-file', str(CHAT), '--reasoning-format', 'deepseek',
             '--temp', '0.9', '--top-p', '1', '--min-p', '0', '--top-k', '0', '--predict', '-1',
             '--fit', 'off', '--load-mode', 'mmap', '--lazy-mode', 'auto', '--no-repack',
             '--gpu-layers', 'all', '--split-mode', 'layer', '--tensor-split', '10,11,11,11',
@@ -76,7 +79,7 @@ def contract(*, expires=None):
     grant = {'schema': 1, 'phase': 'hive-commissioning' if trial else 'normal-hive', 'profile': PROFILE,
              'revision': A.REVISION, 'commit': COMMIT, 'case': CASE, 'argv': argv(CASE, TRIAL if trial else LAN),
              'runtime_seal_sha256': digest(SEAL), 'models': {k: list(v) for k, v in A.PINS.items()},
-             'policy_sha256': policies}
+             'chat_template_sha256': template.SHA256, 'policy_sha256': policies}
     if trial:
         need(type(expires) is int and 0 < expires - time.monotonic() <= 1800, 'HY4 commissioning deadline invalid')
         boot = Path('/proc/sys/kernel/random/boot_id').read_bytes()
@@ -103,6 +106,8 @@ def check_start_ram(meminfo):
 
 def preflight(*, offline=False, full=False, case=None):
     need(case in (None, CASE), 'HY4 preflight recipe differs')
+    need(files.checked_file(CHAT, 0).st_size < 65536 and digest(CHAT) == template.SHA256,
+         'HY4 chat template seal differs')
     if not offline:
         authorize_activation()
     need(checked_json(SEAL) == {'commit': COMMIT, 'patch': PATCH, 'sha256': files.runtime_hashes(RUNTIME)},

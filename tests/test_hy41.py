@@ -22,6 +22,7 @@ class Hy41(unittest.TestCase):
             for flag, value in [('--ctx-size', '2097152'), ('--kv-unified-per-slot', '1048576'),
                                 ('--parallel', '2'), ('--host', ep[0]), ('--port', str(ep[1])),
                                 ('--fit', 'off'), ('--cache-type-k', 'q4_0'), ('--cache-type-v', 'q4_0'),
+                                ('--chat-template-file', str(P.CHAT)), ('--reasoning-format', 'deepseek'),
                                 ('-m', str(A.WEIGHTS / A.FIRST)), ('--ple', str(A.WEIGHTS / A.ENGRAM)),
                                 ('--mmproj', str(A.WEIGHTS / A.VISION)), ('--alias', P.PROFILE)]:
                 self.assertEqual(args.count(flag), 1)
@@ -89,6 +90,26 @@ class Hy41(unittest.TestCase):
         self.assertTrue(set(P.POLICIES).issubset(c['policy_sha256']))
         self.assertIn('localllm/hive/llama_supervisor.py', c['policy_sha256'])
 
+    def test_off_adapter_is_pinned_and_does_not_replace_original(self):
+        import hashlib
+        key = b'tokenizer.chat_template'
+        source = b'original template'
+        marker = len(key).to_bytes(8, 'little') + key + (8).to_bytes(4, 'little')
+        header = b'GGUF' + marker + len(source).to_bytes(8, 'little') + source
+        with self.assertRaises(SafetyError):
+            P.template.derive(header)
+        with patch.object(P.template, 'SOURCE_SHA256', hashlib.sha256(source).hexdigest()), \
+                patch.object(P.template, 'SHA256', hashlib.sha256(P.template.PREFIX + source).hexdigest()):
+            self.assertEqual(P.template.derive(header + b'other'), P.template.PREFIX + source)
+            for malformed in (b'', header[:-1], header + marker, header[:-1] + b'x'):
+                with self.assertRaises(SafetyError):
+                    P.template.derive(malformed)
+        with patch.object(P.files, 'checked_file', return_value=Path(__file__).stat()), \
+                patch.object(P, 'digest', return_value='wrong'), patch.object(P.subprocess, 'run') as run:
+            with self.assertRaisesRegex(SafetyError, 'template seal'):
+                P.preflight(offline=True)
+            run.assert_not_called()
+
     def test_no_approval_no_inspection_and_no_handoff(self):
         self.assertEqual(S.prepared_profile_module(P.PROFILE), P)
         self.assertTrue(S.llama_handoff(P.PROFILE, 'profiles/' + M.QWEN4))
@@ -123,13 +144,13 @@ class Hy41(unittest.TestCase):
             load.return_value = normal
             self.assertEqual(M.llama_authorized(P), P.CASE)
             for key in ('--ctx-size', '--kv-unified-per-slot', '--parallel', '--mmproj', '--ple',
-                        '--override-tensor', '--tensor-split', '--cache-type-k', '--cache-type-v'):
+                        '--override-tensor', '--tensor-split', '--cache-type-k', '--cache-type-v', '--chat-template-file'):
                 bad = copy.deepcopy(normal)
                 bad['argv'][bad['argv'].index(key) + 1] = '1'
                 load.return_value = bad
                 with self.assertRaises(SafetyError):
                     P.authorize_activation()
-            for key in ('models', 'policy_sha256', 'runtime_seal_sha256', 'case'):
+            for key in ('models', 'policy_sha256', 'runtime_seal_sha256', 'chat_template_sha256', 'case'):
                 load.return_value = {**normal, key: None}
                 with self.assertRaises(SafetyError):
                     P.authorize_activation()
