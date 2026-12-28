@@ -53,7 +53,9 @@ def dual(api, lines):
     codes = [str(i * 10000000 + secrets.randbelow(10000000)) for i in (3, 7)]
     gate = threading.Barrier(2, timeout=8)
     filler = ''.join(f'Archive row {i}: ordinary paper and blue ink.\n' for i in range(lines))
-    deadline = 240 if lines else 90
+    # Prompt ingestion can alternate between slots; the second stream may
+    # wait for nearly both prefills even when both requests are processing.
+    deadline = 510 if lines else 90
 
     def one(i):
         prompt = (f'The pass number for this record is {codes[i]}.\n' + filler +
@@ -68,7 +70,8 @@ def dual(api, lines):
              t['predicted_n'] == result['usage']['completion_tokens'] and t['prompt_n'] >= 8 * lines,
              'Unexpected reuse, truncation or token accounting')
         return end - result['wall_s'] + result['ttft_s'], end, {
-            'input': t['prompt_n'], 'output': t['predicted_n'], 'decode_tok_s': t['predicted_per_second']}
+            'input': t['prompt_n'], 'output': t['predicted_n'], 'decode_tok_s': t['predicted_per_second'],
+            'ttft_s': result['ttft_s'], 'prefill_tok_s': t['prompt_per_second']}
 
     api.idle()
     peak = queued = 0

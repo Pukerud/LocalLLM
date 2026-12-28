@@ -26,7 +26,7 @@ class Hy41(unittest.TestCase):
                 self.assertEqual(args.count(flag), 1)
                 self.assertEqual(args[args.index(flag) + 1], value)
             for flag in ('--kv-unified', '--no-kv-unified-preempt', '--no-context-shift', '--no-slots',
-                         '--no-ui-mcp-proxy', '--no-mmproj-offload', '--metrics'):
+                         '--no-ui-mcp-proxy', '--no-mmproj-offload', '--no-op-offload', '--metrics'):
                 self.assertIn(flag, args)
             self.assertNotIn('*', args)
         self.assertEqual(P.LAN, ('192.168.1.69', 8080))

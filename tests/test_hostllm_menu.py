@@ -132,6 +132,17 @@ class Menu(unittest.TestCase):
             self.assertEqual(self.snapshot('unmanaged', profile)['api_state'], 'CHECK')
             self.assertEqual(self.snapshot('unmanaged', profile, docker='renter')['api_state'], 'CHECK')
 
+    def test_missing_legacy_files_mark_both_shortcuts_without_renumbering(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(M, 'DATA', Path(tmp)), \
+                patch.object(M.status.swift, 'model', return_value=Path(tmp) / 'absent'):
+            missing = M.missing_assets()
+        self.assertEqual(set(missing), {M.status.SWIFT, M.SC117.HIVE_PROFILE})
+        text = M.render_menu({**DATA, 'missing_assets': missing}, width=80)
+        self.assertEqual(text.count('MISSING FILES'), 2)
+        self.assertEqual(text.count('(missing)'), 2)
+        for n in (1, 7, 12, 18, 28):
+            self.assertIn(f'[{n}]', text)
+
     def test_hy41_selected_locked_and_active_are_separate(self):
         data = {**DATA, 'selected': M.HY41, 'hy41_case': None}
         for width in (32, 42, 80):

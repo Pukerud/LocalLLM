@@ -10,7 +10,7 @@ from localllm.layout import REPO, source_hashes
 from localllm.models.hy41 import assets as A
 
 PROFILE = 'hy4.1-flash-unbound-iq2_m'
-CASE = 'iq2m-q8kv-dual'
+CASE = 'iq2m-q8kv-dual-cpu-experts'
 COMMIT = '5f73971935fcf0c8a5fbd422d6423b9213c26948'
 PATCH = '475ac99f85665bbe9125379f6f693b1b1c0c2536835f71209ec14d7483574156'
 ROOT = Path('/var/lib/localllm-hy41')
@@ -57,11 +57,14 @@ def argv(case, endpoint):
             '--no-ui-mcp-proxy', '--no-slots', '--metrics', '--jinja', '--reasoning-format', 'deepseek',
             '--temp', '0.9', '--top-p', '1', '--min-p', '0', '--top-k', '0', '--predict', '-1',
             '--fit', 'off', '--gpu-layers', 'all', '--split-mode', 'layer', '--tensor-split', '10,11,11,11',
-            '--override-tensor', CPU_TENSORS,
+            # Otherwise the CUDA scheduler can move host expert operations back
+            # onto CUDA0 for >=32 rows, repeatedly staging weights over PCIe.
+            '--override-tensor', CPU_TENSORS, '--no-op-offload',
             '--ctx-size', str(ctx * SLOTS), '--parallel', str(SLOTS), '--kv-unified',
             '--kv-unified-per-slot', str(ctx), '--no-kv-unified-preempt', '--no-context-shift',
             '--flash-attn', 'on', '--cache-type-k', 'q8_0', '--cache-type-v', 'q8_0', '--cache-ram', '0',
-            '--batch-size', '512', '--ubatch-size', '64', '--threads', '6', '--threads-batch', '6',
+            '--no-cache-idle-slots', '--batch-size', '512', '--ubatch-size', '64',
+            '--threads', '6', '--threads-batch', '6',
             '--spec-type', 'none', '--no-warmup', '--log-colors', 'off']
 
 

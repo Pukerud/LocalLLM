@@ -16,7 +16,7 @@ import unicodedata
 from localllm.core.engine_safety import SafetyError, owner_home, proc, same_process
 from localllm.core import hosting_lifecycle as H
 from localllm.hive import switch_status as status
-from localllm.models.sc117 import sc117_q8_2slot_profile as SC117
+from localllm.models.sc117 import ple_q8_assets, sc117_q8_2slot_profile as SC117
 from localllm.qwen4 import qwen4_heretic_profile as Qwen4
 from localllm.models.glimmer import profile as Glimmer
 from localllm.models.hy41 import profile as Hy41
@@ -180,6 +180,13 @@ def api_activity(llama_live, *, endpoint=Nano95.LAN, strata_model=None):
     return {'requests': requests, 'connections': None if sockets is None else len(sockets.splitlines())}
 
 
+def missing_assets():
+    """Cheap absence hints only. Existing files still need exact launch preflight."""
+    required = {status.SWIFT: (status.swift.model(), status.swift.projector()),
+                SC117.HIVE_PROFILE: (ple_q8_assets.table_path(DATA),)}
+    return [key for key, paths in required.items() if not all(path.is_file() for path in paths)]
+
+
 def snapshot(active):
     containers = query(['docker', 'ps', '--format', '{{.ID}}'])
     if containers is None and os.geteuid() != 0:
@@ -219,6 +226,7 @@ def snapshot(active):
         api_state = 'CHECK'
     return {
         'active': active, 'running': running, 'selected': selected, 'api_state': api_state,
+        'missing_assets': missing_assets(),
         'api': api, 'glimmer_case': glimmer_authorized(), 'hy41_case': llama_authorized(Hy41),
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
@@ -342,11 +350,14 @@ def render_menu(data, *, width=80, color=False, unicode=True):
             p.row('  '.join(parts[i:i+per_row]))
     p.edge('mid')
     p.section('HIVE MODELS', 'confirm to switch')
-    choices = ((12, 'Swift 1.5 Uncensored Q8', 'default', 'swift15u-q8'),
-               (18, 'SC117 Q8 PLE', '.46 / trial', 'iq3_s-sc117-abliterated-ple-q8-2slot-v0146'))
+    missing = data.get('missing_assets', ())
+    choices = ((12, 'Swift 1.5 Uncensored Q8', 'default', status.SWIFT),
+               (18, 'SC117 Q8 PLE', '.46 / trial', SC117.HIVE_PROFILE))
     for number, label, note, key in choices:
         selected = data['selected'] == key
-        p.option(number, label, note + (' / SELECTED' if selected else ''), selected=selected)
+        if key in missing:
+            note = 'MISSING FILES'
+        p.option(number, label, note + (' / SELECTED' if selected else ''), selected=selected, locked=key in missing)
     native_ok = data.get('native66_authorized', False)
     native_selected = data['selected'] == NATIVE66
     native_note = ('SELECTED / ' if native_selected else '') + '.66 / 512K YaRN2 / UI64K / ' + ('TRIAL AUTHORIZED' if native_ok else 'LOCKED')
@@ -374,11 +385,15 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     p.option(28, 'Hy4.1-Flash Unbound IQ2_M', note, selected=selected, locked=not allowed)
     p.edge('mid')
     p.section('LOCAL HOSTING', 'manual session')
-    if p.width >= 70:
-        p.row(p.ink(' [1]', 'accent') + ' Swift 1.5 Uncensored Q8   ' + p.ink('[7]', 'accent') + ' SC117 Q8 PLE (.46)')
+    direct = []
+    for number, (_, label, _, key) in zip((1, 7), choices):
+        suffix = p.ink(' (missing)', 'warn') if key in missing else ''
+        direct.append(p.ink(f'[{number}]', 'accent') + ' ' + label + suffix)
+    if cells('   '.join(direct)) <= p.width - 6:
+        p.row('   '.join(direct))
     else:
-        p.row(p.ink(' [1]', 'accent') + ' Swift 1.5 Uncensored Q8')
-        p.row(p.ink(' [7]', 'accent') + ' SC117 Q8 PLE (.46)')
+        for choice in direct:
+            p.row(choice)
     p.edge('mid')
     if p.width >= 70:
         p.row(p.ink('[9]', 'accent') + ' Stop owned LLM  ' + p.ink('[10]', 'accent') + ' Update  ' + p.ink('[d]', 'accent') + ' Details  ' + p.ink('[11]', 'accent') + ' Exit')
