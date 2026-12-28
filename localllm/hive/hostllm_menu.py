@@ -19,6 +19,7 @@ from localllm.hive import switch_status as status
 from localllm.models.sc117 import sc117_q8_2slot_profile as SC117
 from localllm.qwen4 import qwen4_heretic_profile as Qwen4
 from localllm.models.glimmer import profile as Glimmer
+from localllm.models.hy41 import profile as Hy41
 from localllm.models.nano95 import profile as Nano95
 
 BASE = owner_home() / '.local/state/locallm-strata'
@@ -30,6 +31,8 @@ NATIVE66 = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166'
 QWEN4 = Qwen4.HIVE_PROFILE
 NANO95 = Nano95.PROFILE
 GLIMMER = Glimmer.PROFILE
+HY41 = Hy41.PROFILE
+LLAMA_NAMES = {NANO95: 'NemoChonk Heretic', GLIMMER: 'Muse Glimmer 1.5', HY41: 'Hy4.1-Flash Unbound'}
 PROFILES = {
     'swift15u-q8': 'Swift 1.5 Uncensored Q8',
     'iq3_s-sc117-abliterated-ple-q8-2slot-v0146': 'SC117 Q8 PLE / Strata 0.1.46',
@@ -40,6 +43,7 @@ PROFILES = {
     QWEN4: 'Qwen4-35B-A3B Heretic Q8 / native 1M',
     NANO95: 'NemoChonk Nano 95B Heretic MXFP4 / Pixtral',
     GLIMMER: f'Muse Glimmer 1.5 30B Uncensored / {Glimmer.SLOTS}x native 1M',
+    HY41: f'Hy4.1-Flash Unbound IQ2_M / {Hy41.SLOTS}x native 1M',
 }
 STATES = (
     ('unsloth-v31-iq4xs-q8-cvec-2slot-trial', 'unsloth-v31-iq4xs-q8-cvec-2slot', 'Unsloth V3.1 IQ4_XS / Strata 0.1.46'),
@@ -147,21 +151,20 @@ def qwen4_authorized():
         return None
 
 
-def nano95_authorized():
+def llama_authorized(policy):
     try:
-        from localllm.models.nano95 import profile as N
-        grant = N.authorize_activation()
-        return grant['proposals'] if grant['phase'] == 'normal-hive' else None
-    except (SafetyError, OSError, ValueError, KeyError, AttributeError):
+        grant = policy.authorize_activation()
+        return grant[policy.RECIPE_KEY] if grant['phase'] == 'normal-hive' else None
+    except (SafetyError, OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def nano95_authorized():
+    return llama_authorized(Nano95)
 
 
 def glimmer_authorized():
-    try:
-        grant = Glimmer.authorize_activation()
-        return grant['case'] if grant['phase'] == 'normal-hive' else None
-    except (SafetyError, OSError, ValueError, KeyError):
-        return None
+    return llama_authorized(Glimmer)
 
 
 def api_activity(llama_live, *, endpoint=Nano95.LAN, strata_model=None):
@@ -184,7 +187,7 @@ def snapshot(active):
     octa = query(['systemctl', 'is-active', 'osn.service'])
     selected = selected_profile()
     profile, running = live_strata() if active == 'strata' else (None, running_label(active))
-    if active == 'unmanaged' and selected in (NANO95, GLIMMER):
+    if active == 'unmanaged' and selected in LLAMA_NAMES:
         profile = selected
     elif active == 'qwen38':
         profile = status.SWIFT
@@ -199,8 +202,8 @@ def snapshot(active):
                 endpoint = want.endpoint
                 if want.version:
                     strata_model = want.model
-                elif profile in (NANO95, GLIMMER):
-                    running = 'Muse Glimmer 1.5 / llama.cpp' if profile == GLIMMER else 'NemoChonk Heretic / llama.cpp'
+                elif profile in LLAMA_NAMES:
+                    running = LLAMA_NAMES[profile] + ' / llama.cpp'
                     llama_live = True
             else:
                 api_state = 'NOT READY'
@@ -216,7 +219,7 @@ def snapshot(active):
         api_state = 'CHECK'
     return {
         'active': active, 'running': running, 'selected': selected, 'api_state': api_state,
-        'api': api, 'glimmer_case': glimmer_authorized(),
+        'api': api, 'glimmer_case': glimmer_authorized(), 'hy41_case': llama_authorized(Hy41),
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
@@ -285,6 +288,9 @@ class Paint:
         dot = '•' if self.unicode else '*'
         mark = dot if selected else ' '
         left = self.ink(f'{mark} [{number:>2}]', 'ok' if selected else 'accent') + ' ' + self.ink(label)
+        # Keep the lock visible even when an SSH terminal cannot fit the details.
+        if locked and cells(note) + 3 > self.width - 6:
+            note = ('SELECTED / ' if selected else '') + 'LOCKED'
         right = self.ink(note, 'warn' if locked else ('ok' if selected else 'muted'))
         if note and (self.width < 66 or cells(left) + cells(right) + 1 > self.width - 6):
             self.row(left)
@@ -335,7 +341,7 @@ def render_menu(data, *, width=80, color=False, unicode=True):
         for i in range(0, len(parts), per_row):
             p.row('  '.join(parts[i:i+per_row]))
     p.edge('mid')
-    p.section('HIVE MINERS', 'safe owned switch')
+    p.section('HIVE MODELS', 'confirm to switch')
     choices = ((12, 'Swift 1.5 Uncensored Q8', 'default', 'swift15u-q8'),
                (18, 'SC117 Q8 PLE', '.46 / trial', 'iq3_s-sc117-abliterated-ple-q8-2slot-v0146'))
     for number, label, note, key in choices:
@@ -362,8 +368,12 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     if glimmer:
         label += ' ' + Glimmer.recipe(glimmer)[0]
     p.option(27, label, note, selected=selected, locked=not glimmer)
-    p.row()
-    p.section('LOCAL HOSTING')
+    selected = data['selected'] == HY41
+    allowed = data.get('hy41_case') == Hy41.CASE
+    note = ('SELECTED / ' if selected else '') + f'{Hy41.SLOTS}x1M / vision / ' + ('Q8 KV' if allowed else 'LOCKED')
+    p.option(28, 'Hy4.1-Flash Unbound IQ2_M', note, selected=selected, locked=not allowed)
+    p.edge('mid')
+    p.section('LOCAL HOSTING', 'manual session')
     if p.width >= 70:
         p.row(p.ink(' [1]', 'accent') + ' Swift 1.5 Uncensored Q8   ' + p.ink('[7]', 'accent') + ' SC117 Q8 PLE (.46)')
     else:
@@ -375,9 +385,7 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     else:
         p.row(p.ink('[9]', 'accent') + ' Stop owned LLM  ' + p.ink('[10]', 'accent') + ' Update')
         p.row(p.ink('[d]', 'accent') + ' Details  ' + p.ink('[11]', 'accent') + ' Exit / q')
-    p.row(p.ink('Renters first. Admission stays on. Trusted, firewalled LAN only.', 'muted'))
-    if not qwen4_case:
-        p.row(p.ink('[25] Locked pending separate GPU qualification.', 'warn'))
+    p.row(p.ink('Admission stays on. Trusted, firewalled LAN only.', 'muted'))
     p.edge('bottom')
     return '\n'.join(p.lines)
 
@@ -386,13 +394,12 @@ def details():
     print('HostLLM / profile details (read-only)')
     print('  [1]/[12] Swift: llama.cpp, Q8_K_XL, BF16 vision, MTP, xhigh.')
     print('  [7]/[18] SC117: Strata .46, Q8 PLE, CPU vision, solo MTP; trial.')
-    print('  The older .46/.59 Unsloth menu numbers are retired; their files are retained.')
+    print('  [24] Unsloth V3.1 .66: 524288 per chat via YaRN2 (trained 262144); UI output 65536.')
+    print('       Separate long-context state; native state retained. API default unlimited.')
     print('  [25] Qwen4 Heretic Q8_0 / Q8 Engram / BF16 CPU vision / q4_lite.')
     print('       Native 1048576 per chat; no Flash-Next projection, draft substitution or state reuse.')
     qwen4_case=qwen4_authorized()
     print('       ' + (f'Exact Qwen4 recipe: {qwen4_case}; see bounded validation.' if qwen4_case else 'LOCKED pending real Qwen4 qualification.'))
-    print('  [24] .66: 524288 per chat via YaRN2 (trained262144); UI output65536.')
-    print('       Separate long-context state; native state retained. API default unlimited.')
     print('  [26] NemoChonk Nano 95B Heretic: native MXFP4 routed experts, Q8_0 dense, BF16 Pixtral.')
     print(f'       llama.cpp 752103e, {Nano95.SLOTS} x {Nano95.CTX} fixed, F16 KV, MTP off on LAN.')
     print('       Requires its own locally qualified exact root permission.')
@@ -403,9 +410,11 @@ def details():
         quant, drafts, sampling = Glimmer.recipe(case)
         assistant = f'DFlash-2 Q4_K, {sampling}, up to {drafts} proposals' if drafts else 'off'
         print(f'       Target: {quant}; assistant: {assistant}.')
+    print(f'  [28] Hy4.1-Flash Unbound (uncensored): {Hy41.SLOTS} x {Hy41.CTX} native, Q8 KV, BF16 CPU vision.')
+    print(f'       llama.cpp {Hy41.COMMIT[:7]} tiled / IQ2_M + IQ4_NL Engram / ' + (llama_authorized(Hy41) or 'LOCKED'))
     print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')
-    print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[24]/[25]/[26]/[27].')
+    print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[24]/[25]/[26]/[27]/[28].')
 
 
 def main():

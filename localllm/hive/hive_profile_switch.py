@@ -18,6 +18,7 @@ import time
 from localllm.core import hosting_lifecycle as hosting
 from localllm.core.engine_safety import SafetyError, command_output, docker_empty, proc, same_process
 from localllm.models.glimmer import profile as glimmer
+from localllm.models.hy41 import profile as hy41
 from localllm.models.nano95 import profile as nano95
 from localllm.models.sc117 import ple_q8_assets
 from localllm.models.sc117 import sc117_q8_2slot_profile as sc117_two
@@ -34,7 +35,7 @@ CUR_MINER = Path('/run/hive/cur_miner')
 JOURNAL = hosting.ROOT / 'hive-profile-switch.json'
 HERETIC_PROFILE = 'swift15-heretic-re'
 PROFILES = ('swift15u-q8', sc117_two.HIVE_PROFILE, v31.HIVE_PROFILE)
-LLAMA_PROFILES = {p.PROFILE: p for p in (nano95, glimmer)}
+LLAMA_PROFILES = {p.PROFILE: p for p in (nano95, glimmer, hy41)}
 PREPARED_PROFILES = (v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE, v3166.HIVE_PROFILE, q4h.HIVE_PROFILE, *LLAMA_PROFILES)
 RETIRED_MENU_PROFILES = (v31.HIVE_PROFILE, v3159.HIVE_PROFILE, v3159_tuned.HIVE_PROFILE)
 DEEPSEEK_PROFILE = 'deepseek41-abiray-iq2_xxs'  # retained historical recovery/readiness implementation only
@@ -751,6 +752,7 @@ def main():
     group.add_argument('--stop-owned-qwen4-heretic', action='store_true')
     group.add_argument('--stop-owned-nano95', action='store_true')
     group.add_argument('--stop-owned-glimmer', action='store_true')
+    group.add_argument('--stop-owned-hy41', action='store_true')
     args = parser.parse_args()
     if os.geteuid() != 0:
         parser.error('run through HostLLM or sudo')
@@ -775,6 +777,8 @@ def main():
                 stop_owned_v31(nano95.PROFILE)
             elif args.stop_owned_glimmer:
                 stop_owned_v31(glimmer.PROFILE)
+            elif args.stop_owned_hy41:
+                stop_owned_v31(hy41.PROFILE)
             elif args.recover:
                 restore(read_journal())
                 say('Previous miner/OctaSpace state restored.')

@@ -35,15 +35,16 @@ class SwitchTransaction(unittest.TestCase):
   S.switch_profile(TARGET)
   self.assertEqual(os.readlink(self.current),'profiles/'+TARGET);self.assertTrue(self.miner);self.assertEqual(self.service,'active')
   self.assertEqual([x[1] for x in self.events],['stop','--apply-hive-profile','start']);self.assertFalse(self.journal.exists());self.assertFalse(self.stop.exists())
- def test_guarded_glimmer_to_qwen_and_back_use_one_stock_restart_per_change(self):
-  glimmer,qwen=S.glimmer.PROFILE,S.q4h.HIVE_PROFILE
+ def test_verified_llama_handoffs_use_one_stock_restart_per_change(self):
+  glimmer,qwen,hy41=S.glimmer.PROFILE,S.q4h.HIVE_PROFILE,S.hy41.PROFILE
   self.current.unlink();self.current.symlink_to('profiles/'+glimmer)
   self.execute.side_effect=lambda args,timeout=180:self.command(args[args.index(S.hosting.MINER):] if S.hosting.MINER in args else args,timeout)
   with mock.patch.object(S.glimmer,'authorize_activation'),mock.patch.object(S.q4h,'authorize_activation'), \
+       mock.patch.object(S.hy41,'authorize_activation'), \
        mock.patch('localllm.strata.strata_v0213_activation.hardware'),mock.patch('localllm.qwen4.qwen4_release_compare.stock_screen'), \
        mock.patch.object(S,'llama_marker',return_value=[1,2,3,4]),mock.patch.object(S.hosting,'active_api_connections',return_value=''), \
        mock.patch.object(S,'llama_owned_idle',return_value=self.wrappers[10]) as proof:
-   for source,target in ((glimmer,qwen),(qwen,glimmer)):
+   for source,target in ((glimmer,qwen),(qwen,glimmer),(glimmer,hy41),(hy41,qwen),(qwen,hy41)):
     self.events.clear();proof.reset_mock()
     S.switch_profile(target)
     self.assertEqual(proof.call_args_list,[mock.call('profiles/'+source,self.wrappers)]*2)

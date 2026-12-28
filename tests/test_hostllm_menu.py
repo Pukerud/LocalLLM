@@ -41,7 +41,7 @@ class Menu(unittest.TestCase):
     def test_all_stable_ids_and_clear_lock_are_visible(self):
         for width in (54, 80, 92):
             text = M.render_menu(DATA, width=width, color=False, unicode=False)
-            for n in (1, 7, 9, 10, 11, 12, 18, 24, 25, 26, 27):
+            for n in (1, 7, 9, 10, 11, 12, 18, 24, 25, 26, 27, 28):
                 self.assertIn(f'[{n}]', text)
             for n in (21,22,23):
                 self.assertNotIn(f'[{n}]', text)
@@ -123,7 +123,7 @@ class Menu(unittest.TestCase):
             return data
 
     def test_llama_api_badge_is_display_only_and_requires_matching_live_metrics(self):
-        for profile in (M.GLIMMER, M.NANO95):
+        for profile in (M.GLIMMER, M.NANO95, M.HY41):
             data = self.snapshot('unmanaged', profile, metrics='llamacpp:requests_processing 0\nllamacpp:requests_deferred 0')
             text = M.render_menu(data, color=False, unicode=False)
             self.assertIn('API LIVE', text)
@@ -131,6 +131,19 @@ class Menu(unittest.TestCase):
             self.assertEqual(data['active'], 'unmanaged')
             self.assertEqual(self.snapshot('unmanaged', profile)['api_state'], 'CHECK')
             self.assertEqual(self.snapshot('unmanaged', profile, docker='renter')['api_state'], 'CHECK')
+
+    def test_hy41_selected_locked_and_active_are_separate(self):
+        data = {**DATA, 'selected': M.HY41, 'hy41_case': None}
+        for width in (32, 42, 80):
+            row = M.render_menu(data, width=width).split('[28]', 1)[1]
+            self.assertIn('SELECTED', row)
+            self.assertIn('LOCKED', row)
+        data['hy41_case'] = M.Hy41.CASE
+        row = M.render_menu(data).split('[28]', 1)[1]
+        self.assertIn('SELECTED / 2x1M / vision / Q8 KV', row)
+        self.assertNotIn('LOCKED', row)
+        live = self.snapshot('unmanaged', M.HY41, metrics='llamacpp:requests_processing 0\nllamacpp:requests_deferred 0')
+        self.assertEqual(live['running'], 'Hy4.1-Flash Unbound / llama.cpp')
 
     def test_qwen_versioned_and_legacy_state_require_the_actual_process(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(M, 'BASE', Path(tmp)):
