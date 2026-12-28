@@ -1,0 +1,124 @@
+{
+  "date_utc": "2026-12-28",
+  "profile": "hy4.1-flash-unbound-iq2_m",
+  "case": "iq2m-q4kv-dual-gpu-experts",
+  "placement_commit": "0068a76e29f2bfa96204be4ab9f44c4e333a505b",
+  "template_and_client_commit": "feac64171e529c2c77c183ad8c66c9d64edc1052",
+  "llama_cpp": "5f73971935fcf0c8a5fbd422d6423b9213c26948",
+  "indexer_patch_sha256": "475ac99f85665bbe9125379f6f693b1b1c0c2536835f71209ec14d7483574156",
+  "chat_template_sha256": "61fc74543432c190f570cbcdbc09079893ba7022ca7a52f8a851f351725636a3",
+  "checkpoint": {
+    "repository": "nokeepai/Hy4.1-flash-Unbound-v1.0-GGUF",
+    "revision": "8d96ace875b6aa88e6a5e63922361092b8b846f7",
+    "iq2_m_shard_bytes": [44859181504, 11371634880],
+    "retained_engram_iq4_nl_bytes": 35640834624,
+    "retained_projector_bf16_bytes": 1044397792,
+    "total_asset_bytes": 92916048800,
+    "verified_files_on_disk": 4,
+    "retired_q8_0_shards": 4,
+    "retired_q8_0_backbone_bytes": 165498632384,
+    "net_asset_bytes_saved": 109267816000,
+    "disk_free_gib_rounded": 223,
+    "new_intake_reserve_gib": 128
+  },
+  "placement": {
+    "gpu_model": "RTX 3090",
+    "pci_order": [0, 1, 3, 2],
+    "layer_split_weights": [10, 11, 11, 11],
+    "block_21_down_logical_cuda": 1,
+    "routed_projections_cuda": 123,
+    "routed_projections_cpu": 0,
+    "cpu_engram_and_vision": true,
+    "startup_ram_floor_gib": 48
+  },
+  "context": {
+    "native": 1048576, "slots": 2, "per_slot_limit": 1048576,
+    "unified_q4_0_kv_positions": 2097152,
+    "offline_mla_and_indexer_both_full_ranges_and_independent_release": true,
+    "full_window_inference_tested": false,
+    "largest_live_pair_input_tokens": [7092, 7092]
+  },
+  "offline": {
+    "gpu_hidden_no_alloc_host_mib": {"weights": 87609, "context": 11247, "compute": 1090},
+    "pinned_engine_default_high_and_explicit_no_think_prompt_parity": true,
+    "wsl_unittest": {"run": 708, "skipped": 6, "failed": 0},
+    "shell_suites_passed": 8,
+    "worker_targeted_unittest_including_overlap": {"run": 94, "skipped": 1, "failed": 0}
+  },
+  "q8_reference": {
+    "file": "hy41-flash-unbound-q8-20261228.json",
+    "warm_lan_runs": 1,
+    "solo_decode_tok_s": 8.126, "solo_ttft_s": 3.182, "solo_prefill_tok_s": 14.27, "solo_wall_s": 18.812,
+    "paired_decode_each_tok_s": 5.023, "paired_combined_wall_tok_s": 8.855,
+    "uncached_loopback_pair_completion_s": 470.034
+  },
+  "initial_iq2_m_before_off_adapter": {
+    "lan_runs": 3,
+    "solo_decode_tok_s": [38.134, 38.210, 38.690], "solo_ttft_s": [0.233, 0.210, 0.264],
+    "paired_combined_wall_tok_s": [62.627, 64.244, 63.919],
+    "uncached_loopback_pair": {
+      "input_tokens": [7092, 7092], "output_tokens": [24, 24],
+      "correct_isolated_streams": 2, "peak_processing": 2, "peak_deferred": 0,
+      "ttft_s": [17.062, 30.340], "engine_total_s": [30.654, 31.076],
+      "prefill_tok_s": [415.895, 233.830], "decode_tok_s_including_stalls": [1.691, 30.812], "overlap_s": 0.325
+    },
+    "separate_lan_followup": {
+      "turns_correct": 2, "prompt_tokens": [7038, 7062], "cached_tokens": [13, 7041],
+      "ttft_s": [14.6651, 0.2203], "wall_s": [14.7652, 0.3157], "included_in_speed_samples": false
+    },
+    "sampled_resources": {
+      "loopback": {"samples": 25, "span_s": 37.05, "min_free_gpu_mib_by_index": [4786, 4536, 4618, 4375], "peak_gpu_c": 69, "peak_file_plus_anon_rss_mib": 8915, "process_reads_mib": 10},
+      "lan": {"samples": 104, "span_s": 159.28, "min_free_gpu_mib_by_index": [4786, 4536, 4618, 4375], "peak_gpu_c": 69, "peak_file_plus_anon_rss_mib": 10939, "process_reads_mib": 4}
+    }
+  },
+  "final_loopback": {
+    "foreign_origin_and_host_rejected": true, "off_integer": 221, "off_output_tokens": 2,
+    "default_integer": 63, "separate_reasoning": true, "swapped_color_order_correct": true,
+    "short_pair_overlap_s": 0.655, "solo_decode_tok_s": 38.971, "paired_combined_wall_tok_s": 63.667,
+    "uncached_retrieval_pair": {
+      "input_tokens": [7092, 7092], "output_tokens": [24, 24], "truncated": false,
+      "correct_isolated_streams": 2, "peak_processing": 2, "peak_deferred": 0,
+      "ttft_s": [16.115, 29.579], "engine_total_s_excluding_scheduling_wait": [29.881, 17.140],
+      "prefill_tok_s": [440.318, 432.202], "decode_tok_s_including_stalls": [1.670, 31.454],
+      "overlap_s": 0.311, "pair_finish_s_approx_from_last_ttft_plus_decode": 30.31
+    }
+  },
+  "normal_hive_lan": {
+    "verified_ready_utc": "20:52:25", "uid": 1000, "exclusive_stock_hive_owner": true, "all_four_gpus": true,
+    "no_key": true, "foreign_origin_rejected": true, "effort_prompt_parity": true,
+    "streamed_integer": 63, "separate_reasoning": true, "swapped_color_order_correct": true,
+    "chrome_chat": {
+      "off": {"http": 200, "integer": 221, "output_tokens": 2, "reasoning": false},
+      "high": {"http": 200, "integer": 221, "output_tokens": 58, "reasoning": true}
+    },
+    "concurrent_images": {
+      "input_tokens": [201, 201], "peak_processing": 2, "peak_deferred": 0,
+      "correct_color_shape_and_five_digits": 2, "wall_s": [5.40, 5.40]
+    },
+    "short_pair": {"input_tokens": [52, 52], "output_tokens": [24, 24], "correct_isolated_streams": 2, "peak_processing": 2, "peak_deferred": 0, "overlap_s": 0.635},
+    "speed": {
+      "runs": 3, "temperature": 0, "seed": 921, "effort": "no_think", "cache_n": 0, "ignore_eos": true,
+      "output_tokens_per_stream": 128,
+      "solo": {
+        "input_tokens": 45, "decode_tok_s": [39.003, 39.238, 39.048], "prefill_tok_s": [217.128, 139.066, 218.438],
+        "ttft_s": [0.223, 0.339, 0.222], "wall_s": [3.479, 3.576, 3.474]
+      },
+      "paired": {
+        "input_tokens": [45, 47], "peak_processing_each_run": 2, "peak_deferred": 0,
+        "decode_tok_s": [[34.705, 34.708], [34.744, 34.745], [34.934, 34.935]],
+        "prefill_tok_s": [[162.539, 169.468], [165.084, 172.270], [164.892, 172.124]],
+        "ttft_s": [[0.279, 0.280], [0.275, 0.275], [0.277, 0.277]],
+        "wall_s": [[3.939, 3.940], [3.931, 3.931], [3.913, 3.912]],
+        "overlap_s": [3.659, 3.655, 3.635], "combined_wall_tok_s": [64.981, 65.122, 65.420]
+      },
+      "median_vs_q8": {
+        "solo_decode_speedup": 4.805, "solo_first_token_speedup": 14.269,
+        "paired_combined_wall_speedup": 7.354, "target_solo_tok_s": 812.6, "target_met": false
+      }
+    }
+  },
+  "handoff": {
+    "commissioning_owned_stop_verified": true, "admission_active": true,
+    "temporary_permission_or_listener_remaining": false, "lease_or_switch_journal_remaining": false
+  }
+}

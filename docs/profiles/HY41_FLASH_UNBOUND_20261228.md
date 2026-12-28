@@ -1,4 +1,6 @@
-# Hy4.1-Flash Unbound 220B · 28 December 2026
+# Hy4.1-Flash Unbound 220B · Q8_0 baseline · 28 December 2026
+
+> **Retired later the same day.** The Q8_0 shards, approval and menu bundle were removed. The configuration, commands and results below describe the earlier deployment at `b7e3875`, not the current service. See [IQ2_M with GPU experts](HY41_FLASH_UNBOUND_SPEED_20261228.md) for the replacement and new API ID.
 
 **HostLLM [28] · Hive selector [16] · `hy4.1-flash-unbound-q8_0`**
 
@@ -17,7 +19,7 @@ The operator selected [Hy4.1-Flash Unbound v1.0 Q8_0](https://huggingface.co/nok
 | BF16 SigLIP2 projector (`--mmproj`) | 1,044,397,792 |
 | **Total model assets** | **202,183,864,800 (188.30 GiB)** |
 
-[Asset pins](../../localllm/models/hy41/assets.py) include the revision, exact filenames, lengths and SHA-256 hashes. Do not combine projectors or tables from different conversions. All six files passed SHA-256 verification at intake and again from disk. Cleanup removed only the obsolete HY4 IQ2_M shards (56.23 GB), unfinished Q3_K_M downloads (58.84 GB) and their inactive menu bundles. The shared Engram and projector were reused. Free disk after intake: 143 GiB.
+[Asset pins](https://github.com/Pukerud/LocalLLM/blob/b7e3875efe6418deccb022c0dcca24a4e34c17f0/localllm/models/hy41/assets.py) include the revision, exact filenames, lengths and SHA-256 hashes. Do not combine projectors or tables from different conversions. All six files passed SHA-256 verification at intake and again from disk. Cleanup removed only the obsolete HY4 IQ2_M shards (56.23 GB), unfinished Q3_K_M downloads (58.84 GB) and their inactive menu bundles. The shared Engram and projector were reused. Free disk after intake: 143 GiB.
 
 ## Serving
 
@@ -35,15 +37,15 @@ curl -sS http://192.168.1.69:8080/v1/chat/completions \
 
 - The [isolated build](../../scripts/build_hy41.sh) pins llama.cpp `5f73971935fcf0c8a5fbd422d6423b9213c26948`, CUDA 12.9 / SM86 and the b13759 UI. Peer copies and NCCL are disabled. Other profiles keep their engines. The sealed binaries use `$ORIGIN` for their runtime libraries.
 - The [indexer patch](../../scripts/hy41-pool.patch) processes independent groups of 32,768 pools, then joins them in order **before** RoPE and global top-k. It does not shorten attention or change the set of eligible keys. The [CPU GGML parity check](../../tests/hy41_pool_parity.py) returned identical, finite values at 129, 32,768, 32,769 and 65,539 pools. In an initial no-allocation sizing comparison, projected CPU compute buffers fell from 4,450 to 1,090 MiB. These are estimates, not measured VRAM savings.
-- The [recipe](../../localllm/models/hy41/profile.py) uses four 24 GiB RTX 3090s in PCI order 0/1/3/2, layer split 10/9/9/15. The GPUs carry 6/9/9/5 routed projection tensors, each 1,224 MiB. Blocks 2–8, 12–17, 21–26 and 28–39 use CPU routed experts, as does the down projection of block 40. Placement does not prune experts. `--no-op-offload` avoids staging the CPU tensors back over PCIe during prefill.
+- The [recipe](https://github.com/Pukerud/LocalLLM/blob/b7e3875efe6418deccb022c0dcca24a4e34c17f0/localllm/models/hy41/profile.py) uses four 24 GiB RTX 3090s in PCI order 0/1/3/2, layer split 10/9/9/15. The GPUs carry 6/9/9/5 routed projection tensors, each 1,224 MiB. Blocks 2–8, 12–17, 21–26 and 28–39 use CPU routed experts, as does the down projection of block 40. Placement does not prune experts. `--no-op-offload` avoids staging the CPU tensors back over PCIe during prefill.
 - This model **does not fit entirely in VRAM**. The host has about 125 GiB of system RAM and no swap. The supervisor requires 118 GiB available at startup. The host's 94 routed projection tensors alone occupy 115,056 MiB when resident. Use file-backed mappings without repacking and read Engram rows on demand from NVMe. This is a capacity-first setup; repeated disk faults or memory pressure can severely reduce throughput. Vision uses the CPU (4,096 image-token ceiling). Batch/microbatch 512/64; six CPU threads.
 - HY4 uses unified KV for multiple sequences. `--ctx-size 2097152 --parallel 2 --kv-unified --kv-unified-per-slot 1048576 --no-kv-unified-preempt --no-context-shift` reserves enough positions for **two native windows**, not one split in half. K and V are Q8_0. The engine's startup warning compares the **pool** with the trained window; the server limits **each slot** to the trained window. Input, image tokens, reasoning and output count toward this limit.
 
 ## Validation and limits
 
-The [allocator test](../../tests/hy41_capacity.cpp) uses the pinned runtime with GPUs hidden, model allocation disabled and the server's sliding-window policy. It interleaves two sequences through the actual batch and cache allocator. It checks the full-attention and indexer ranges for both sequences and releases one without changing the other. This is **not** a two-million-token inference run.
+The [allocator test](https://github.com/Pukerud/LocalLLM/blob/b7e3875efe6418deccb022c0dcca24a4e34c17f0/tests/hy41_capacity.cpp) uses the pinned runtime with GPUs hidden, model allocation disabled and the server's sliding-window policy. It interleaves two sequences through the actual batch and cache allocator. It checks the full-attention and indexer ranges for both sequences and releases one without changing the other. This is **not** a two-million-token inference run.
 
-The [live client](../../tests/hy41_live_client.py) checks HTTP controls, streamed arithmetic, reversed image pairs and two independent random records. Only run it against a separately verified, idle instance. The tests below used no API key or prompt reuse. See [sanitized measurements](../../results/hy41-flash-unbound-q8-20261228.json).
+The [live client](https://github.com/Pukerud/LocalLLM/blob/b7e3875efe6418deccb022c0dcca24a4e34c17f0/tests/hy41_live_client.py) checks HTTP controls, streamed arithmetic, reversed image pairs and two independent random records. Only run it against a separately verified, idle instance. The tests below used no API key or prompt reuse. See [sanitized measurements](../../results/hy41-flash-unbound-q8-20261228.json).
 
 | Test | Result |
 |---|---|
