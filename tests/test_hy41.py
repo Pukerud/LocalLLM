@@ -1,6 +1,7 @@
 """Offline HY4 contract and menu checks. No service or network access."""
 import copy
 from pathlib import Path
+import re
 import sys
 import tempfile
 import time
@@ -37,6 +38,26 @@ class Hy41(unittest.TestCase):
         for case, ep in ((P.CASE, ('0.0.0.0', 8080)), ('single', P.LAN)):
             with self.assertRaises(SafetyError):
                 P.argv(case, ep)
+
+    def test_compact_q3_pack_and_balanced_expert_sets(self):
+        self.assertEqual(P.PROFILE, 'hy4.1-flash-unbound-q3_k_m')
+        self.assertEqual(sum(size for size, _ in A.PINS.values()), 115235265088)
+        for i, name in enumerate((A.FIRST, A.SECOND), 1):
+            self.assertTrue(name.endswith(f'-NKQ-Q3_K_M-{i:05d}-of-00002.gguf'))
+        self.assertTrue(A.VISION.endswith('-BF16.gguf'))
+        self.assertTrue(A.ENGRAM.endswith('-IQ4_NL.gguf'))
+        args = P.argv(P.CASE, P.LAN)
+        self.assertEqual(args[args.index('--tensor-split') + 1], '10,11,11,11')
+        table, experts = args[args.index('--override-tensor') + 1].split(',')
+        self.assertEqual(table, 'per_layer_token_embd=CPU')
+        self.assertTrue(experts.endswith('=CPU'))
+        for op in ('up', 'gate', 'down'):
+            cpu = {i for i in range(1, 42) if re.search(experts[:-4], f'blk.{i}.ffn_{op}_exps.weight')}
+            self.assertEqual(cpu, set(P.HOST_BLOCKS))
+            cuts = (1, 10, 21, 32, 42)
+            self.assertEqual([len(set(range(a, b)) - cpu) for a, b in zip(cuts, cuts[1:])], [4, 6, 5, 5])
+        self.assertIsNone(re.search(experts[:-4], 'blk.14.ffn_down_shexp.weight'))
+        self.assertIsNone(re.search(experts[:-4], 'blk.14.attn_output.weight'))
 
     def test_all_files_and_both_engine_sources_are_bound(self):
         self.assertEqual(set(A.PINS), {A.FIRST, A.SECOND, A.VISION, A.ENGRAM})

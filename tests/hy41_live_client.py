@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 import secrets
+import sys
 import threading
 import time
 
@@ -11,7 +12,7 @@ from nano95_live_client import API, LAN, LOOP, http_controls, need, png, respons
 
 
 class Hy41(API):
-    model_id = 'hy4.1-flash-unbound-iq2_m'
+    model_id = 'hy4.1-flash-unbound-q3_k_m'
     vocab_size = 120832
 
     def fast(self, prompt, **options):
@@ -55,7 +56,7 @@ def dual(api, lines):
     filler = ''.join(f'Archive row {i}: ordinary paper and blue ink.\n' for i in range(lines))
     # Prompt ingestion can alternate between slots; the second stream may
     # wait for nearly both prefills even when both requests are processing.
-    deadline = 510 if lines else 90
+    deadline = 750 if lines else 120
 
     def one(i):
         prompt = (f'The pass number for this record is {codes[i]}.\n' + filler +
@@ -99,6 +100,7 @@ def main():
     report = {'endpoint': args.endpoint, 'model': api.model_id, 'slots': 2, 'context_per_slot': 1048576,
               'features': features(api), 'dual': dual(api, 0)}
     if args.long:
+        print('Short checks passed: ' + json.dumps(report, allow_nan=False), file=sys.stderr, flush=True)
         report['retrieval'] = dual(api, 640)
     api.idle()
     print(json.dumps(report, indent=2, allow_nan=False))

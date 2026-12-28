@@ -9,8 +9,8 @@ from localllm.hive.llama_files import checked_json, digest, need
 from localllm.layout import REPO, source_hashes
 from localllm.models.hy41 import assets as A
 
-PROFILE = 'hy4.1-flash-unbound-iq2_m'
-CASE = 'iq2m-q8kv-dual-cpu-experts'
+PROFILE = 'hy4.1-flash-unbound-q3_k_m'
+CASE = 'nkq-q3km-q8kv-dual'
 COMMIT = '5f73971935fcf0c8a5fbd422d6423b9213c26948'
 PATCH = '475ac99f85665bbe9125379f6f693b1b1c0c2536835f71209ec14d7483574156'
 ROOT = Path('/var/lib/localllm-hy41')
@@ -24,9 +24,11 @@ TOKEN_KEY = 'HOSTLLM_HY41_LAUNCH_ID'
 RECIPE_KEY = 'case'
 LAN, TRIAL = ('192.168.1.69', 8080), ('127.0.0.1', 18080)
 CTX, SLOTS = 1048576, 2
-# Keep the large lookup table and selected routed experts on the host. The split
-# puts four full-attention layers on CUDA0 but just two on CUDA1 (PCI order 0/1/3/2).
-CPU_TENSORS = r'per_layer_token_embd=CPU,blk\.(2|3|4|14|15|22|23|24|35|36|37)\.ffn_(up|gate|down)_exps=CPU'
+# With 4/2/3/3 full-attention layers on the GPUs in PCI order 0/1/3/2,
+# leave 4/6/5/5 routed expert sets there. All 41 sets still run in full.
+HOST_BLOCKS = (*range(2, 7), *range(14, 19), *range(22, 28), *range(35, 40))
+CPU_TENSORS = (r'per_layer_token_embd=CPU,blk\.(' + '|'.join(map(str, HOST_BLOCKS)) +
+               r')\.ffn_(up|gate|down)_exps=CPU')
 POLICIES = ('localllm/models/hy41/profile.py', 'localllm/models/hy41/supervisor.py',
             'localllm/models/hy41/assets.py', 'scripts/build_hy41.sh', 'scripts/hy41-pool.patch',
             'localllm/hive/llama_files.py', 'localllm/hive/llama_supervisor.py',
@@ -56,7 +58,8 @@ def argv(case, endpoint):
             '--cors-origins', 'localhost' if endpoint == TRIAL else f'http://{host}:{port}',
             '--no-ui-mcp-proxy', '--no-slots', '--metrics', '--jinja', '--reasoning-format', 'deepseek',
             '--temp', '0.9', '--top-p', '1', '--min-p', '0', '--top-k', '0', '--predict', '-1',
-            '--fit', 'off', '--gpu-layers', 'all', '--split-mode', 'layer', '--tensor-split', '10,11,11,11',
+            '--fit', 'off', '--load-mode', 'mmap', '--lazy-mode', 'auto',
+            '--gpu-layers', 'all', '--split-mode', 'layer', '--tensor-split', '10,11,11,11',
             # Otherwise the CUDA scheduler can move host expert operations back
             # onto CUDA0 for >=32 rows, repeatedly staging weights over PCIe.
             '--override-tensor', CPU_TENSORS, '--no-op-offload',
