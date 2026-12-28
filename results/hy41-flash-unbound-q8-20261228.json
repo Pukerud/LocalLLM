@@ -105,7 +105,15 @@
       "miner_stop_utc": "19:34:57",
       "server_clean_exit": true,
       "container_observed": true,
-      "normal_permission_and_selection_preserved": true
+      "normal_permission_and_selection_preserved": true,
+      "automatic_hive_return_api_ready_utc": "19:47:09",
+      "new_hive_owner_verified": true,
+      "key_free_lan_streamed_integer": 63,
+      "swapped_color_order_correct": true,
+      "isolated_streams_correct": 2,
+      "peak_processing": 2,
+      "peak_deferred": 0,
+      "decode_overlap_s": 4.583
     },
     "temporary_permission_or_listener_remaining": false,
     "lease_or_switch_journal_remaining": false
