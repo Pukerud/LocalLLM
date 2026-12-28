@@ -10,13 +10,15 @@ From the repository checkout, run the menu as the regular operator:
 ./HostLLM.sh
 ```
 
+Use **[28]** (low **[16]**) for [Hy4.1-Flash Unbound 220B](../docs/profiles/HY41_FLASH_UNBOUND_20261228.md). This is the **202.18 GB Q8_0** pack including IQ4_NL Engram and BF16 CPU vision. The two slots each have a 1,048,576-position limit within a 2,097,152-position unified pool. The API model ID is `hy4.1-flash-unbound-q8_0`. The commissioning endpoint on loopback is not a LAN permission.
+
 Use **[27]** (low **[15]**) for [Muse Glimmer 1.5 30B Uncensored Q8_0](../docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) with two independent native 1M slots, BF16 vision and `xhigh` reasoning, **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for [NemoChonk Nano 95B Heretic](../docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) with two fixed 524,288-position F16 slots and no MTP. [9] requests an owned stop, [d] shows details, and [11] exits.
 
 ### Switching a running Hive miner
 
-1. Let requests finish and close clients. **Docker clear** is not the same as an idle API. The menu shows port-8080 connections plus running/queued requests on Strata, Glimmer and NemoChonk.
+1. Let requests finish and close clients. **Docker clear** is not the same as an idle API. The menu shows port-8080 connections plus running/queued requests on Strata, Glimmer, Hy4.1 and NemoChonk.
 2. Select the new number and confirm with `y` (Enter cancels). HostLLM waits up to 60 seconds for clients to disconnect naturally before invoking the guarded switch **once**. It never forces a client off. A rental, changed listener or failed safety check can still block the switch.
-3. Wait for **API READY**. **SELECTED** is the next-start pointer and **VERIFIED** is a profile approval. Neither means the new model has loaded. Qwen4 can take several minutes to verify weights and start. The foreground check reports elapsed time and verifies the model, context, serving slots and, for Strata, the engine version. It runs after releasing the launch lock, without sending a chat request.
+3. Wait for **API READY**. **SELECTED** is the next-start pointer and **VERIFIED** is a profile approval. Neither means the new model has loaded. Hy4.1 and Qwen4 can take several minutes to verify weights and start. The foreground check reports elapsed time and verifies the model, context, serving slots and, for Strata, the engine version. It runs after releasing the launch lock, without sending a chat request.
 
 Selecting the same profile checks the API without stopping or reloading anything. **API LIVE** on the dashboard means the API responds with the expected configuration; it does not prove ownership or idleness. If an operator left Hive stopped, a selection does not start it. If the run changes or readiness times out (15 minutes), check the Hive miner log and refresh the menu. There is no background retry. Cancelling the readiness display does not cancel a completed selection or stop the new miner.
 
@@ -42,6 +44,6 @@ Keep the checkout at `/home/user/LocalLLM` on the target worker. Prepare runtime
 
 For Glimmer, **[d] Details** distinguishes the target precision from the DFlash-2 assistant. The Q4_K assistant proposes tokens; the Q8_0 target verifies them. The recipe name and quantization reflect the exact local permission, not a request parameter. Selecting the same menu number does not reload it. For the two-slot profile, `/props` should show `total_slots: 2` and `default_generation_settings.n_ctx: 1048576`. The two slots share compute, not a 1M context pool. No client-side slot selection is needed.
 
-Serve only on a **trusted, firewalled LAN**. The selected engine normally owns port 8080 and the API uses `/v1`. Glimmer and NemoChonk run on separate pinned llama.cpp builds, not Strata, and use `/props` plus Prometheus `/metrics` for monitoring. Key-free access is intentional. Preserve the runtime's existing Host/Origin checks and any deliberately configured optional authentication. For this NemoChonk build, the upstream Host-only DNS-rebinding check is loopback-specific; it is not a LAN Host allowlist. Retired profile IDs are not reused, and archived run records are not start or stop authority.
+Serve only on a **trusted, firewalled LAN**. The selected engine normally owns port 8080 and the API uses `/v1`. Glimmer, Hy4.1 and NemoChonk run on separate pinned llama.cpp builds, not Strata, and use `/props` plus Prometheus `/metrics` for monitoring. Key-free access is intentional. Preserve the runtime's existing Host/Origin checks and any deliberately configured optional authentication. For these NemoChonk and Hy4.1 builds, the upstream Host-only DNS-rebinding check is loopback-specific; it is not a LAN Host allowlist. Retired profile IDs are not reused, and archived run records are not start or stop authority.
 
 [Back to LocalLLM](../README.md) · [Documentation & archive](../docs/README.md)

@@ -1,0 +1,113 @@
+{
+  "date_utc": "2026-12-28",
+  "profile": "hy4.1-flash-unbound-q8_0",
+  "case": "q8-q8kv-dual",
+  "profile_commit": "3d699b552e128430cf82711ebf9d3a1b6ec62190",
+  "llama_cpp": "5f73971935fcf0c8a5fbd422d6423b9213c26948",
+  "indexer_patch_sha256": "475ac99f85665bbe9125379f6f693b1b1c0c2536835f71209ec14d7483574156",
+  "checkpoint": {
+    "repository": "nokeepai/Hy4.1-flash-Unbound-v1.0-GGUF",
+    "revision": "8d96ace875b6aa88e6a5e63922361092b8b846f7",
+    "backbone_q8_0_shards": 4,
+    "backbone_bytes": 165498632384,
+    "engram_iq4_nl_bytes": 35640834624,
+    "projector_bf16_bytes": 1044397792,
+    "total_asset_bytes": 202183864800,
+    "verified_files_on_download": 6,
+    "verified_files_on_disk": 6
+  },
+  "context": {
+    "native": 1048576,
+    "slots": 2,
+    "per_slot_limit": 1048576,
+    "unified_q8_0_kv_positions": 2097152,
+    "offline_mla_and_indexer_both_full_ranges_and_independent_release": true,
+    "full_window_inference_tested": false,
+    "largest_live_pair_input_tokens": [7092, 7092]
+  },
+  "offline": {
+    "pool_parity_byte_identical_finite_at": [129, 32768, 32769, 65539],
+    "q8_no_alloc_host_mib": {"weights": 191815, "context": 21242, "compute": 1090},
+    "wsl_unittest": {"run": 707, "skipped": 6, "failed": 0},
+    "shell_suites_passed": 8,
+    "worker_targeted_unittest_including_overlap": {"run": 93, "skipped": 1, "failed": 0}
+  },
+  "loopback": {
+    "foreign_origin_and_host_rejected": true,
+    "streamed_integer": 63,
+    "separate_reasoning": true,
+    "swapped_color_order_correct": true,
+    "short_pair": {
+      "input_tokens": [52, 52], "output_tokens": [24, 24],
+      "isolated_streams_correct": 2, "peak_processing": 2, "peak_deferred": 0,
+      "decode_tok_s": [4.782, 4.782], "overlap_s": 4.809
+    },
+    "uncached_retrieval_pair_in_first_token_order": {
+      "input_tokens": [7092, 7092], "output_tokens": [24, 24],
+      "isolated_streams_correct": 2, "peak_processing": 2, "peak_deferred": 0,
+      "ttft_s": [275.028, 466.555], "engine_total_s": [468.333, 470.034],
+      "prefill_tok_s": [25.787, 15.201], "decode_tok_s_including_stalls": [0.119, 6.597],
+      "overlap_s": 1.786, "truncated": false
+    }
+  },
+  "normal_hive_lan": {
+    "api_ready_utc": "19:27:52",
+    "uid": 1000,
+    "exclusive_stock_hive_owner": true,
+    "all_four_gpus": true,
+    "no_key": true,
+    "foreign_origin_rejected": true,
+    "chrome_chat_integer": 221,
+    "streamed_integer": 63,
+    "separate_reasoning": true,
+    "swapped_color_order_correct": true,
+    "concurrent_images": {
+      "input_tokens": [201, 201], "peak_processing": 2, "peak_deferred": 0,
+      "correct_color_shape_and_five_digits": 2, "wall_s": [25.46, 25.59]
+    },
+    "first_short_pair": {
+      "input_tokens": [52, 52], "output_tokens": [24, 24],
+      "isolated_streams_correct": 2, "peak_processing": 2, "peak_deferred": 0,
+      "decode_tok_s": [4.620, 4.840], "ttft_s": [7.489, 7.837], "overlap_s": 4.669
+    },
+    "warm_short_pair": {
+      "input_tokens": [52, 52], "output_tokens": [24, 24],
+      "isolated_streams_correct": 2, "peak_processing": 2, "peak_deferred": 0,
+      "decode_tok_s": [6.704, 6.704], "ttft_s": [3.450, 3.450], "overlap_s": 3.415
+    },
+    "warm_128_no_think_ignore_eos": {
+      "solo": {"input_tokens": 45, "ttft_s": 3.182, "decode_tok_s": 8.126, "wall_s": 18.812},
+      "paired": {
+        "input_tokens": [45, 47], "peak_processing": 2, "peak_deferred": 0,
+        "ttft_s": [3.625, 3.625], "decode_tok_s": [5.023, 5.023], "overlap_s": 25.283,
+        "wall_s": [28.911, 28.908], "combined_including_prefill_tok_s": 8.855
+      }
+    }
+  },
+  "sampled_resources": {
+    "loopback": {
+      "samples": 179, "span_s": 542.27, "min_free_gpu_mib_by_index": [4738, 4756, 5008, 4751],
+      "peak_gpu_c": 63, "peak_file_plus_anon_rss_mib": 113406,
+      "process_reads_mib": 102728, "process_reads_last_20_intervals_mib": 196
+    },
+    "lan": {
+      "samples": 90, "span_s": 271.67, "min_free_gpu_mib_by_index": [4732, 4752, 5008, 4749],
+      "peak_gpu_c": 62, "peak_file_plus_anon_rss_mib": 114305,
+      "process_reads_mib": 67857, "process_reads_last_20_intervals_mib": 272
+    }
+  },
+  "handoff": {
+    "trial_owned_stop_verified": true,
+    "duplicate_empty_bootstrap_shells_resolved": 2,
+    "stock_supervision_started_normal_server": true,
+    "admission_active": true,
+    "post_test_rental": {
+      "miner_stop_utc": "19:34:57",
+      "server_clean_exit": true,
+      "container_observed": true,
+      "normal_permission_and_selection_preserved": true
+    },
+    "temporary_permission_or_listener_remaining": false,
+    "lease_or_switch_journal_remaining": false
+  }
+}
