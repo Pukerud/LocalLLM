@@ -53,7 +53,11 @@ static void init() {
 }
 
 static Rows project(int id, const std::atomic<bool>* stop = nullptr) {
-#ifdef GSQ_WIDE
+#ifdef GSQ_LABEL_SHAPE
+    // Actual post-resize CPU input from the printed-label fixture. The
+    // generated pixels and weights remain synthetic: no learned OCR here.
+    const int w = 448, h = 320;
+#elif defined(GSQ_WIDE)
     const int w = id ? 160 : 128, h = 128;
 #else
     const int w = id ? 96 : 64, h = 64;
@@ -79,6 +83,10 @@ int main() {
     check(getuid() == 1000 && geteuid() == 1000 && getenv("CUDA_VISIBLE_DEVICES") &&
           !*getenv("CUDA_VISIBLE_DEVICES") && getenv("NVIDIA_VISIBLE_DEVICES") &&
           std::string(getenv("NVIDIA_VISIBLE_DEVICES")) == "void");
+#ifdef GSQ_SEED_ONLY
+    init();
+    return 0;
+#endif
 #ifdef ASYNC_GSQ
     std::atomic<bool> keep{false}, cancel{false};
     auto a = std::async(std::launch::async, project, 0, &keep);
