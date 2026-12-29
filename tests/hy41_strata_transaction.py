@@ -159,6 +159,19 @@ def quality():
         with Image.open(BytesIO(base64.b64decode(url.split(',')[1])), formats=('PNG',)) as image:
             image.load()
             require(image.size == (448, 336) and image.getpixel((224, 120))[0] == (240 if circle else 5), 'bad OCR input')
+    import hive_trial
+    require(tests.check_label('green triangle 01234', ('green', 'triangle'), '01234'), 'expected exact OCR')
+    try:
+        tests.check_label('private red triangle 99999', ('green', 'triangle'), '01234')
+    except tests.LabelMismatch as exc:
+        tag, detail = hive_trial.refusal(m.ProbeFailure(json.dumps([[20], exc.flags])))
+        require(tag == 'hold' and detail == {'lines': [], 'probe': [20], 'label': [False, True, False]},
+                'unexpected client detail')
+    else:
+        raise RuntimeError('wrong label accepted')
+    for bad in (([0], []), ([False], []), ([1], ['secret', 1, True])):
+        with refused():
+            m.ProbeFailure(json.dumps(bad))
     print('QUALITY_CLIENT_OK: invalid replies refused, no raw output, synthetic shape and digit PNG checks')
 
 

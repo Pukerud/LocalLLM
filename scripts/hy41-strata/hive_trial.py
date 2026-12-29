@@ -134,6 +134,8 @@ def refusal(exc):
     detail = {'lines': [f.lineno for f in traceback.extract_tb(exc.__traceback__)[-6:]]}
     if type(exc) is SchedulerError:
         detail.update(idle=exc.idle, scheduler=exc.counters)
+    if type(exc) is m.ProbeFailure:
+        detail.update(probe=exc.lines, label=exc.label)
     need(m.numeric_report(detail), 'invalid refusal')
     return ['hold', detail]
 

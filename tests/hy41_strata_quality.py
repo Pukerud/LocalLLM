@@ -10,10 +10,9 @@ import os
 import re
 import secrets
 import socket
-import struct
+import sys
 import threading
-import time
-import zlib
+import traceback
 
 from hy41_strata_bench import TrialAPI, handoff, sample
 from llama_balance_client import correct, tasks
@@ -23,27 +22,34 @@ MODES = ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', '
 
 
 def label(code, circle):
-    """Independent shape and OCR probe. No external fonts, downloaded images or Pillow in the client."""
-    glyphs = ('0e11111111110e', '040c040404040e', '0e11010204081f', '1e01010e01011e', '02060a121f0202',
-              '1f10101e01011e', '0e10101e11110e', '1f010204080808', '0e11110e11110e', '0e11110f01010e')
-    def block(name, data):
-        return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
-    pixels = bytearray()
-    for y in range(336):
-        pixels.append(0)
-        for x in range(448):
-            inside = ((x - 224) ** 2 + (y - 120) ** 2 < 102 ** 2) if circle else (
-                20 <= y <= 225 and abs(x - 224) * 5 <= (y - 20) * 3)
-            color = (b'\xf0\x08\x12' if circle else b'\x05\x93\x22') if inside else b'\xff' * 3
-            if 79 <= x < 379 and 245 <= y < 315:
-                i, col = divmod((x - 79) // 10, 6)
-                row = bytes.fromhex(glyphs[int(code[i])])[(y - 245) // 10]
-                if col < 5 and row & (16 >> col):
-                    color = bytes(3)
-            pixels.extend(color)
-    raw = (b'\x89PNG\r\n\x1a\n' + block(b'IHDR', struct.pack('>IIBBBBB', 448, 336, 8, 2, 0, 0, 0)) +
-           block(b'IDAT', zlib.compress(pixels)) + block(b'IEND', b''))
-    return 'data:image/png;base64,' + base64.b64encode(raw).decode('ascii')
+    """Use printed numerals as in the LAN test, not enlarged 5x7 pixel art."""
+    from io import BytesIO
+    from PIL import Image, ImageDraw, ImageFont
+    need(re.fullmatch('[0-9]{5}', code), 'Expected a five-digit challenge')
+    im = Image.new('RGB', (448, 336), 'white')
+    draw = ImageDraw.Draw(im)
+    if circle:
+        draw.ellipse((122, 18, 326, 222), fill=(240, 8, 18))
+    else:
+        draw.polygon([(224, 20), (101, 225), (347, 225)], fill=(5, 147, 34))
+    # Embedded in the already pinned private Pillow wheel. No host font lookup.
+    draw.text((224, 278), code, font=ImageFont.load_default(size=88), anchor='mm', fill='black', stroke_width=1)
+    buf = BytesIO()
+    im.save(buf, format='PNG')
+    return 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode('ascii')
+
+
+class LabelMismatch(RuntimeError):
+    def __init__(self, flags):
+        super().__init__('Image answer mismatch')
+        self.flags = flags
+
+
+def check_label(text, expected, code):
+    flags = [word in text.lower() for word in expected] + [re.findall(r'\d+', text) == [code]]
+    if not all(flags):
+        raise LabelMismatch(flags)
+    return True
 
 
 def image(url, question):
@@ -126,9 +132,10 @@ def exercise(mode, guard, *, chunk=32):
             code = str((60000 if circle else 10000) + secrets.randbelow(30000))
             expected = ('red', 'circle') if circle else ('green', 'triangle')
             question = 'Identify the filled shape, its color and the digits printed below it. Output only the color, shape and number in English.'
-            return off(image(label(code, circle), question), lambda text: re.findall(r'\d+', text) == [code] and
-                       all(t in text.lower() for t in expected), 100)
-        return run(test(False), test(True))
+            return off(image(label(code, circle), question), lambda text: check_label(text, expected, code), 100)
+        result = run(test(False), test(True))
+        need(result['peak'] == 2, 'Missing simultaneous vision activity')
+        return result
     if mode == 'mixed':
         q = 'Name the two solid colors from left to right. Return only two English color words.'
         return run(essay, off(image(png('blue', 'red'), q), lambda t: re.findall(r'\b(blue|red)\b', t.lower()) == ['blue', 'red']))
@@ -177,5 +184,17 @@ def private_client(fd, mode, chunk):
         def guard(idle):
             channel.sendall(b'idle' if idle else b'busy')
             return json.loads(channel.recv(2048))
-        data = exercise(mode, guard, chunk=chunk)
+        try:
+            if mode == 'vision' and sys.flags.isolated:
+                from trial_frontend import DEPENDENCIES
+                from dependencies import DEP_PIN, inventory
+                need(inventory(handoff.candidate.manifest(DEPENDENCIES)) == DEP_PIN, 'wrong private image dependency')
+                sys.path.insert(0, str(DEPENDENCIES))
+            data = exercise(mode, guard, chunk=chunk)
+        except Exception as exc:
+            # No exception messages, filenames, prompt text, codes or replies cross this boundary.
+            detail = [f.lineno for f in traceback.extract_tb(exc.__traceback__)[-6:]]
+            flags = exc.flags if type(exc) is LabelMismatch else []
+            channel.sendall(b'failed ' + json.dumps([detail, flags]).encode('ascii'))
+            raise
         channel.sendall(b'report ' + json.dumps(data, allow_nan=False).encode('ascii'))

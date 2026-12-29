@@ -499,12 +499,24 @@ def measure(policy, guard, mode):
             child.wait(timeout=3)
 
 
+class ProbeFailure(E.SafetyError):
+    def __init__(self, payload):
+        lines, label = json.loads(payload)
+        need(type(lines) is list and 0 < len(lines) <= 6 and all(type(n) is int and 0 < n < 100000 for n in lines)
+             and type(label) is list and len(label) in (0, 3) and all(type(v) is bool for v in label),
+             'invalid refusal details')
+        super().__init__('trial probe failed')
+        self.lines, self.label = lines, label
+
+
 def receive(policy, guard, mode, child, a, deadline, states):
     with a:
         a.settimeout(2)
         while True:
             need(time.monotonic() < deadline, 'trial measurement timeout')
             msg = a.recv(16385) if select.select([a], [], [], 1)[0] else None
+            if msg is not None and msg.startswith(b'failed ') and len(msg) < 128:
+                raise ProbeFailure(msg[7:])
             if msg is not None and msg.startswith(b'report '):
                 need(len(msg) <= 16384 and child.wait(timeout=4) == 0, 'truncated or failed measurement')
                 report = json.loads(msg[7:])
