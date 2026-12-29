@@ -53,7 +53,7 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
     handler = server.make_handler(svc)
     httpd = SimpleNamespace(server_address=('127.0.0.1', 18080), svc=svc)
 
-    def request(path='/v1/models', obj=None, headers=None, expected=200):
+    def request(path='/v1/models', obj=None, headers=None, expected=200, *, normal=None):
         # A private connected socket pair exercises HTTP parsing, not a TCP bind.
         a, b = socket.socketpair()
         a.settimeout(6)
@@ -62,7 +62,10 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
         conn.sock = a
         def run():
             with b:
-                handler(b, ('127.0.0.1', 12345), httpd)
+                if normal is None:
+                    handler(b, ('127.0.0.1', 12345), httpd)
+                else:
+                    normal.handler(b, ('192.168.1.42', 12345), normal)
         with ThreadPoolExecutor(1) as pool:
             job = pool.submit(run)
             try:
@@ -206,6 +209,9 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
         require(max(a[1], b[1]) < min(a[-2], b[-2]) and {t['gsq']['slot'] for t in (x, y)} == {0, 1} and
                 min(t['gsq']['overlap_steps'] for t in (x, y)) > 0, 'serialized SSE or native delivery')
         require(not any(engine.slot_busy) and not list(pics.glob('*.dsi')), 'retained slot or image file')
+    from hy41_strata_monitor import check as check_monitor
+    with patch.object(server.Vision, 'load'), patch.object(server.Vision, 'download'):
+        check_monitor(svc, request)
     print('CPU_HANDLER_OK: private socket pairs; Host, Origin, High/Off, 4096 limit, dual text, dual DSI1 and mixed SSE')
     # Exercise the same bounded comparison client as a future loopback trial.
     # Even if the client changes, no socket may connect to a real listener.
