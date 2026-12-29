@@ -1,5 +1,13 @@
 // Synthetic CPU rows, compiled identically against baseline and candidate.
+#ifdef GSQ_LINK_OBJECT
+#include "strata/hy4flash_gguf/sampler.hpp"
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#else
 #include "sampler.cpp"
+#endif
 #include <limits>
 #include <random>
 #include <stdexcept>
