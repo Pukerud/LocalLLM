@@ -601,7 +601,11 @@ s.main()
             try:
                 deadline = time.monotonic() + 12
                 while time.monotonic() < deadline:
-                    if launcher.health(port):
+                    # /health is available as soon as the fake HTTP server binds.
+                    # Wait for the actual foreground launcher's version/slot check
+                    # too, or our external stop races its initial /v1/status GET.
+                    if (launcher.health(port) and
+                            'Strata model loaded and API ready:' in (root / 'driver.log').read_text()):
                         break
                     if driver_proc.poll() is not None:
                         self.fail((root / 'driver.log').read_text())
