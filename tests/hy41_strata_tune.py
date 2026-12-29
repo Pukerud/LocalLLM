@@ -23,10 +23,13 @@ def variant(native, dest, files, change):
         sp.run(args + options, cwd=dest, check=True, timeout=10)
 
 
-def observe(exe, chunk, short, *, both=False):
+def observe(exe, chunk, short, *, both=False, skew=0):
     lengths = [7092, 7092]
     caps = [24, 24]
-    if not both:
+    if both:
+        # Model admission jitter deterministically as a gap in remaining work.
+        lengths[short] -= skew * chunk
+    else:
         lengths[short], caps[short] = 45, 128
     prompts = [','.join([tag]*n) for tag, n in zip(('31', '41'), lengths)]
     requests = [f'BGEN {i} {caps[i]} {prompts[i]}' for i in (0, 1)]
@@ -45,6 +48,9 @@ def observe(exe, chunk, short, *, both=False):
                     got[slot] += 1
                 else:
                     require(f[:4] == ['BDONE', str(slot), str(caps[slot]), 'length'], 'missing final sample')
+                    if both:
+                        stats = dict(field.split('=', 1) for field in f[5:])
+                        require(int(stats['gsq_overlap']) > 0, 'lost paired retrieval decode overlap')
                     done.add(slot)
             require(got == caps, 'incomplete output')
         trace.seek(0)
@@ -86,9 +92,12 @@ def scheduler(tree):
             old_reads, _, _ = observe(baseline, chunk, 0, both=True)
             new_reads, _, _ = observe(candidate, chunk, 0, both=True)
             want = (7092 + chunk - 1) // chunk
-            require(old_reads == [want, want] and all(want <= n <= want+2 for n in new_reads), 'unexpected paired passes')
+            require(old_reads == new_reads == [want, want], 'unexpected paired passes')
             print('MOCK_PAIRED', chunk, 'prompt steps', old_reads, new_reads)
             for short in (0, 1):
+                skewed, _, _ = observe(candidate, chunk, short, both=True, skew=8)
+                require(skewed[short] == want - 8 and skewed[1-short] == want, 'extra passes in the read tail')
+                print('MOCK_STAGGERED_OVERLAP', chunk, 'short slot', short, 'prompt steps', skewed)
                 _, old, _ = observe(baseline, chunk, short)
                 _, new, longest = observe(candidate, chunk, short)
                 require(old >= min(126, want-2) and 31 <= new <= 32 and longest <= 4,
