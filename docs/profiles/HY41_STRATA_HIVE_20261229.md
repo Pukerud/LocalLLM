@@ -1,6 +1,6 @@
 # HY4.1-Flash on Strata under Hive · 29 December 2026
 
-**Not serving.** At 20:32:47 UTC both API ports were closed. Hive was running the selected, locked [28]/[16] profile. OctaSpace admission was active. No trial permission, pause lease, switch journal, client, inference process, GPU job or running container was found. This is a dated inspection, not permission to start anything.
+**Historical hold, superseded by the [successful printed OCR trial and normal Strata LAN service](HY41_STRATA_LAN_20261229.md).** At 20:32:47 UTC both API ports were closed. Hive was running the selected, locked [28]/[16] profile. OctaSpace admission was active. No trial permission, pause lease, switch journal, client, inference process, GPU job or running container was found. This is a dated inspection, not permission to start anything.
 
 [Numeric evidence](../../results/hy41-strata-hive-20261229.json) · [Worker revision](https://github.com/Pukerud/LocalLLM/commit/a66e2f9d74e8b8eff44c5178e568945f5a714206) · [Offline revision](https://github.com/Pukerud/LocalLLM/commit/51b2ff26c1eef188ac97eb5411a2fc6952b00a3e) · [First trial](HY41_STRATA_GPU_20261229.md)
 
@@ -38,6 +38,6 @@ The [revised scheduler](../../scripts/hy41-strata/gsq_dual.inc) owns the validat
 
 For offline reproduction use the [isolated toolchain](HY41_STRATA_PREP_20261229.md#reproducing-the-offline-checks), the original worker revision's patched source in a separate tree, and a fresh build of the offline revision. `tests/hy41_strata_vision.py` takes the old tree, new tree, new review package, merged header and pinned **sparse** projector metadata in that order. Never run this fixture on the worker.
 
-## Next decision
+## Decision at the time
 
-The new package is **not installed or GPU-qualified**. Preserve the installed predecessor. A separately reviewed source update and add-only installation must verify the new controller and package, current-boot health, rental state, API idleness, stock ancestry and retained approvals. Recheck the inactive worker and receive-only handshake before any newly authorized trial. Keep admission active; do not use the historical standalone path. Require a fresh full audit, all seven real groups in one run before capped samples, at least 4,096 MiB free per GPU, 24,576 MiB available RAM, 128 GiB disk free and 0 < temperature < 79 °C. Normal LAN operation is a separate decision.
+At this inspection the new package was **not installed or GPU-qualified**. Preserve the installed predecessor. A separately reviewed source update and add-only installation must verify the new controller and package, current-boot health, rental state, API idleness, stock ancestry and retained approvals. Recheck the inactive worker and receive-only handshake before any newly authorized trial. Keep admission active; do not use the historical standalone path. Require a fresh full audit, all seven real groups in one run before capped samples, at least 4,096 MiB free per GPU, 24,576 MiB available RAM, 128 GiB disk free and 0 < temperature < 79 °C. Normal LAN operation is a separate decision.

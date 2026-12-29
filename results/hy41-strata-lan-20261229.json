@@ -1,0 +1,92 @@
+{
+  "date_utc": "2026-12-29",
+  "profile": "hy4.1-flash-gsq-rco-q3_k_s-gcsa",
+  "previous_snapshot": "hy41-strata-hive-20261229.json",
+  "engine": "custom Strata 0.2.45 / 0.1.97",
+  "upstream": "233fe3b3d56092434d36943ce7128b102cda3534",
+  "release": {
+    "installed_alongside_predecessor_utc": "20:59:46",
+    "inventory_sha256": "1f1905f4142afd15f1b737f52b0c8efabfd8828f4d31289bc991a46bbbe1e8a3",
+    "native_sha256": "218addc8b34334db2e6dc8c2056e4f5cb028dea90da5fdcdcb1aef15561ea70b",
+    "model_bytes": 198353767200,
+    "gpus": 4, "trunks": 1, "expert_slots": 20992,
+    "kv": "q4_0", "resident_positions": 65536, "contexts": [1048576, 1048576],
+    "chunk": 32, "cpu_vision": true, "draft": false,
+    "earlier_async_vision_hold_utc": "21:05:24", "earlier_async_failure_cause": null
+  },
+  "loopback": {
+    "commit": "c19b4ed3533542ce6c84130bc36c3595b72dc5e0",
+    "controller_files": 116,
+    "controller_sha256": "4a94fe38e089b89d29afd6f3ebc997a747a5b2ffc3e395ed344e66c9904a7077",
+    "audit_s": 196.848, "ready_utc": "21:16:21", "grant_to_loopback_s": 39.313,
+    "passed": ["controls", "reasoning", "vision", "mixed", "retrieval", "competing", "cancel"],
+    "printed_ocr": [
+      {"input":201,"output":6,"slot":0,"high":false,"ttft_s":11.8849,"wall_s":12.1272,"gap_ms":52.014,"overlap_steps":4},
+      {"input":201,"output":6,"slot":1,"high":false,"ttft_s":11.7922,"wall_s":12.1024,"gap_ms":121.416,"overlap_steps":5}
+    ],
+    "mixed": [
+      {"input":45,"output":128,"slot":1,"high":false,"ttft_s":0.3393,"wall_s":3.9191,"gap_ms":217.656,"overlap_steps":2},
+      {"input":75,"output":3,"slot":0,"high":false,"ttft_s":2.3419,"wall_s":2.4388,"gap_ms":48.684,"overlap_steps":2}
+    ],
+    "retrieval": [
+      {"input":7092,"output":24,"slot":1,"high":false,"ttft_s":80.8625,"wall_s":81.9053,"gap_ms":54.879,"overlap_steps":21},
+      {"input":7092,"output":24,"slot":0,"high":false,"ttft_s":80.5098,"wall_s":81.8591,"gap_ms":214.05,"overlap_steps":22}
+    ],
+    "competing": [
+      {"input":45,"output":128,"slot":1,"high":false,"ttft_s":0.7914,"wall_s":25.3651,"gap_ms":200.526,"overlap_steps":0},
+      {"input":7092,"output":24,"slot":0,"high":false,"ttft_s":41.4426,"wall_s":41.9778,"gap_ms":30.25,"overlap_steps":0}
+    ],
+    "benchmark": {
+      "samples_per_case": 1, "greedy_seed": 921, "cache_prompt": false, "ignore_eos": true, "thinking": false,
+      "solo": {
+        "peak": 1, "max_pending": 0, "rows": [
+          {"input":45,"output":128,"slot":0,"ttft_s":0.2885,"wall_s":3.0971,"decode_intervals":127,"max_gap_ms":23.072,"native_overlap_steps":0,"decode_tok_s":45.224,"prefill_tok_s":157.013}
+        ], "combined_wall_tok_s": 41.328, "client_overlap_s": null
+      },
+      "pair": {
+        "peak": 2, "max_pending": 0, "rows": [
+          {"input":45,"output":128,"slot":1,"ttft_s":0.4619,"wall_s":6.3719,"decode_intervals":127,"max_gap_ms":140.645,"native_overlap_steps":127,"decode_tok_s":21.49,"prefill_tok_s":97.997},
+          {"input":47,"output":128,"slot":0,"ttft_s":0.5811,"wall_s":6.3964,"decode_intervals":127,"max_gap_ms":52.372,"native_overlap_steps":126,"decode_tok_s":21.84,"prefill_tok_s":116.857}
+        ], "combined_wall_tok_s": 40.022, "client_overlap_s": 5.7911
+      }
+    },
+    "groups_and_benchmarks_min_vram_free_mib": [6970,5184,5264,5261],
+    "min_available_ram_mib": 109025, "peak_temperature_c": 68,
+    "clean_completion_utc": "21:20:07", "same_runner": true, "no_trial": true
+  },
+  "normal_hive": {
+    "commit": "1cd9eb75751536264c6b80937ce19e00b0c263c1",
+    "controller_files": 118,
+    "controller_sha256": "92bd93e4255cb12f65aeba8b59cc5b5452a737414d34487fb34eb619a0373b40",
+    "approval_audit_s": 206.729, "authorized_utc": "21:31:58", "lan_confirmed_utc": "21:36:19",
+    "claim_to_lan_confirmation_s": 258.13,
+    "ui_host_origin_passed": true,
+    "off": {"input":37,"output":2,"slot":0,"high":false,"ttft_s":0.315,"wall_s":0.3387,"gap_ms":23.38,"overlap_steps":0},
+    "default": {"input":34,"output":80,"slot":1,"high":true,"ttft_s":0.2086,"wall_s":2.0765,"gap_ms":29.597,"overlap_steps":0},
+    "mixed": {"peak":2,"pending":0,"rows":[
+      {"input":75,"output":3,"slot":1,"high":false,"ttft_s":2.7463,"wall_s":2.8434,"gap_ms":48.76,"overlap_steps":2},
+      {"input":44,"output":239,"slot":0,"high":false,"ttft_s":0.3225,"wall_s":6.5506,"gap_ms":214.963,"overlap_steps":2}
+    ]},
+    "independent_confirmation_utc": "22:06:50", "slots_busy": 0,
+    "free_vram_mib": [6974,5184,5264,5261], "available_ram_mib": 108481, "temperature_c": [42,56,54,58],
+    "admission_active": true, "pause_lease": false, "miner_command_issued": false,
+    "monitor_metrics_http_status": 404, "subsequent_restart_verified": false, "two_full_windows_tested": false
+  },
+  "development_host_only": {
+    "commit": "dfbe7ca310fbb000f5e41465efdc9b2bda188bd6",
+    "controller_files": 119,
+    "controller_sha256": "36bd9231c928294f84bf8a2114204fd3d40fba455c996c0aaec2e28599f79b05",
+    "deployed": false, "gpu_inference": false,
+    "browser_mock": {"polls":4,"simulated_gpus":4,"request_rows":6,"about_without_sensors":true,"active_slot_states":["decoding","reading"]},
+    "cpu": "Ryzen 7 5800H, WSL, GCC 11.2.0",
+    "mock_32_intervening_reads_by_short_slot": {"original":[127,127],"candidate":[32,31]},
+    "mock_paired_prompt_steps_per_slot": {"32":222,"64":111,"128":56},
+    "eight_chunk_skew_overlap_both_orders": [32,64,128],
+    "paired_synthetic_projection_process_median_s": [2.7322,1.2211],
+    "identical_projection_values": 135168, "identical_linear_values": 1229360,
+    "identical_synthetic_picks": 444,
+    "cpu_sampling_median_ms": {"full":[8.79143,2.08651],"greedy":[0.09045,0.0548],"top20_control":[0.38532,0.35372]},
+    "incremental_link_cli_passed": true, "scripted_handler_passes_after_tail_fix": 3,
+    "python_tests": 719, "skipped": 6, "worker_only_modules_excluded": 5, "shell_suites": 8
+  }
+}

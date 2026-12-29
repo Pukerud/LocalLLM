@@ -10,9 +10,9 @@ From the repository checkout, run the menu as the regular operator:
 ./HostLLM.sh
 ```
 
-**[28]** (low **[16]**) is the [Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA](../docs/profiles/HY41_GSQ_GCSA_20261229.md) recipe. It requires a new grant, offline-merged backbone, BF16 Engram and Q8_0 CPU vision. The previous Unbound assets and permissions are retired. Do not infer readiness from the selection or restore a historical grant.
+**[28]** (low **[16]**) is the [Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA](../docs/profiles/HY41_STRATA_LAN_20261229.md) recipe. The reference worker's custom Strata service requires its own exact normal grant, offline-merged backbone, BF16 Engram and Q8_0 CPU vision. The previous Unbound assets and permissions are retired. Do not infer readiness from the selection, change the running sealed source or restore a historical grant.
 
-The two slots each have a 1,048,576-position limit within a 2,097,152-position unified Q4_0 pool. Use API model ID `hy4.1-flash-gsq-rco-q3_k_s-gcsa`. Choose **Reasoning → Off** or send `"reasoning_effort":"none"` for direct answers. The sealed chat template is required. The commissioning endpoint on loopback is not a LAN permission.
+Strata shares one model across four GPUs with two independent Q4_0 caches, each limited to 1,048,576 positions. Use API model ID `hy4.1-flash-gsq-rco-q3_k_s-gcsa`. Choose **Reasoning → Off** or send `"reasoning_effort":"none"` for direct answers. The sealed chat template is required. The commissioning endpoint on loopback is not a LAN permission.
 
 The reference worker retired [26] and [27] weights and approvals on 29 December. On independently prepared and approved hosts, use **[27]** (low **[15]**) for [Muse Glimmer 1.5 30B Uncensored Q8_0](../docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) with two independent native 1M slots, BF16 vision and `xhigh` reasoning, **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for [NemoChonk Nano 95B Heretic](../docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) with two fixed 524,288-position F16 slots and no MTP. [9] requests an owned stop, [d] shows details, and [11] exits.
 
