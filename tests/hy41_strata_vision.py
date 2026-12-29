@@ -105,7 +105,7 @@ def projector(args):
             exe = work / ('vision-' + pin[:8])
             sp.run([*shlex.split(os.environ.get('CXX', 'c++')), '-std=c++20', '-O3', '-mavx2', '-mfma', '-mf16c',
                     '-pthread', *flags, '-I', tree / 'engine/include', src, Path(__file__).with_name(
-                        'hy41_strata_projector.cpp').resolve(), '-o', exe], cwd=work, check=True, timeout=60)
+                        'hy41_strata_projector.cpp').resolve(), '-o', exe], cwd=work, check=True, timeout=150)
             rows.append(sp.check_output([exe], cwd=work, timeout=120))
         require(rows[0] == rows[1] and len(rows[0]) == 14 * 3072 * 4, 'different CPU image projections')
     print('CPU_PROJECTOR_OK: 14 x 3072 synthetic values, sequential vs paired byte equality, early cancellation')

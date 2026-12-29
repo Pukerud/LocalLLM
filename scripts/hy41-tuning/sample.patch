@@ -1,0 +1,24 @@
+--- a/sampler.cpp
++++ b/sampler.cpp
+@@ -8,4 +8,5 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <unordered_set>
++#include "gsq_sample.inc"
+
+@@ -78,4 +79,8 @@
+     if (logits == nullptr || n_vocab <= 0) return -1;
++#if defined(__SSE2__)
++    if (n_vocab == 120832 && cfg_.greedy() && cfg_.repeat_penalty == 1.f)
++        return gsq_argmax(logits, cfg_.excluded_token);
++#endif
+
+     // Check for nonfinite logits while finding the greedy token.
+     std::int64_t best = cfg_.excluded_token == 0 ? 1 : 0;
+@@ -126,4 +131,5 @@
+     // top-k/top-p, softmax accumulation order or the random stream.
+-    if (k == cand_.size()) std::sort(cand_.begin(), cand_.end(), order);
++    if (k == cand_.size() && n_vocab == 120832 && cfg_.repeat_penalty == 1.f) gsq_full_order(cand_);
++    else if (k == cand_.size()) std::sort(cand_.begin(), cand_.end(), order);
+     else std::partial_sort(cand_.begin(), cand_.begin() + (long) k, cand_.end(), order);
+     cand_.resize(k);

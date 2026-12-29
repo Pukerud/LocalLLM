@@ -1,0 +1,13 @@
+--- a/vision_cpu.cpp
++++ b/vision_cpu.cpp
+@@ -411,6 +411,10 @@
++#include "vision_tile.inc"
+ void cpu_linear(const CpuWeights& w, const std::string& name, const float* x, float* y,
+                 int rows, int in_d, int out_d, CpuAct act, bool residual, CpuTeam team) {
+     const MatrixView& mv = w.mat(name + ".weight");
+     const float* bias = w.vec(name + ".bias");
++#if defined(__AVX2__) && defined(__FMA__) && defined(__F16C__)
++    if (gsq_linear4(mv, bias, x, y, rows, in_d, out_d, act, residual, team)) return;
++#endif
+     // Parallelize across output rows when rows is small, or across tokens when rows >= n_threads.
+     if (rows >= team.size * 2) {

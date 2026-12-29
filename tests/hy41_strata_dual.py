@@ -85,8 +85,8 @@ def compile_fixture(native, dest):
 
 
 @contextmanager
-def pipe(exe):
-    p = sp.Popen([exe], stdin=sp.PIPE, stdout=sp.PIPE, text=True)
+def pipe(exe, *, trace=None):
+    p = sp.Popen([exe], stdin=sp.PIPE, stdout=sp.PIPE, stderr=trace, text=True)
     def send(line):
         p.stdin.write(line + '\n')
         p.stdin.flush()

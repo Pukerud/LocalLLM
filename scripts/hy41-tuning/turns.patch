@@ -1,0 +1,31 @@
+--- a/gsq_dual.inc
++++ b/gsq_dual.inc
+@@ -204,6 +204,21 @@
+         bool advanced = false;
++        // Decide on the same snapshot for both streams. Decode/decode stays 1:1;
++        // a long read sharing with decode advances every fourth pass, using the
++        // smallest qualified tile. Never skip the control loop or a future poll.
++        int width[2] = {chunk, chunk};
++        for (int b : {0, 1}) {
++            const auto& q = slots[b];
++            const auto& peer = slots[1-b];
++            if (!q.sampler || q.count || !peer.sampler) continue;
++            if (peer.count) {
++                width[b] = q.encoding.valid() || (peer.count + b) % 4 == 0 ? 32 : 0;
++            } else if (!peer.encoding.valid() && peer.prompt - peer.kv->len <= chunk &&
++                       q.prompt - q.kv->len > chunk) {
++                width[b] = 32;
++            }
++        }
+         for (int b : {0, 1}) {
+             auto& q = slots[b];
+-            if (!q.sampler) continue;
++            if (!q.sampler || !width[b]) continue;
+             if (q.encoding.valid()) {
+                 if (q.encoding.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+@@ -221,4 +236,4 @@
+             const int at = q.kv->len;
+-            const int end = std::min(at + chunk, static_cast<int>(q.history.size()));
++            const int end = std::min(at + width[b], static_cast<int>(q.history.size()));
+             if (at < 0 || end <= at || end > s.max_context) return 3;
+             const bool emit = end == static_cast<int>(q.history.size());

@@ -1,0 +1,105 @@
+"""Development-host CPU only: compare scheduling decisions, never estimate GPU tok/s."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess as sp
+import tempfile
+from unittest.mock import patch
+
+from hy41_strata_dual import compile_fixture, compile_mock, KIT, pipe, require
+from hy41_strata_vision import http, protocol_checks
+
+TUNE = KIT.parent / 'hy41-tuning'
+
+
+def variant(native, dest, files, change):
+    dest.mkdir(mode=0o700)
+    for file, sha in files.items():
+        require(http.kit.sha(native / file) == sha, 'unreviewed baseline: ' + file)
+        shutil.copyfile(native / file, dest / file)
+    args = ['git', 'apply', '--no-index', '--whitespace=error', TUNE / change]
+    for options in (['--check'], [], ['--reverse', '--check']):
+        sp.run(args + options, cwd=dest, check=True, timeout=10)
+
+
+def observe(exe, chunk, short, *, both=False):
+    lengths = [7092, 7092]
+    caps = [24, 24]
+    if not both:
+        lengths[short], caps[short] = 45, 128
+    prompts = [','.join([tag]*n) for tag, n in zip(('31', '41'), lengths)]
+    requests = [f'BGEN {i} {caps[i]} {prompts[i]}' for i in (0, 1)]
+    with tempfile.TemporaryFile('w+t') as trace, patch.dict(os.environ, MOCK_GSQ_TRACE='1', MOCK_GSQ_CHUNK=str(chunk)):
+        with pipe(exe, trace=trace) as (send, read):
+            send('\n'.join(requests))
+            got, done = [0, 0], set()
+            while len(done) != 2:
+                f = read()
+                if f[0] in ('DONE', 'BADM'):
+                    continue
+                slot = int(f[1])
+                require(slot not in done, 'late emissions')
+                if f[0] == 'BT':
+                    require(int(f[2]) == (31, 41)[slot], 'mixed slot content')
+                    got[slot] += 1
+                else:
+                    require(f[:4] == ['BDONE', str(slot), str(caps[slot]), 'length'], 'missing final sample')
+                    done.add(slot)
+            require(got == caps, 'incomplete output')
+        trace.seek(0)
+        steps = [tuple(map(int, s.split())) for s in trace][8:]  # two passes x two slots x two primer phases
+    seen, emitted, reads = [0, 0], [0, 0], [0, 0]
+    competing, between, longest = 0, 0, 0
+    for b, at, size, emit in steps:
+        require(at == seen[b] and 1 <= size <= chunk, 'hole, replay or wrong step')
+        if not emitted[b]:
+            reads[b] += 1
+            if b != short and 0 < emitted[short] < caps[short]:
+                competing += 1
+                longest = max(longest, between)
+                between = 0
+        else:
+            require(size == 1 and emit, 'wrong decode quantum')
+        seen[b] += size
+        require(emit == int(seen[b] >= lengths[b]), 'unscored emission')
+        if emit:
+            emitted[b] += 1
+            if b == short:
+                between += 1
+    require(emitted == caps and seen == [n + cap - 1 for n, cap in zip(lengths, caps)], 'skipped work')
+    return reads, competing, longest
+
+
+def scheduler(tree):
+    native = tree / 'engine/src/hy4flash_gguf'
+    with tempfile.TemporaryDirectory() as tmp:
+        here = Path(tmp)
+        alt = here / 'tuned'
+        variant(native, alt, {'gsq_dual.inc': '8a79a91cae7e1eb87b854e356c5dde536c0f8bf05d1255be1310fbb99dc853b6',
+                               'serve.cpp': '47166b53d304fdb5d7fb92d67dd1c883b3a2c21475c0720773257912cdcfa2b0',
+                               'main.cpp': '15a051107e061ccf9637ff34a320793c12ccbaab463bf898c9d458fd37f7013b'},
+                'turns.patch')
+        baseline, candidate = compile_mock(native, here), compile_fixture(alt, alt)
+        protocol_checks(candidate)
+        for chunk in (32, 64, 128):
+            old_reads, _, _ = observe(baseline, chunk, 0, both=True)
+            new_reads, _, _ = observe(candidate, chunk, 0, both=True)
+            want = (7092 + chunk - 1) // chunk
+            require(old_reads == [want, want] and all(want <= n <= want+2 for n in new_reads), 'unexpected paired passes')
+            print('MOCK_PAIRED', chunk, 'prompt steps', old_reads, new_reads)
+            for short in (0, 1):
+                _, old, _ = observe(baseline, chunk, short)
+                _, new, longest = observe(candidate, chunk, short)
+                require(old >= min(126, want-2) and 31 <= new <= 32 and longest <= 4,
+                        'unbounded read starvation or no reduction in competing reads')
+                print('MOCK_COMPETING', chunk, 'short slot', short, 'read steps between first/last emission', old, new,
+                      'largest write burst', longest)
+    print('MOCK_TURNS_OK: native scheduler with synthetic forward only, not GPU throughput')
+
+
+if __name__ == '__main__':
+    http.kit.offline()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('tree', type=lambda s: Path(s).resolve(strict=True))
+    scheduler(parser.parse_args().tree)

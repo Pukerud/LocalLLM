@@ -49,7 +49,10 @@ int kv_format(const KvCache&) { return kKvQ4; }
 bool kv_cache_init_swa(KvCache&, int, int, int, int, int, const std::vector<uint8_t>&, int, std::string&, bool, int) {
     return !std::getenv("NO_SECOND_KV");
 }
-int prefill_compute_chunk() { return 32; }
+int prefill_compute_chunk() {
+    const auto* n = std::getenv("MOCK_GSQ_CHUNK");
+    return n ? std::atoi(n) : 32;
+}
 void gsq_probe_begin() {}
 bool gsq_probe_end() { return !std::getenv("PARITY_FAIL"); }
 struct Dense {
@@ -177,9 +180,11 @@ bool forward_prefill(int, int, int, const std::vector<int32_t>& input, std::vect
                      std::string&, const Options& opt) {
     auto& d = *opt.dense;
     auto& kv = *opt.cache;
-    if (input.empty() || input.size() > 32 || d.owner[d.bound] != &kv || !opt.logits_last_only ||
+    if (input.empty() || input.size() > size_t(prefill_compute_chunk()) || d.owner[d.bound] != &kv || !opt.logits_last_only ||
         !std::equal(kv.committed.begin(), kv.committed.end(), opt.history->begin(), opt.history->begin() + kv.len))
         return false;
+    if (std::getenv("MOCK_GSQ_TRACE"))
+        std::fprintf(stderr, "%d %d %zu %d\n", d.bound, kv.len, input.size(), int(opt.want_logits));
     kv.committed.insert(kv.committed.end(), input.begin(), input.end());
     kv.len += input.size();
     d.position[d.bound] += input.size();

@@ -53,7 +53,11 @@ static void init() {
 }
 
 static Rows project(int id, const std::atomic<bool>* stop = nullptr) {
+#ifdef GSQ_WIDE
+    const int w = id ? 160 : 128, h = 128;
+#else
     const int w = id ? 96 : 64, h = 64;
+#endif
     std::vector<unsigned char> rgb(w*h*3);
     for (size_t i=0; i<rgb.size(); ++i) rgb[i] = (i*13 + id*97 + 42) % 251;
     std::vector<CpuPictureInput> images{{w, h, rgb.data()}};
