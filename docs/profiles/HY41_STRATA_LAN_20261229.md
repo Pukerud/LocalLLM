@@ -1,5 +1,7 @@
 # HY4.1-Flash GSQ + GCSA on Strata · 29 December 2026
 
+[Later offline clean build and benchmark work](HY41_STRATA_TUNING_20261229.md) did not replace this serving release.
+
 **Normal Hive LAN service was verified at 21:36:19 and again at 22:06:50 UTC.** The Monitor/About change and performance experiments below were not deployed. See [measurements and pins](../../results/hy41-strata-lan-20261229.json). A dated observation is not a live status check or a launch approval.
 
 ## What served
@@ -12,7 +14,7 @@ The full trial audit took 196.848 s. Loopback was ready 39.313 s **after** permi
 
 ## GPU measurements before tuning
 
-[One guarded sample per case](../../tests/hy41_strata_bench.py), not medians. Uncached, thinking off, greedy seed 921, EOS ignored, 128 emissions per stream. Decode uses the 127 intervals after the first token. Wall throughput includes prefill, from the earliest client start to the last completion.
+[One guarded sample per case](https://github.com/Pukerud/LocalLLM/blob/1cd9eb75751536264c6b80937ce19e00b0c263c1/tests/hy41_strata_bench.py), not medians. Uncached, thinking off, greedy seed 921, EOS ignored, 128 emissions per stream. Decode uses the 127 intervals after the first token. Wall throughput includes prefill, from the earliest client start to the last completion.
 
 | Case | Input | First token (s) | Wall (s) | Decode tok/s | Prefill tok/s | Max gap (ms) |
 |---|---:|---:|---:|---:|---:|---:|

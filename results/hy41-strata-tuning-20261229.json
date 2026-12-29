@@ -1,0 +1,82 @@
+{
+  "date_utc": "2026-12-29",
+  "profile": "hy4.1-flash-gsq-rco-q3_k_s-gcsa",
+  "previous_snapshot": "hy41-strata-lan-20261229.json",
+  "scope": "Offline builds, synthetic CPU trials and arithmetic estimates only. No GPU inference in this comparison.",
+  "last_observed_worker": {
+    "utc": "23:24:07",
+    "code": "1cd9eb75751536264c6b80937ce19e00b0c263c1",
+    "controller_files": 118,
+    "normal_lan": true, "idle_slots": 2, "osn_active": true,
+    "free_vram_mib": [6974, 5184, 5264, 5261], "temperature_c": [49, 60, 54, 57],
+    "monitor_fix_deployed": false, "candidate_installed": false
+  },
+  "reference": {
+    "code": "14c5a6aa69b8eb1d7132ad33600bacabea03862e",
+    "controller_files": 119,
+    "controller_sha256": "fa0350f73c4e3dbec5866bb077fb7a6ed00220378177da4e5f6892f675ace469",
+    "inventory_sha256": "1f1905f4142afd15f1b737f52b0c8efabfd8828f4d31289bc991a46bbbe1e8a3",
+    "native_sha256": "218addc8b34334db2e6dc8c2056e4f5cb028dea90da5fdcdcb1aef15561ea70b",
+    "repeated_gpu_runs": 0
+  },
+  "candidate": {
+    "branch": "hy41-strata-host-rc1",
+    "code": "9ec79fc296a693fbb3ef6c3ded6664cfc83f77cc",
+    "controller_files": 124,
+    "controller_sha256": "b42f463840dcbc87023bf1526e2ac0615a1e0488cd942d5d12eb7c07a2160ce2",
+    "source_tree_files": 5200,
+    "source_tree_sha256": "f07f19adcbf4155fa9a96fdc000acf5b2e80f40d354cd43b2a6080718d421a21",
+    "inventory_sha256": "199b374985e5bd2ea91ed61ec635853c0a68548499561b0d956d37d8484c7b22",
+    "native_sha256": "ab5f3908bcd3c85d13665e94f16d0a039394dc3e81a0526a3fd050a6059b1c5b",
+    "native_bytes": 135411704,
+    "private_archive_sha256": "63974ebe24e31bfc15fd9157c83806342e9183d099454c0e358b05fbdccd18a8",
+    "private_archive_bytes": 81732743,
+    "runtime_files_including_inventory": 499, "python_dependency_files": 192,
+    "package_roundtrip": true, "cuda_source_changed": false,
+    "sm86_cubins": 61, "ptx_images": 0, "cuda_text_sections": 5180,
+    "differing_sections": {"native_mmvq_il_pf_Q4_K": 3, "native_mmvq_il_pf_Q5_K": 4, "prompt_gemm_IQ4_NL": 1, "prompt_gemm_IQ2_S": 1},
+    "repeated_gpu_runs": 0, "gpu_qualified": false, "launch_approved": false
+  },
+  "scripted_quality": ["controls", "reasoning", "vision", "mixed", "retrieval", "competing", "cancel"],
+  "scripted_series": ["solo", "pair", "sampled_solo", "sampled_pair", "prefill", "joining"],
+  "simulated_repetitions_per_mode": 3,
+  "synthetic_report_bytes": {"client_max_observed": 3243, "operator_max_observed": 3075, "limit": 16384},
+  "mock_join": {
+    "chunk": 32, "inputs": [45, 7092], "emissions": [128, 24], "sent_after_emissions": 8,
+    "total_long_prompt_calls_each": 222,
+    "slot_stride_admission_intervening_reads": [[0, 1, 9, 118], [0, 4, 9, 29], [1, 1, 9, 119], [1, 4, 9, 29]]
+  },
+  "host_components": {
+    "cpu": "Ryzen 7 5800H / WSL", "synthetic_only": true,
+    "arms": ["reference", "candidate"],
+    "sampler_order": [0, 1, 1, 0], "timed_picks_per_mode_per_arm_per_pass": 128,
+    "identical_selection_count_per_process": 444,
+    "projection_order": [0, 1, 1, 0, 1, 0], "image_size_wh": [448, 320], "simultaneous_images": 2,
+    "bit_identical_feature_values_per_process": 921600,
+    "passes": [
+      {
+        "other_development_work_overlapped": true,
+        "median_pick_ms": {"full": [8.919206, 2.422783], "greedy": [0.089965, 0.054828], "top20": [0.347839, 0.311708]},
+        "paired_process_s": [14.7717, 10.1978, 8.1378, 15.1594, 9.354, 15.3878],
+        "median_paired_process_s": [15.1594, 9.354]
+      },
+      {
+        "other_development_work_overlapped": false,
+        "median_pick_ms": {"full": [12.008338, 3.242366], "greedy": [0.114474, 0.055301], "top20": [0.509983, 0.367506]},
+        "paired_process_s": [20.2226, 7.3588, 7.521, 13.8842, 16.8863, 19.2097],
+        "median_paired_process_s": [19.2097, 7.521]
+      }
+    ],
+    "pooled_paired_process_median_s_from_rounded_times": [15.2736, 8.7459]
+  },
+  "layout_estimate_only": {
+    "logical_to_physical": [0, 1, 3, 2], "routed_mib": 58581, "primary_budget_mib": 5120,
+    "cheapest_direct_addition_total_mib": 5121,
+    "earlier_measured_low_mib": 5184, "five_move_estimated_low_mib": 5418, "applied": false
+  },
+  "checks": {
+    "initial_packaging_hold": "Scripted vision occupancy not observed; corrected CPU fixture, not the real gate.",
+    "first_parallel_regression": "One owned-child pidfd fixture refused a changed process identity; cause not established.",
+    "standalone_per_branch": {"python_tests_run": 719, "skips": 6, "worker_modules_excluded": 5, "shell_suites_passed": 8}
+  }
+}
