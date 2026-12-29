@@ -1,0 +1,1000 @@
+--- a/terminal/serve/hy4_flash_pictures.py
++++ b/terminal/serve/hy4_flash_pictures.py
+@@ -19,5 +19,12 @@
+         from PIL import Image
+         try:
+-            im = Image.open(io.BytesIO(data))
++            limited = getattr(self, 'max_span', None) is not None
++            # Do not dispatch arbitrary Pillow codecs in the commissioning handler.
++            # In particular, no JPEG 2000 decoding on the Python 3.10 build.
++            formats = ('JPEG', 'PNG', 'WEBP') if limited else None
++            im = Image.open(io.BytesIO(data), formats=formats)
++            if limited and im.width * im.height > 16777216:
++                im.close()
++                raise ValueError('GSQ trial: source image too large')
+             im.load()
+         except (OSError, ValueError, Image.DecompressionBombError) as error:
+@@ -34,4 +41,7 @@
+                 scale = math.sqrt(4096 / (w * h))
+                 width, height = (math.ceil(n * scale / 32) * 32 for n in (w, h))
++            if getattr(self, 'max_span', None) is not None and (
++                    min(width, height) < 32 or self.span(width, height) > self.max_span):
++                raise ValueError('GSQ trial: unsupported image dimensions or over 4096 image tokens')
+             rgb = im.convert("RGB").resize((width, height), Image.Resampling.BICUBIC)
+             return width, height, rgb.tobytes()
+@@ -67,6 +77,10 @@
+         entries = []
+         last = 0
++        total = 0
+         for pos, data in zip(marks, pictures):
+             w, h, rgb = self.prepare(data)
++            total += self.span(w, h)
++            if getattr(self, 'max_span', None) is not None and total > self.max_span:
++                raise ValueError('GSQ trial: over 4096 image tokens in request')
+             out += ids[last:pos]
+             if not count_only:
+--- a/engine/include/strata/hy4flash_gguf/forward.hpp
++++ b/engine/include/strata/hy4flash_gguf/forward.hpp
+@@ -136,4 +136,5 @@
+     /// Enable CUDA decode graphs (--decode-graphs; default ON on single GPU, guarded OFF with multi-GPU peer).
+     bool decode_graphs = true;
++    bool gsq_dual = false;
+     /// Multi-GPU mode: 0 = single, 1 = peer VRAM expert pooling (--gpu-mode peer), 2 = layer-split (--gpu-mode layer-split).
+     int gpu_mode = 0;
+@@ -223,4 +224,6 @@
+ /// this returns false. Partial residency can select different prefill and decode paths.
+ bool dense_experts_complete(const DenseResidency& res);
++// Exclusive turn boundary; one indexer per independent KV, shared static weights and scratch.
++bool gsq_bind_slot(DenseResidency& res, const Geometry& g, int slot, KvCache& kv, bool reset);
+
+ bool expert_window_enabled();
+--- a/engine/include/strata/hy4flash_gguf/mat.hpp
++++ b/engine/include/strata/hy4flash_gguf/mat.hpp
+@@ -15,4 +15,10 @@
+ /// STRATA_HY4_FLASH_GEMM_T overrides the token-count threshold for GEMM.
+ int gemm_t();
++
++// Opt-in single host thread on the pinned CUDA GGUF build only.
++void gsq_mat_enable();
++bool gsq_mat_enabled();
++void gsq_probe_begin();
++bool gsq_probe_end();
+
+ /// The GEMM backend for one pass: Strata's own dequantise + cuBLAS `pgemm::DenseGemm` and the FP16 activation images a chunk's projections
+--- a/engine/include/strata/hy4flash_gguf/peer_tier.hpp
++++ b/engine/include/strata/hy4flash_gguf/peer_tier.hpp
+@@ -111,5 +111,9 @@
+               int n_blocks, int n_embd, int n_expert, int top_k, int expert_dim, int expert_ff,
+               float swiglu_clamp, std::string& err,
+-              const std::vector<PeerShexpSpec>* shexp_specs = nullptr);
++              const std::vector<PeerShexpSpec>* shexp_specs = nullptr, bool exact = false);
++    bool init_gsq(int primary, const PeerReadFn& reader, const std::vector<PeerLayerSpec>& layers,
++                  int blocks, int embd, int experts, int top_k, int dim, int ff, float clamp, std::string& err);
++    bool is_gsq() const noexcept { return extras_.size() == 2; }
++    bool gsq_completed() const noexcept;
+
+     bool active() const noexcept;
+@@ -180,4 +184,5 @@
+     struct Impl;
+     std::unique_ptr<Impl> p_;
++    std::vector<std::unique_ptr<PeerExpertTier>> extras_;
+ };
+
+--- a/terminal/serve/server.py
++++ b/terminal/serve/server.py
+@@ -1278,5 +1278,5 @@
+                  env: dict | None = None, lazy: bool = False, cpus: list[int] | None = None, _attempt: int = 0,
+                  retry_args: list[str] | None = None, retry_vram_args: list[str] | None = None,
+-                 inkling: bool = False, muse: bool = False):
++                 inkling: bool = False, muse: bool = False, *, gsq_confirm=None):
+         # #6984: the start retries below re-enter this __init__ with ten positional values, and restart() re-enters it
+         # from self.spawn: this engine keeps the shape hint it was built with instead of losing it on the way.
+@@ -1288,4 +1288,8 @@
+         self.spawn = (exe, list(args), cwd, log, env, False, cpus)   # to start it again after it died (issue #27)
+         # the all-cards split engine (sFNX, strata-split-N[-arch]): its GEN parser accepts fewer keys than Strata's engine (tests/split/test_split_gen_keys.py pins them)
++        self.gsq_dual = '--localllm-gsq-dual' in args
++        if self.gsq_dual and (lazy or _attempt or retry_args or retry_vram_args or cpus or log or
++                              not callable(gsq_confirm) or sys.platform != 'linux'):
++            raise RuntimeError('GSQ trial: external proof required; no desktop start, recovery or alternate arguments')
+         self.split_engine = os.path.basename(str(exe)).startswith("strata-split")
+         self.hy4_engine = hy4_kind.is_hy4_exe(exe)     # the Hy4-Flash engine (serve/hy4_kind.py): one request at a time, no logprobs, no logit bias
+@@ -1354,5 +1358,5 @@
+         if cpus and hasattr(os, "sched_setaffinity"):    # replicas: this engine's own physical cores (serve/replicas.py)
+             pin["preexec_fn"] = lambda: os.sched_setaffinity(0, cpus)
+-        nice = engine_nice(env)                          # Linux with built-in Radeon graphics: the desktop keeps its share of the CPU
++        nice = 0 if self.gsq_dual else engine_nice(env)
+         if nice:
+             say_nice = pin.get("preexec_fn")
+@@ -1360,11 +1364,29 @@
+             print(f"[strata] engine priority: nice +{nice} (this PC has built-in Radeon graphics that usually draw the desktop; "
+                   "STRATA_ENGINE_NICE=0 turns it off)", flush=True)
+-        end_leftover_engines(exe)                        # one an earlier run lost still holds the GPU and the memory
+-        oomd_pacer.make_room(args)                       # Linux desktop: the file cache an earlier start left is dropped first, so the engine's RAM is free (serve/oomd_pacer.py)
++        if not self.gsq_dual:  # trial ownership belongs to the external supervisor alone
++            end_leftover_engines(exe)
++            oomd_pacer.make_room(args)
+         spawned_at = time.monotonic()
+         try:
+-            self.proc = popen("the Strata engine", [exe, "--serve", *args], cwd=cwd, stdin=subprocess.PIPE,
+-                              stdout=subprocess.PIPE, stderr=self.log, text=True, encoding="utf-8", errors="replace",
+-                              bufsize=1, env=env, **pin)    # (#5044: a byte that is not UTF-8 killed the reader thread)
++            cmd = [exe, '--serve', *args]
++            pipes = dict(cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log,
++                         text=True, encoding='utf-8', errors='replace', bufsize=1, env=env, **pin)
++            if self.gsq_dual:
++                # Do not install lifeline's desktop watcher/cleanup. Linux native
++                # code binds parent death and waits before initializing CUDA.
++                self.proc = subprocess.Popen(cmd, **pipes)
++                try:
++                    if gsq_confirm(self.proc) is not True or self.proc.poll() is not None:
++                        raise RuntimeError('GSQ trial: child release denied')
++                    self.proc.stdin.write('GSQ_START\n')
++                    self.proc.stdin.flush()
++                except BaseException:
++                    loading.set()
++                    self.proc.stdin.close()
++                    self.proc.wait(timeout=5)
++                    self.proc.stdout.close()
++                    raise
++            else:
++                self.proc = popen('the Strata engine', cmd, **pipes)
+         except OSError:                                  # nothing started: the narrator stops, the log handle goes back
+             loading.set()
+@@ -1373,5 +1395,6 @@
+             raise
+         proc = self.proc                                 # THIS start's process: a close() from another thread may set self.proc to None meanwhile (#4792)
+-        oomd_pacer.start(proc, loading, args=args)                # Linux desktop: keeps systemd-oomd from ending the load (serve/oomd_pacer.py); not on other systems
++        if not self.gsq_dual:
++            oomd_pacer.start(proc, loading, args=args)
+         # the READY read has a timeout (#1317): the lines come from a thread, up to READY, so the rest of the stream
+         # stays for _pump (one reader at a time)
+@@ -1396,4 +1419,6 @@
+             if line.startswith("READY"):
+                 f = line.split()
++                if self.gsq_dual and f != ['READY', '1048576', 'stop']:
++                    break
+                 self.max_context = int(f[1])
+                 self.can_stop = "stop" in f[2:]
+@@ -1410,4 +1435,11 @@
+                 break
+         loading.set()
++        if self.gsq_dual and (self.max_context != 1048576 or self.info.get('hy41_interleaved') != 1 or
++                              self.info.get('batch_slots') != 2 or self.info.get('slot_read') != 1 or
++                              self.info.get('expert_slots') != 20992 or self.info.get('gsq_prime') != 1 or
++                              self.info.get('batch_groups') != 1 or self.info.get('engine') != '0.1.97' or
++                              self.info.get('gsq_chunk') not in (32, 64, 128) or not self.can_stop or not self.slot_read):
++            self.close()
++            raise RuntimeError('GSQ trial: missing exact native readiness; no retry')
+         if self.max_context <= 0:
+             if timed_out:                               # still loading, or hung: end it, so the turn is not held for good
+@@ -1669,8 +1701,9 @@
+                                         else "Engine exhausted pinned memory: ") + err_text
+                     self.ended = True
+-                try:
+-                    proc.terminate()
+-                except OSError:
+-                    pass
++                if not getattr(self, 'gsq_dual', False):
++                    try:
++                        proc.terminate()
++                    except OSError:
++                        pass
+                 break                           # publish EOF, never the trailing DONE
+             if line.startswith(("INFO expert_slots=", "INFO pcie_frac=")):
+@@ -1840,4 +1873,6 @@
+     def unload(self):
+         """Release GPU/RAM between requests, retaining the spawn config for automatic reloading."""
++        if getattr(self, 'gsq_dual', False):
++            raise RuntimeError('GSQ trial: no unattended unloading')
+         self.close()
+         self.unloaded = True
+@@ -1882,4 +1917,6 @@
+         exits before READY - a dead engine's VRAM can take a while to come back, notably on ROCm - is retried
+         (PR #637)."""
++        if getattr(self, 'gsq_dual', False):
++            raise RuntimeError('GSQ trial: no automatic engine restart')
+         info = dict(self.info)
+         prev_rc = getattr(self, "_last_exit_code", None)
+@@ -2014,4 +2051,6 @@
+         if not self.alive():
+             raise EngineDied("the engine is not running")
++        if getattr(self, 'gsq_dual', False):
++            raise ValueError('GSQ trial: fixed residency')
+         if device is not None and reserve_mib is None:   # per-GPU (#533): a device only makes sense with an explicit reserve.
+             raise ValueError("VRAM with a device needs an explicit reserve_mib")
+@@ -2504,4 +2543,10 @@
+                         self.last["drafts_accepted"] = (self.last.get("drafts_accepted") or 0) + int(accepted)
+             StrataEngine._apply_telemetry_kv(self.last, f[5:], accumulate=True)
++            if getattr(self, 'gsq_dual', False):
++                extra = dict(tok.split('=', 1) for tok in f[5:] if tok.startswith('gsq_'))
++                self.last['gsq'] = {'slot': int(f[1]), 'emissions': int(f[2]), 'finish': f[3],
++                                    'interval_ms': float(f[4]), 'gap_ms': float(extra['gsq_gap']),
++                                    'overlap_steps': int(extra['gsq_overlap']), 'cold': int(extra['gsq_cold']),
++                                    'ignore_eos': int(extra['gsq_ignore']), 'greedy921': int(extra['gsq_greedy921'])}
+
+     @staticmethod
+@@ -2871,5 +2916,5 @@
+         path with its MTP drafts: the engine continues it from the slot's sessions (its slot cache; INFO
+         slot_cache=1).  STRATA_PARALLEL_SOLO=0 keeps it in the slot."""
+-        if (embeddings or times >= self.SOLO_AGAIN_MAX or left < self.SOLO_AGAIN_MIN_LEFT or
++        if (getattr(self, 'gsq_dual', False) or embeddings or times >= self.SOLO_AGAIN_MAX or left < self.SOLO_AGAIN_MIN_LEFT or
+                 not (self.info or {}).get("slot_cache") or os.environ.get("STRATA_PARALLEL_SOLO") == "0"):
+             return False
+@@ -2941,5 +2986,5 @@
+     def _supports_byield(self) -> bool:
+         """#10851: strata-glimmer does not implement BYIELD and replies ERR unknown command."""
+-        return not self._is_glimmer_engine()
++        return not self._is_glimmer_engine() and not (getattr(self, 'info', None) or {}).get('hy41_interleaved')
+
+     _side_note_said = False      # the "--parallel 2 keeps it" line is printed once per server run
+@@ -2999,4 +3044,12 @@
+                                    muse=getattr(self, "muse_engine", False),
+                                    split=getattr(self, "split_engine", False))   # (the hold's key goes on per leg: leg_keys below)
++        if getattr(self, 'gsq_dual', False):
++            opts = sampling or {}
++            cache, ignore = opts.get('cache_prompt', True), opts.get('ignore_eos', False)
++            if type(cache) is not bool or type(ignore) is not bool or '_hy4_flash_raw' in opts:
++                raise ValueError('GSQ trial: invalid cache or EOS controls')
++            keys0 += f' cache_prompt={int(cache)} ignore_eos={int(ignore)}'
++            if opts.get('temperature') == 0:
++                keys0 += ' temperature=0'
+         # logprobs: only an admission's token can have an LP line here (the slot's "BT" lines carry none), so the
+         # server refuses these requests unless max_tokens is 1.  The lines go to the request itself, through its
+@@ -3079,4 +3132,7 @@
+                         yield None
+                     solo = True
++                elif getattr(self, 'gsq_dual', False):
++                    # Never demote and re-prefill this request when a second user joins.
++                    solo = False
+                 elif getattr(self, "inkling_engine", False) and self.batch > 1:
+                     solo = alone and left > 1 and not embeddings and self._inkling_route(prompt) == 0
+@@ -3339,5 +3395,5 @@
+                         # slot it still holds).  That is not the request's fault and nothing was read: park the slot
+                         # for a moment (busy here too), and wait for another one - never a 400 for the conversation.
+-                        if not (self._ctl_erred and str(e).startswith("BGEN:") and left >= 1 and not cancel.is_set()):
++                        if getattr(self, 'gsq_dual', False) or not (self._ctl_erred and str(e).startswith("BGEN:") and left >= 1 and not cancel.is_set()):
+                             raise
+                         refused += 1
+@@ -3908,4 +3964,6 @@
+         if not self.alive():
+             raise EngineDied("the engine is unavailable; this request was not sent")
++        if getattr(self, 'gsq_dual', False) and (self.batch != 2 or not self.slot_read or prefill_only):
++            raise EngineDied('GSQ trial: invalid scheduler or unsupported prefill-only request')
+         bias_api.validate_request(sampling or {}, self, None)
+         refuse_for_split(self, sampling or {})
+@@ -4140,4 +4198,6 @@
+                             "the end of the engine log to github.com/Niko1221/Strata/issues/481.")
+         self.ended = True                               # not alive from now: the next request restarts it
++        if getattr(self, 'gsq_dual', False):
++            return EngineSilent('GSQ trial: protocol failure; external supervision required')
+         proc = self.proc
+         try:
+@@ -4152,4 +4212,6 @@
+         out of step; the restart is what puts them back)."""
+         self.ended = True
++        if getattr(self, 'gsq_dual', False):
++            return
+         try:
+             self.proc.kill()
+@@ -4174,4 +4236,6 @@
+         explicit allowance (at most SESSION_WAIT_MAX_S) when it is longer than engine_silence_s - no more, so a step
+         that never ends is still ended."""
++        if getattr(self, 'gsq_dual', False):
++            raise ValueError('GSQ trial: disk sessions disabled')
+         if action not in ("save", "restore") or any(c in path for c in "\r\n\0"):
+             raise ValueError("invalid session command")
+@@ -4281,7 +4345,13 @@
+                     self.proc.wait(timeout=quit_wait if quit_wait is not None else engine_quit_wait_s())
+                 except (OSError, ValueError, subprocess.TimeoutExpired):
+-                    self.proc.terminate()
+-                    self.proc.wait(timeout=ENGINE_TERM_WAIT_S)
++                    if getattr(self, 'gsq_dual', False):
++                        if self.proc.poll() is None:
++                            raise EngineStuck('GSQ trial: external verified drain required') from None
++                    else:
++                        self.proc.terminate()
++                        self.proc.wait(timeout=ENGINE_TERM_WAIT_S)
+         except subprocess.TimeoutExpired:
++            if getattr(self, 'gsq_dual', False):
++                raise EngineStuck('GSQ trial: external verified drain required') from None
+             self.proc.kill()
+             try:
+@@ -6157,4 +6227,6 @@
+                  fit_max_tokens: bool = True):
+         self.engine, self.tok, self.template, self.model, self.vision = engine, tokenizer, template, model_name, vision
++        if getattr(engine, 'gsq_dual', False) and isinstance(vision, Hy4FlashPictures):
++            vision.max_span = 4096
+         self.literals = literal_tags(getattr(tokenizer, "control_tokens", ()))   # texts that stay text inside a message
+         # #11459: exact digest matches scoped by principal/chat/tools/system; conflicting writes become a miss until evicted.
+@@ -6168,5 +6240,5 @@
+         self.eager_reload: bool = os.environ.get("STRATA_EAGER_RELOAD", "1").strip().lower() not in ("0", "false", "no", "off")
+         self.idle_warmup_s: float = float(os.environ.get("STRATA_IDLE_WARMUP_S", "2.0") or 0)
+-        self.idle_warmup_enabled: bool = idle_warmup_default_enabled()
++        self.idle_warmup_enabled: bool = not getattr(engine, 'gsq_dual', False) and idle_warmup_default_enabled()
+         self._warmup_cancel: threading.Event | None = None
+         self._last_warmup_prompt: list[int] | None = None
+@@ -7184,5 +7256,5 @@
+         """A15: reload a dead engine in the background once no requests/waiters are still draining it."""
+         eng = self.engine
+-        if (not hasattr(eng, "restart") or getattr(eng, "unloaded", False) or getattr(eng, "closing", False)
++        if (getattr(eng, 'gsq_dual', False) or not hasattr(eng, "restart") or getattr(eng, "unloaded", False) or getattr(eng, "closing", False)
+                 or getattr(eng, "starting", False) or getattr(eng, "waiting", 0) > 0
+                 or getattr(eng, "admitting", 0) > 0 or any(getattr(eng, "slot_busy", ()) or ())):
+@@ -7282,4 +7354,6 @@
+         if self.loaded() and not self._vision_down():
+             return
++        if getattr(self.engine, 'gsq_dual', False):
++            raise EngineDied('GSQ trial stopped; no unattended recovery')
+         hook_failed = None
+         if self.before_load:
+@@ -7517,5 +7591,5 @@
+         """Stop the engine between requests: "unloaded", "not loaded", "busy" (a request is running or waiting, or
+         with idle_for: one ran more recently than that) or "unsupported"."""
+-        if not hasattr(self.engine, "unload"):
++        if getattr(self.engine, 'gsq_dual', False) or not hasattr(self.engine, "unload"):
+             return "unsupported"
+         if not self.fifo.acquire(blocking=False):
+@@ -7954,5 +8028,5 @@
+         return {
+             "service": "strata", "model": self.model,
+-            "loaded": self.loaded(), "auto_load": hasattr(self.engine, "restart"),
++            "loaded": self.loaded(), "auto_load": hasattr(self.engine, "restart") and not getattr(self.engine, 'gsq_dual', False),
+             **({"cautious_state": dict(self.cautious_state)} if getattr(self, "cautious_state", None) else {}),
+             "structured_output": {"formats": ["json_object", "json_schema"], "method": "prompt_and_validate",
+@@ -7965,5 +8039,6 @@
+             "concurrency": {"serving": max(1, int(getattr(self.engine, "batch", 0) or 0)),
+                             "requested": getattr(self, "requested_slots", max(1, int(getattr(self.engine, "batch", 0) or 0)))},
+-            "dialects": ["/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses"],
++            "dialects": ['/v1/chat/completions'] if getattr(self.engine, 'gsq_dual', False) else
++                        ["/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/responses"],
+             "vision": {"enabled": images, "available": images, "error": None},
+             "image_generation": self.images.status() if self.images is not None else {"enabled": False},
+@@ -9772,4 +9847,10 @@
+                                 if fresh is not None and fresh is not before:      # the engine's clock for THIS request
+                                     timings = request_timings(seen, n, last)
++                                    if timings and getattr(self.engine, 'gsq_dual', False) and last.get('gsq'):
++                                        sample = last['gsq']
++                                        steps, ms = sample['emissions'] - 1, sample['interval_ms']
++                                        timings['gsq'] = sample
++                                        timings['predicted_per_second'] = steps * 1000 / ms if steps > 0 and ms > 0 else None
++                                        timings['predicted_per_token_ms'] = ms / steps if steps > 0 else None
+                                     self.last_timings = dict(timings, at=int(time.time())) if timings else None
+                             self.last_request_at = time.time()
+@@ -10692,5 +10773,10 @@
+         def do_GET(self):
+             path = self.path.split("?")[0].rstrip("/")
+-            if path.startswith("/v1/") and self._foreign_page(body=False):
++            if (path.startswith('/v1/') or getattr(svc.engine, 'gsq_dual', False)) and self._foreign_page(body=False):
++                return
++            if getattr(svc.engine, 'gsq_dual', False) and path not in (
++                    '', '/health', '/api/health', '/props', '/v1/models', '/models', '/slots',
++                    '/v1/status', '/settings') and not path.startswith(('/web/', '/fonts/', '/i18n/')):
++                self._json(404, {'error': {'message': 'disabled in GSQ commissioning'}})
+                 return
+             if path.startswith("/tool-media/"):
+@@ -11012,4 +11098,11 @@
+                 if getattr(svc.template, "hy4_efforts", ()):
+                     body["reasoning_efforts"] = list(svc.template.hy4_efforts)
++                if getattr(svc.engine, 'gsq_dual', False):
++                    eng = svc.engine
++                    with eng.slot_cv:
++                        body['gsq'] = {'slots': eng.batch, 'busy': sum(bool(x) for x in eng.slot_busy),
++                                       'waiting': eng.waiting, 'admitting': eng.admitting,
++                                       'primed': eng.info['gsq_prime'], 'experts': eng.info['expert_slots'],
++                                       'chunk': eng.info['gsq_chunk']}
+                 self._json(200, body)
+             elif path.startswith("/v1/images/files/"):
+@@ -11122,5 +11215,9 @@
+             path = self.path.split("?")[0].rstrip("/")   # issue #55: Claude Code posts /v1/messages?beta=true
+             path = V1_V1_ALIASES.get(path, path)         # an Anthropic client given ".../v1" as its base posts /v1/v1/messages
+-            if (path.startswith("/v1/") or path == "/completion") and self._foreign_page():
++            trial = getattr(svc.engine, 'gsq_dual', False)
++            if (path.startswith('/v1/') or path == '/completion' or trial) and self._foreign_page():
++                return
++            if trial and path not in ('/v1/chat/completions', '/tokenize', '/v1/tokenize', '/detokenize', '/v1/detokenize'):
++                self._json(404, {'error': {'message': 'disabled in GSQ commissioning'}})
+                 return
+             if path == "/settings":
+@@ -11849,4 +11946,9 @@
+             stop_strings(req)                                 # ... and so is a bad stop / stop_sequences
+             check_request_sampling(req)                       # ... and a sampling field of the wrong type
++            if getattr(svc.engine, 'gsq_dual', False):
++                if any(type(req.get(k, False)) is not bool for k in ('cache_prompt', 'ignore_eos')):
++                    raise ValueError('cache_prompt and ignore_eos must be booleans')
++                if any(k in req for k in ('_hy4_flash_raw', 'prediction', 'strata_predict', 'strata_hy4_images')):
++                    raise ValueError('GSQ trial: internal and speculation fields are not supported')
+             if getattr(svc, "nemochonk", False) or getattr(svc, "hy4", False) or getattr(svc, "model_arch", None) == "hy4-flash":              # a predicted output (OpenAI `prediction`): a malformed one is a 400; nemochonk sends `predict=`, hy4-flash sends `prediction=` (Plan 2 E4)
+                 predict = nemochonk_kind.predict_ids(svc.tok, req)
+@@ -13477,4 +13579,6 @@
+     if cfg.get("arch") == "hy4-flash" and "--vision-shard" in cfg.get("args", []) and a.engine == "strata" and hy4_backend not in ("hip", "sycl"):
+         svc.vision = Hy4FlashPictures(tmp_dir=Path(cfg["log"]).parent / "hy4-flash-pictures" if cfg.get("log") else None)
++        if getattr(engine, 'gsq_dual', False):
++            svc.vision.max_span = 4096
+     svc.offline = a.offline
+     # Opt-in OpenCC Simplified<->Traditional output & tool-display filter: --opencc / config "opencc" / $STRATA_OPENCC / opencc.txt.
+@@ -13908,5 +14012,5 @@
+                     close()
+                 except KeyboardInterrupt:               # a second Ctrl+C: don't wait for the engine to free its memory
+-                    if getattr(engine, "proc", None):
++                    if getattr(engine, "proc", None) and not getattr(engine, 'gsq_dual', False):
+                         engine.proc.kill()
+                         try:
+--- a/engine/src/hy4flash_gguf/attention.cu
++++ b/engine/src/hy4flash_gguf/attention.cu
+@@ -2790,5 +2790,5 @@
+     }
+     MatIn kqv{};
+-    if (attn_fuse_decode_on() && (attn_width % 32) == 0 && wo_type != 30 && wo_type != 0) {
++    if (attn_fuse_decode_on() && (attn_width % 32) == 0 && wo_type != 30 && wo_type != 0 && wo_type != 1) {
+         const int nb = attn_width / 32;
+         const long long n_blocks = (long long) n_tok * nb;
+@@ -2806,5 +2806,6 @@
+         launch_pdl(sigmoid_gate_k, grid_for((long long) attn_width * n_tok), kBlock, 0,
+                    static_cast<cudaStream_t>(stream), attn_kqv, gate, (long long) attn_width * n_tok);
+-        kqv = mat_stage(cur_in.mc, attn_kqv, q8, attn_width, n_tok, stream, kSiteWO);
++        kqv = wo_type == 1 ? mat_staged(cur_in.mc, attn_kqv, nullptr, attn_width, n_tok, stream, kSiteWO)
++                           : mat_stage(cur_in.mc, attn_kqv, q8, attn_width, n_tok, stream, kSiteWO);
+     }
+     mat_apply(kqv, wo_type, wo, out, attn_width, n_embd, n_tok, stream, kSiteWO);
+@@ -3843,5 +3844,5 @@
+             !mat_gemm_path(cur_im.mc, n_tok, kSiteShexpDn) &&
+             w.gate_shexp_type == w.up_shexp_type &&
+-            w.down_shexp_type != 30 && w.down_shexp_type != 0 &&
++            w.down_shexp_type != 30 && w.down_shexp_type != 0 && w.down_shexp_type != 1 &&
+             cur_im.q8 != branch_q8 &&
+             try_fused_gu_pair(w.gate_shexp_type, w.gate_shexp, w.up_shexp, cur_im.q8, branch_q8,
+@@ -3860,8 +3861,8 @@
+         }
+         // Produce FP32 SwiGLU output for BF16/F32 down projections and GEMM; Q8_1 for quantized matvec.
+-        if (w.down_shexp_type == 30 || w.down_shexp_type == 0 || mat_gemm_path(cur_im.mc, n_tok, kSiteShexpDn)) {
++        if (w.down_shexp_type == 1 || w.down_shexp_type == 30 || w.down_shexp_type == 0 || mat_gemm_path(cur_im.mc, n_tok, kSiteShexpDn)) {
+             launch_pdl(swiglu_plain_k, grid_for((long long) expert_ff * n_tok), kBlock, 0,
+                        static_cast<cudaStream_t>(st), sh_gate, sh_up, (long long) expert_ff * n_tok);
+-            const MatIn h = (w.down_shexp_type == 30 || w.down_shexp_type == 0)
++            const MatIn h = (w.down_shexp_type == 1 || w.down_shexp_type == 30 || w.down_shexp_type == 0)
+                                 ? mat_staged(cur_im.mc, sh_gate, branch_q8, expert_ff, n_tok, st, kSiteShexpDn)
+                                 : mat_stage(cur_im.mc, sh_gate, branch_q8, expert_ff, n_tok, st, kSiteShexpDn);
+@@ -4629,5 +4630,6 @@
+
+     // ---- back to full width, applied ONCE to the sum
+-    const MatIn lat = mat_stage(cur_in.mc, latent, q8, expert_dim, n_tok, stream, kSiteRoutedUp);
++    const MatIn lat = w.routed_up_type == 1 ? mat_staged(cur_in.mc, latent, nullptr, expert_dim, n_tok, stream, kSiteRoutedUp)
++                                           : mat_stage(cur_in.mc, latent, q8, expert_dim, n_tok, stream, kSiteRoutedUp);
+     capture_probe(stream, "the expert path (loop or stripes) + combine");
+     mat_apply(lat, w.routed_up_type, w.routed_up, out, expert_dim, n_embd, n_tok, stream, kSiteRoutedUp);
+@@ -4800,5 +4802,5 @@
+         mat_apply(cur_im, w.up_shexp_type, w.up_shexp, sh_up, n_embd, expert_ff, nt_grp, stream, kSiteShexpGU);
+     }
+-    if (w.down_shexp_type == 30 || w.down_shexp_type == 0 || mat_gemm_path(cur_im.mc, nt_grp, kSiteShexpDn)) {
++    if (w.down_shexp_type == 1 || w.down_shexp_type == 30 || w.down_shexp_type == 0 || mat_gemm_path(cur_im.mc, nt_grp, kSiteShexpDn)) {
+         launch_pdl(swiglu_plain_k, grid_for((long long) expert_ff * nt_grp), kBlock, 0, s,
+                    sh_gate, sh_up, (long long) expert_ff * nt_grp);
+@@ -4868,5 +4870,5 @@
+                   kSiteShexpGU);
+     }
+-    if (mat_gemm_path(cur_im.mc, n_tok, kSiteShexpDn)) {
++    if (w.down_shexp_type == 1 || mat_gemm_path(cur_im.mc, n_tok, kSiteShexpDn)) {
+         launch_pdl(swiglu_plain_k, grid_for((long long) expert_ff * n_tok), kBlock, 0,
+                    static_cast<cudaStream_t>(stream), sh_gate, sh_up, (long long) expert_ff * n_tok);
+--- a/engine/src/hy4flash_gguf/engine.cpp
++++ b/engine/src/hy4flash_gguf/engine.cpp
+@@ -1504,4 +1504,30 @@
+         }
+     }
++    fo.gsq_dual = has_flag(argc, argv, "--localllm-gsq-dual");
++    if (fo.gsq_dual) {
++        const auto eq = [&](const char* key, const char* expected) {
++            const auto* v = flag_value(argc, argv, key);
++            return v && std::strcmp(v, expected) == 0;
++        };
++        int devices = 0;
++        if (!serving || !eq("--parallel", "2") || !eq("--draft", "off") || has_flag(argc, argv, "--mtp") ||
++            !eq("--session-cache-slots", "0") || !eq("--conversation-cache-mib", "0") ||
++            !eq("--conversation-cache-slots", "0") || !eq("--session-cache-dir", "off") ||
++            !eq("--context", "1048576") || !eq("--kv", "q4_0") || !eq("--kv-resident", "65536") ||
++            !eq("--hy4-device", "0") || !eq("--hy4-peer-device", "1") || !eq("--gpu-mode", "peer") ||
++            !has_flag(argc, argv, "--no-elastic") || !fo.layer_split_spec.empty() || !fo.ssd_mirror_spec.empty() ||
++            std::getenv("STRATA_HY4_FLASH_REMOTE_PEER") || !fo.expert_profile_path.empty() ||
++            !eq("--vision-mode", "cpu") || !flag_value(argc, argv, "--vision-shard") || !explicit_engram ||
++            !fo.resident_experts || fo.gpu_mode != 1 || own::engine_device() != 0 || own::peer_device() != 1 ||
++            !fo.remote_peer_spec.empty() || fo.decode_graphs || fo.dense_q8 != 0 || !fo.expert_mask_path.empty() ||
++            fo.route_prior_lambda != 0 || fo.expert_vram_bytes != (std::size_t(5) << 30) ||
++            reserve != 1048576 || kv_fmt != kKvQ4 || elastic_kv || kv_resident_cells != 65536 ||
++            n_blocks != 42 || n_swa_blocks != 30 || g.sliding_window != 512 || g.idx_kpool != 4 ||
++            g.idx_key_dim != 128 || g.idx_top_k != 2048 || g.kv_lora_rank != 512 || g.rope_dim != 64 ||
++            cudaGetDeviceCount(&devices) != cudaSuccess || devices != 4) {
++            std::fprintf(stderr, "GSQ: dual-slot engine contract mismatch\n"); return 2;
++        }
++        gsq_mat_enable();
++    }
+     KvCache cache;
+     if (!kv_cache_init_swa(cache, n_blocks, g.kv_lora_rank, g.rope_dim, reserve, kv_fmt,
+@@ -1511,4 +1537,6 @@
+     }
+     const int cfmt = kv_format(cache);
++    if (fo.gsq_dual && (cfmt != kKvQ4 || !cache.resident_streaming || cache.resident_cells != 65536 ||
++                        !cache.has_rings() || cache.max_tokens != 1048576)) return 2;
+     std::printf("  kv cache       %d positions x %d blocks (%d SWA ring + %d sparse) x %d latent = %.1f MiB (%s%s)%s%s\n",
+                 reserve, n_blocks, cache.has_rings() ? n_swa_blocks : 0,
+@@ -2699,4 +2727,5 @@
+             return e != nullptr && std::atoi(e) != 0;
+         }();
++        if (fo.gsq_dual && skip_pre_ready_warmup) return 2;
+         if (!skip_pre_ready_warmup) {
+             const auto t_wu0 = std::chrono::steady_clock::now();
+@@ -2706,5 +2735,5 @@
+             std::string werr;
+             const int orig_chunk = prefill_compute_chunk();
+-            for (int attempt = 0; attempt < 3 && !wu_ok; ++attempt) {
++            for (int attempt = 0; attempt < (fo.gsq_dual ? 1 : 3) && !wu_ok; ++attempt) {
+                 if (attempt == 1) {
+                     forward_release_temp_scratch(dense);
+@@ -2733,7 +2762,11 @@
+                 wu_opt.want_logits = true;
+                 wu_opt.logits_last_only = true;
+-                wu_opt.no_engram = true; // Warmup tests GPU dense/pool/indexer/scratch without blocking on cold Engram I/O!
++                wu_opt.no_engram = !fo.gsq_dual; // GSQ must exercise the publisher table before READY.
+                 werr.clear();
+                 wu_ok = forward_prefill(gguf_path, g, pack_path, wu_tok, wu_logits, werr, wu_opt);
++                if (fo.gsq_dual && (!wu_ok || wu_logits.size() != std::size_t(vocab) ||
++                                    sampler.pick(wu_logits.data(), vocab, wu_tok) < 0)) {
++                    std::fprintf(stderr, "GSQ: initial decode warmup failed\n"); return 2;
++                }
+                 if (!wu_ok) {
+                     std::fprintf(stderr, "hy4_flash: pre-READY warmup attempt %d failed: %s\n", attempt + 1, werr.c_str());
+--- a/engine/src/hy4flash_gguf/forward.cu
++++ b/engine/src/hy4flash_gguf/forward.cu
+@@ -5716,4 +5716,6 @@
+     /// Keep pooled sparse-indexer keys for the lifetime of the matching KV cache.
+     std::unique_ptr<IndexerCache> idx;
++    std::unique_ptr<IndexerCache> other_idx;
++    int bound_slot = 0;
+     bool idx_engaged = false;   ///< last pass's `plan.engaged`; a flip rebuilds every graph
+     // Opt-in T1 trunk/Engram/head graph. Embedding and all host input preparation remain outside.
+@@ -6520,5 +6522,5 @@
+
+ static bool init_peer_tier(std::unique_ptr<PeerExpertTier>& peer, const std::string& path, Gguf& gg,
+-                           const Geometry& g, std::string& err) {
++                           const Geometry& g, std::string& err, bool gsq = false) {
+     (void) path;
+     if (peer) return true;
+@@ -6602,4 +6604,19 @@
+     };
+     auto p = std::make_unique<PeerExpertTier>();
++    if (gsq) {
++        for (int i = 8; i < 40; ++i) {
++            for (const char* name : {"attn_output.weight", "ffn_down_shexp.weight", "ffn_routed_up.weight"}) {
++                const auto* t = gg.info(blk(i) + name);
++                if (!t || (int)t->type != 1 || t->shape.size() != 2 || t->shape[1] != 3072 ||
++                    (name[0] == 'a' ? (t->shape[0] != 8192 && t->shape[0] != 16384) : t->shape[0] != 1536)) {
++                    err = "GSQ: expected 96 merged half projections"; return false;
++                }
++            }
++        }
++        if (!p->init_gsq(primary, reader, cands, n_blocks, g.hidden_dim, experts, g.top_k,
++                         g.expert_dim, g.expert_ff, g.swiglu_clamp, err)) return false;
++        peer = std::move(p);
++        return true;
++    }
+     if (!p->init(pdev, primary, reader, cands,
+                  has_lm ? &lm_spec : nullptr,
+@@ -6815,5 +6832,9 @@
+     const char* roles[] = {"ffn_gate_exps.weight", "ffn_up_exps.weight", "ffn_down_exps.weight"};
+     res.work = new DenseResidency::Work();
+-    if (!init_peer_tier(res.work->peer, path, file, g, err)) return false;
++    if (!init_peer_tier(res.work->peer, path, file, g, err, opt.gsq_dual)) return false;
++    if (opt.gsq_dual && (!res.work->peer || !res.work->peer->is_gsq() || !opt.resident_experts ||
++                         graphs_enabled() || layer_major_on() || prefill_borrow_on() || auto_chunk_on())) {
++        err = "GSQ: unsupported scheduling or residency policy"; return false;
++    }
+     auto& s = res.work->slices;
+     s.configured_cpu_workers = opt.cpu_workers;
+@@ -6832,4 +6853,7 @@
+         s.exclusive = true;
+         open_expert_tier(s, file, g, opt, res.work->peer.get());
++        if (opt.gsq_dual && (!s.pools_full || s.n_slots != 3 * 512)) {
++            err = "GSQ: three primary expert blocks must fit completely"; return false;
++        }
+         if (!s.tier.p || !s.idx_dev.p || !s.ensure_copy() ||
+             (opt.expert_vram_bytes && s.tier_capacity > opt.expert_vram_bytes)) {
+@@ -13585,4 +13609,6 @@
+                                       (std::size_t) il * (std::size_t) n_expert;
+                 mw.resident_base = slices.block_base[(std::size_t) il];
++            } else if (opt.gsq_dual) {
++                err = "GSQ: refusing a staged or CPU expert group"; return false;
+             } else {
+                 if (g_layer_major && !g_layer_major->stream_experts && !slices.complete) {
+@@ -14280,4 +14306,24 @@
+ }
+
++bool gsq_bind_slot(DenseResidency& res, const Geometry& g, int slot, KvCache& kv, bool reset) {
++    if (slot < 0 || slot > 1 || graphs_enabled() || !res.work || !res.work->slices.complete ||
++        !res.work->peer || !res.work->peer->is_gsq() || res.work->borrow_failed) return false;
++    auto& w = *res.work;
++    // No graph capturing addresses across turns. Full passes and any outstanding
++    // unscored prompt writes finish before another slot can bind its pointers.
++    if (w.bound_slot != slot) {
++        if (cudaDeviceSynchronize() != cudaSuccess) return false;
++        w.idx.swap(w.other_idx);
++        w.bound_slot = slot;
++    }
++    auto* idx = forward_ensure_indexer(res, g, kv.n_blocks, kv.max_tokens);
++    if (!idx || idx->n_layers != 12 || idx->max_pool != 262145) return false;
++    if (reset) {
++        std::string err;
++        if (!kv_cache_reset(kv) || !indexer_force_reset(*idx, err)) return false;
++    }
++    return idx->valid_pos == kv.len;
++}
++
+ bool dense_experts_complete(const DenseResidency& res) {
+     // `Work` and its `ExpertSlices` are private to this file, so the question has to be answered here
+@@ -14309,4 +14355,8 @@
+     try {
+         if(forward_prefill_impl(gguf_path,g,pack_dir,tokens,logits_out,err,wopt)){
++            if (opt.gsq_dual && (!opt.dense || !dense_experts_complete(*opt.dense) ||
++                                 !opt.dense->work->peer || !opt.dense->work->peer->is_gsq() ||
++                                 cudaDeviceSynchronize() != cudaSuccess || !opt.dense->work->peer->gsq_completed()))
++                throw std::runtime_error("GSQ: incomplete peer forward");
+             if(opt.want_logits && opt.dense && opt.dense->work)opt.dense->work->auto_prompt_chunk=0;
+             return true;
+--- a/engine/src/hy4flash_gguf/main.cpp
++++ b/engine/src/hy4flash_gguf/main.cpp
+@@ -4,4 +4,33 @@
+ #include <cstdio>
+ #include <cstring>
++
++// LocalLLM gate: a fresh parent may release one child over an inherited pipe
++// only after its external supervisor has proved the exact process pair. No
++// CLI flag, stale receipt or delayed start can substitute for the handshake.
++#if defined(__linux__)
++#include <poll.h>
++#include <signal.h>
++#include <sys/prctl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++static bool gsq_wait_parent() {
++#if defined(__linux__)
++    const auto parent = getppid();
++    struct stat input{};
++    if (parent <= 1 || getuid() != 1000 || geteuid() != 1000 || getgid() != 1000 || getegid() != 1000 ||
++        prctl(PR_SET_PDEATHSIG, SIGTERM) != 0 || getppid() != parent ||
++        fstat(STDIN_FILENO, &input) != 0 || !S_ISFIFO(input.st_mode)) return false;
++    pollfd p{STDIN_FILENO, POLLIN, 0};
++    constexpr char release[] = "GSQ_START\n";
++    char data[sizeof(release)]{};
++    return poll(&p, 1, 15000) == 1 && p.revents == POLLIN &&
++           read(STDIN_FILENO, data, sizeof(data)) == sizeof(release) - 1 &&
++           std::memcmp(data, release, sizeof(release) - 1) == 0 && getppid() == parent;
++#else
++    return false;
++#endif
++}
++// End LocalLLM gate.
+
+ #ifndef STRATA_ENGINE_VERSION
+@@ -26,4 +55,8 @@
+         }
+     }
++    for (int i = 1; i < argc; ++i) {
++        if (std::strcmp(argv[i], "--localllm-gsq-dual") == 0 &&
++            (std::strcmp(argv[1], "--serve") != 0 || !gsq_wait_parent())) return 125;
++    }
+     return strata::hy4_flash::run(argc, argv);
+ }
+--- a/engine/src/hy4flash_gguf/mat.cu
++++ b/engine/src/hy4flash_gguf/mat.cu
+@@ -19,4 +19,7 @@
+ #include <atomic>
+ #include <unordered_map>
++#include <unordered_set>
++#include <cmath>
++#include <vector>
+
+ #if defined(__HIPCC__)
+@@ -986,6 +989,110 @@
+ #endif
+
++namespace {
++struct GsqCheck {
++    bool enabled = false, checking = false;
++    std::unordered_set<const void*> weights;
++    int wo = 0, down = 0, up = 0;
++};
++thread_local GsqCheck gsq;
++
++// Before READY only, test two separated real rows per projection on one full
++// prompt quantum and a single decode. Recompute dot products on the host using
++// double accumulation. For GEMM mirror the documented input rounding to half.
++void gsq_check_result(const float* x, const void* weights, const float* y, int width, int cols,
++                      bool gemm, unsigned site, void* stream) {
++    if (!gsq.weights.insert(weights).second || cudaStreamSynchronize((cudaStream_t)stream) != cudaSuccess)
++        throw std::runtime_error("GSQ: duplicate or incomplete projection");
++    if (site == kSiteWO) ++gsq.wo;
++    else if (site == kSiteShexpDn) ++gsq.down;
++    else if (site == kSiteRoutedUp) ++gsq.up;
++    std::vector<float> input(width);
++    std::vector<__half> row(width);
++    for (int r : {17, 3049}) {
++        const int col = r == 17 ? 0 : cols - 1;
++        float actual = 0;
++        if (cudaMemcpy(input.data(), x + col * width, width * sizeof(float), cudaMemcpyDeviceToHost) != cudaSuccess ||
++            cudaMemcpy(row.data(), static_cast<const __half*>(weights) + r * width,
++                       width * sizeof(__half), cudaMemcpyDeviceToHost) != cudaSuccess ||
++            cudaMemcpy(&actual, y + col * 3072 + r, sizeof(float), cudaMemcpyDeviceToHost) != cudaSuccess)
++            throw std::runtime_error("GSQ: projection readback failed");
++        double sum = 0, scale = 0;
++        for (int j = 0; j < width; ++j) {
++            const float a = gemm ? __half2float(__float2half_rn(input[j])) : input[j];
++            const double product = double(a) * __half2float(row[j]);
++            sum += product;
++            scale += std::abs(product);
++        }
++        if (!std::isfinite(actual) || !std::isfinite(sum) || scale == 0 ||
++            std::abs(double(actual) - sum) > 1e-6 + 2e-5 * scale)
++            throw std::runtime_error("GSQ: F16 projection sample mismatch");
++    }
++}
++} // namespace
++void gsq_mat_enable() { gsq.enabled = true; }
++bool gsq_mat_enabled() { return gsq.enabled; }
++void gsq_probe_begin() {
++    gsq.weights.clear();
++    gsq.wo = gsq.down = gsq.up = 0;
++    gsq.checking = true;
++}
++bool gsq_probe_end() {
++    gsq.checking = false;
++    return gsq.enabled && gsq.weights.size() == 96 && gsq.wo == 32 && gsq.down == 32 && gsq.up == 32;
++}
++
++// GSQ/GCSA: native IEEE half rows, not Q8 activations or BF16 storage.
++// One warp owns a row; short multi-column passes share the same weight load.
++template<int Cols>
++__global__ void gsq_half_mv(const __half2* w, const float2* x, float* y, int pairs, int rows, int cols) {
++    const int lane = threadIdx.x & 31;
++    const int row = (blockIdx.x * blockDim.x + threadIdx.x) >> 5;
++    if (row >= rows) return;
++    const int first = blockIdx.y * Cols;
++    float sums[Cols] = {};
++    for (int k = lane; k < pairs; k += 32) {
++        const float2 a = __half22float2(w[row * pairs + k]);
++        #pragma unroll
++        for (int j = 0; j < Cols; ++j) if (first + j < cols) {
++            const float2 v = x[(first + j) * pairs + k];
++            sums[j] = fmaf(a.y, v.y, fmaf(a.x, v.x, sums[j]));
++        }
++    }
++    #pragma unroll
++    for (int j = 0; j < Cols; ++j) {
++        for (int d = 16; d; d >>= 1) sums[j] += __shfl_down_sync(0xffffffff, sums[j], d);
++        if (!lane && first + j < cols) y[(first + j) * rows + row] = sums[j];
++    }
++}
++
+ void mat_apply(const MatIn& x, int ggml_type, const void* w, float* y, std::int64_t n_in,
+                std::int64_t n_out, int T, void* stream, unsigned site) {
++    if (ggml_type == 1 && gsq.enabled && (site == kSiteWO || site == kSiteShexpDn || site == kSiteRoutedUp)) {
++        if (!w || !x.f32 || !y || T < 1 || T > 65535 || n_out != 3072 ||
++            (site == kSiteWO ? (n_in != 8192 && n_in != 16384) : n_in != 1536) ||
++            (reinterpret_cast<uintptr_t>(w) & 3u) || (reinterpret_cast<uintptr_t>(x.f32) & 7u))
++            throw std::invalid_argument("GSQ F16: unexpected projection shape or activation");
++        if (T > 8 && mat_gemm_path(x.mc, T, site) && stream == x.mc->stream) {
++            const auto* a = get_cached_f16(x.mc, x.f32, n_in, T, x.stamp, stream);
++            if (a && ensure_mat_cublas(x.mc, stream)) {
++                const float one = 1.f, zero = 0.f;
++                if (cublasGemmEx(static_cast<cublasHandle_t>(x.mc->cublas), CUBLAS_OP_T, CUBLAS_OP_N,
++                                 n_out, T, n_in, &one, w, CUDA_R_16F, n_in, a, CUDA_R_16F, n_in,
++                                 &zero, y, CUDA_R_32F, n_out, CUBLAS_COMPUTE_32F,
++                                 CUBLAS_GEMM_DEFAULT_TENSOR_OP) != CUBLAS_STATUS_SUCCESS)
++                    throw std::runtime_error("GSQ F16 GEMM failed");
++                if (gsq.checking) gsq_check_result(x.f32, w, y, n_in, T, true, site, stream);
++                return;
++            }
++        }
++        const auto st = static_cast<cudaStream_t>(stream);
++        const auto* wh = static_cast<const __half2*>(w);
++        const auto* xf = reinterpret_cast<const float2*>(x.f32);
++        if (T == 1) gsq_half_mv<1><<<384, 256, 0, st>>>(wh, xf, y, n_in/2, n_out, T);
++        else gsq_half_mv<4><<<dim3(384, (T+3)/4), 256, 0, st>>>(wh, xf, y, n_in/2, n_out, T);
++        if (cudaPeekAtLastError() != cudaSuccess) throw std::runtime_error("GSQ F16 GEMV failed");
++        if (gsq.checking) gsq_check_result(x.f32, w, y, n_in, T, false, site, stream);
++        return;
++    }
+     if (decode_equivalent && T>1 && T<=8 && ggml_type!=30 && ggml_type!=0) {
+         if (ggml_type == own::kTypeQ8_0 && x.f32 != nullptr &&
+--- a/engine/src/hy4flash_gguf/peer_tier.cu
++++ b/engine/src/hy4flash_gguf/peer_tier.cu
+@@ -928,4 +928,5 @@
+     // Peer GPU MoE prefill scratch
+     int prefill_cap_tok = 0;
++    bool gsq_fixed = false;
+     float* h_pf_in = nullptr;
+     int32_t* h_pf_ids = nullptr;
+@@ -1175,5 +1176,6 @@
+     bool ensure_prefill_buffers(int n_tok) {
+         if (n_tok <= prefill_cap_tok) return true;
+-        const int cap = std::max(n_tok, 1024);
++        if (gsq_fixed && n_tok > 128) return false;
++        const int cap = gsq_fixed ? 128 : std::max(n_tok, 1024);
+         const std::size_t in_b = static_cast<std::size_t>(cap) * expert_dim * sizeof(float);
+         const std::size_t id_b = static_cast<std::size_t>(cap) * top_k * sizeof(int32_t);
+@@ -1550,5 +1552,9 @@
+
+     void worker_loop() {
+-        cudaSetDevice(peer_dev);
++        if (cudaSetDevice(peer_dev) != cudaSuccess && gsq_fixed) {
++            for (auto& layer : layers) store_rel(&layer.h_mailbox->error, 1u);
++            stop_flag.store(true, std::memory_order_release);
++            return;
++        }
+         static const bool use_peer_graphs = [] {
+             const char* v = std::getenv("STRATA_HY4_FLASH_PEER_GRAPHS");
+@@ -2206,4 +2212,35 @@
+ PeerExpertTier::~PeerExpertTier() = default;
+
++// One trunk. Each complete routed block has exactly one logical device owner.
++// GPU0 retains three routed blocks, dense trunk, two indexers and hot KV.
++bool PeerExpertTier::init_gsq(int primary, const PeerReadFn& reader, const std::vector<PeerLayerSpec>& layers,
++                              int blocks, int embd, int experts, int top_k, int dim, int ff, float clamp, std::string& err) {
++    constexpr int owner[42] = {0,0,0,1,2,1,2,3,2,3,2,1,3,1,3,2,2,1,2,2,2,2,1,1,3,3,1,2,3,3,1,3,1,1,3,3,3,1,2,1,2,0};
++    constexpr int mib[4] = {3987,18252,18171,18171};
++    if (primary != 0 || blocks != 42 || embd != 3072 || experts != 512 || top_k != 16 ||
++        dim != 1536 || ff != 1536 || layers.size() != 41 || active() || !extras_.empty()) {
++        err = "GSQ: unexpected geometry or peer state"; return false;
++    }
++    std::vector<PeerLayerSpec> groups[4];
++    std::size_t bytes[4]{};
++    for (int i = 1; i < 42; ++i) {
++        const auto& c = layers[i - 1];
++        if (c.block != i) { err = "GSQ: out of order expert stack"; return false; }
++        groups[owner[i]].push_back(c);
++        bytes[owner[i]] += (c.gate_per + c.up_per + c.down_per) * experts;
++    }
++    for (int d = 0; d < 4; ++d) {
++        if (bytes[d] != (std::size_t(mib[d]) << 20)) { err = "GSQ: expert byte count mismatch"; return false; }
++    }
++    for (int d = 1; d < 4; ++d) {
++        if (d > 1) extras_.emplace_back(std::make_unique<PeerExpertTier>());
++        auto& tier = d == 1 ? *this : *extras_.back();
++        if (!tier.init(d, 0, reader, groups[d], nullptr, nullptr, blocks, embd, experts, top_k,
++                       dim, ff, clamp, err, nullptr, true)) return false;
++        for (const auto& c : groups[d]) if (!tier.handle(c.block)) { err = "GSQ: missing handle"; return false; }
++    }
++    return true;
++}
++
+ bool PeerExpertTier::init(int peer_dev, int primary_dev, const PeerReadFn& reader,
+                           const std::vector<PeerLayerSpec>& candidates,
+@@ -2212,5 +2249,5 @@
+                           int n_blocks, int n_embd, int n_expert, int top_k, int expert_dim, int expert_ff,
+                           float swiglu_clamp, std::string& err,
+-                          const std::vector<PeerShexpSpec>* shexp_specs) {
++                          const std::vector<PeerShexpSpec>* shexp_specs, bool exact) {
+     p_->cleanup();
+     if (peer_dev < 0 || peer_dev == primary_dev || !reader) return true;
+@@ -2221,4 +2258,5 @@
+     p_->peer_dev = peer_dev;
+     p_->primary_dev = primary_dev;
++    p_->gsq_fixed = exact;
+     p_->n_blocks = n_blocks;
+     p_->n_embd = n_embd;
+@@ -2306,5 +2344,5 @@
+     const std::size_t d1_dense_need = (do_lm_tp ? align256(lm1_bytes) : 0u) + (do_attn_tp ? d1_attn_bytes : 0u);
+     const std::size_t d0_dense_need = (do_lm_tp ? align256(lm0_bytes) : 0u) + (do_attn_tp ? d0_wo_bytes : 0u);
+-    const std::size_t mmq_1k = latent_moe_mmq_scratch_bytes(expert_dim, expert_ff, n_expert, top_k, 1024);
++    const std::size_t mmq_1k = latent_moe_mmq_scratch_bytes(expert_dim, expert_ff, n_expert, top_k, exact ? 128 : 1024);
+     const std::size_t dense_pf_reserve = do_attn_tp ? (96u << 20) : 0u;   // DenseGemm 80M (attn pf buffers alias mmq_1k!)
+     const std::size_t reserve_mib = [] {
+@@ -2339,5 +2377,5 @@
+         });
+         for (const auto& c : sorted) {
+-            if (c.block == last_moe_block && sorted.size() > 1) continue;
++            if (!exact && c.block == last_moe_block && sorted.size() > 1) continue;
+             if (max_layers > 0 && static_cast<int>(chosen.size()) >= max_layers) break;
+             const std::size_t need = align256(c.gate_per * n_expert) + align256(c.up_per * n_expert) +
+@@ -2349,4 +2387,9 @@
+         std::sort(chosen.begin(), chosen.end(),
+                   [](const PeerLayerSpec& a, const PeerLayerSpec& b) { return a.block < b.block; });
++    }
++
++    if (exact && (dense_tp_en || chosen.size() != candidates.size() ||
++                  used + mmq_1k + (std::size_t(4096) << 20) > free_b)) {
++        err = "GSQ: incomplete peer residency or inadequate headroom"; return false;
+     }
+
+@@ -2851,5 +2894,6 @@
+         std::fprintf(stderr, "HY4_FLASH_PEER_TIER warning: 1024-token attn prefill scratch prealloc failed\n");
+     }
+-    if (!chosen.empty() && !p_->ensure_prefill_buffers(1024)) {
++    if (!chosen.empty() && !p_->ensure_prefill_buffers(exact ? 128 : 1024)) {
++        if (exact) { err = "GSQ: peer prefill allocation failed"; return false; }
+         std::fprintf(stderr, "HY4_FLASH_PEER_TIER warning: 1024-token MoE prefill scratch prealloc failed\n");
+     }
+@@ -2883,9 +2927,22 @@
+ }
+
++// The normal receive kernel returns without writing latent on a mailbox
++// fault. Never let that stale row become a plausible-looking GSQ answer.
++// Called only after the primary stream's receive kernels have completed.
++bool PeerExpertTier::gsq_completed() const noexcept {
++    if (!p_ || p_->layers.empty() || p_->stop_flag.load(std::memory_order_acquire)) return false;
++    for (const auto& layer : p_->layers) {
++        const auto* m = layer.h_mailbox;
++        if (!m || load_acq(&m->error) || load_acq(&m->ready) != load_acq(&m->request)) return false;
++    }
++    for (const auto& child : extras_) if (!child->gsq_completed()) return false;
++    return true;
++}
++
+ bool PeerExpertTier::active() const noexcept {
+     return !p_->layers.empty() || p_->lm_tp_active || p_->attn_tp_active || p_->shexp_tp_active;
+ }
+ bool PeerExpertTier::has_block(int block) const noexcept {
+-    return block >= 0 && block < p_->n_blocks && p_->block_to_slot[block] >= 0;
++    return handle(block) != nullptr;
+ }
+ bool PeerExpertTier::has_lm_head_tp() const noexcept { return p_->lm_tp_active; }
+@@ -2898,6 +2955,8 @@
+ std::size_t PeerExpertTier::vram_bytes() const noexcept { return p_->weight_arena_bytes + p_->d1_dense_bytes; }
+ const PeerLayerHandle* PeerExpertTier::handle(int block) const noexcept {
+-    if (!has_block(block)) return nullptr;
+-    return &p_->layers[p_->block_to_slot[block]].handle;
++    if (block >= 0 && block < p_->n_blocks && p_->block_to_slot[block] >= 0)
++        return &p_->layers[p_->block_to_slot[block]].handle;
++    for (const auto& child : extras_) if (const auto* h = child->handle(block)) return h;
++    return nullptr;
+ }
+ const PeerShexpHandle* PeerExpertTier::shexp_handle(int block) const noexcept {
+@@ -3250,5 +3309,7 @@
+ bool PeerExpertTier::prefill_moe_begin(int block, const float* routed_in_d0, const int32_t* ids_d0,
+                                        const float* rw_d0, int n_tok, void* stream0) const {
+-    return Impl::prefill_begin_cb(p_.get(), block, routed_in_d0, ids_d0, rw_d0, n_tok, stream0);
++    // The layer-major borrowed-scratch scheduler is single-peer only. The GSQ
++    // loop uses the owning handle's paired callbacks in latent_moe instead.
++    return !is_gsq() && Impl::prefill_begin_cb(p_.get(), block, routed_in_d0, ids_d0, rw_d0, n_tok, stream0);
+ }
+
+@@ -3262,5 +3323,5 @@
+
+ bool PeerExpertTier::begin_prefill_borrow(int super_tok) {
+-    if (!p_ || !active() || p_->layers.size() < 4 || super_tok <= 0) return false;
++    if (is_gsq() || !p_ || !active() || p_->layers.size() < 4 || super_tok <= 0) return false;
+     if (p_->restore_in_flight && !p_->wait_restore_impl()) return false;
+     if (p_->restore_failed) return false;
+@@ -3640,5 +3701,5 @@
+                  p_->prefill_ms);
+ }
+-void PeerExpertTier::shutdown() { p_->cleanup(); }
++void PeerExpertTier::shutdown() { extras_.clear(); p_->cleanup(); }
+
+ }  // namespace strata::hy4_flash
+--- a/engine/src/hy4flash_gguf/serve.cpp
++++ b/engine/src/hy4flash_gguf/serve.cpp
+@@ -57,4 +57,12 @@
+         std::unique_lock<std::mutex> lk(m_);
+         cv_.wait(lk, [this] { return !q_.empty() || eof_; });
++        if (q_.empty()) return false;
++        out = std::move(q_.front());
++        q_.pop_front();
++        return true;
++    }
++
++    bool try_next(std::string& out) {
++        std::lock_guard<std::mutex> lk(m_);
+         if (q_.empty()) return false;
+         out = std::move(q_.front());
+@@ -207,4 +215,6 @@
+ }
+
++#include "gsq_dual.inc"
++
+ }  // namespace
+
+@@ -215,4 +225,5 @@
+         return 2;
+     }
++    if (s.fo->gsq_dual) return gsq_loop(s);
+     const bool gpu_sampling=[] {
+         const char* e=std::getenv("STRATA_HY4_FLASH_GPU_SAMPLE");
