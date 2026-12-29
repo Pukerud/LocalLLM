@@ -10,7 +10,9 @@ From the repository checkout, run the menu as the regular operator:
 ./HostLLM.sh
 ```
 
-Use **[28]** (low **[16]**) for [Hy4.1-Flash Unbound 220B](../docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md). The **92.92 GB IQ2_M** pack includes IQ4_NL Engram and BF16 CPU vision. All routed experts use the GPUs. The two slots each have a 1,048,576-position limit within a 2,097,152-position unified Q4_0 pool. Use API model ID `hy4.1-flash-unbound-iq2_m`, not the retired Q8_0 ID. Choose **Reasoning → Off** or send `"reasoning_effort":"none"` for direct answers. The sealed chat template is required. The commissioning endpoint on loopback is not a LAN permission.
+**[28]** (low **[16]**) is the [Hy4.1-Flash Unbound 220B](../docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md) recipe. It is **locked on the reference worker** as of 29 December 2026: the two IQ2_M shards and start permission were removed. A restarted Hive wrapper may report the missing permission without running an engine. Do not infer readiness from the selection or restore a historical grant.
+
+On an independently prepared and approved host, the **92.92 GB IQ2_M** pack includes IQ4_NL Engram and BF16 CPU vision. All routed experts use the GPUs. The two slots each have a 1,048,576-position limit within a 2,097,152-position unified Q4_0 pool. Use API model ID `hy4.1-flash-unbound-iq2_m`, not the retired Q8_0 ID. Choose **Reasoning → Off** or send `"reasoning_effort":"none"` for direct answers. The sealed chat template is required. The commissioning endpoint on loopback is not a LAN permission.
 
 Use **[27]** (low **[15]**) for [Muse Glimmer 1.5 30B Uncensored Q8_0](../docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) with two independent native 1M slots, BF16 vision and `xhigh` reasoning, **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for [NemoChonk Nano 95B Heretic](../docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) with two fixed 524,288-position F16 slots and no MTP. [9] requests an owned stop, [d] shows details, and [11] exits.
 

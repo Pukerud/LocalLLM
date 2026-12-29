@@ -2,9 +2,11 @@
 
 **HostLLM [28] · Hive selector [16] · `hy4.1-flash-unbound-iq2_m`**
 
+> **Retired on the reference worker, 29 December 2026.** The operator requested space for a new HY4.1 evaluation. After an idle, rental-free ownership check, the guarded Hive stop and full drain, only the exact normal grant and the two SHA-256-verified IQ2_M shards (56,230,816,384 bytes) were removed. Available disk increased from 157.93 to 210.30 GiB. The shared Engram and projector, other permissions, admission and cloud configuration were unchanged. Hive subsequently retried the locked selection, but no API or GPU engine resumed. No replacement was installed. The measurements below are historical.
+
 On four RTX 3090s the replacement decoded **39.05 tokens/s solo** and **34.74 per stream** with two active clients. The smaller pack freed **109.27 GB net**. The trade-off is lower weight and cache precision: the checks below establish basic functionality, not Q8-equivalent quality. The requested 100× solo rate would be 812.6 tokens/s; the measured gain was **4.8×**.
 
-## Use it
+## Historical client configuration
 
 On the prepared worker, select [28] and wait for **API READY**. Open [Llama Chat](http://192.168.1.69:8080/) on the trusted, firewalled LAN. Choose **Reasoning → Off** for direct answers. **High** remains the model default. Clients using the old Q8_0 ID must change it. No API key is needed on this LAN; do not expose the port publicly.
 

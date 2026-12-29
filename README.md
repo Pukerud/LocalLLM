@@ -6,7 +6,7 @@ Run local language models on a HiveOS GPU worker. HostLLM brings profile selecti
 
 ![HostLLM showing Hy4.1-Flash Unbound as option 28, API activity and four GPU memory bars.](docs/assets/hostllm-menu.png)
 
-*HostLLM’s read-only menu view on a prepared four-GPU worker.*
+*HostLLM’s read-only menu view on a prepared four-GPU worker, before the [IQ2_M retirement](docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md).*
 
 ## Quick start
 
@@ -16,7 +16,7 @@ On a **prepared HiveOS worker**, run this as the regular operator from the repos
 ./HostLLM.sh
 ```
 
-Choose **[28] Hy4.1-Flash Unbound** for the 220B uncensored model with vision and two native 1M slots, **[27] Muse Glimmer** for a 30B Q8_0 model with `xhigh` reasoning, **[25] Qwen4 Heretic** for four slots, or **[26] NemoChonk** for MXFP4 and Pixtral.
+**[28] Hy4.1-Flash Unbound** remains in the menu but is locked on the reference worker after the operator removed the IQ2_M weights. Other profiles include **[27] Muse Glimmer** for a 30B Q8_0 model with `xhigh` reasoning, **[25] Qwen4 Heretic** for four slots, or **[26] NemoChonk** for MXFP4 and Pixtral.
 
 Each requires its own local approval. Close API clients, confirm the switch with `y`, and wait for **API READY**. **SELECTED** is only the Hive pointer; verifying weights and loading can take several minutes. Selecting the same model again checks readiness without restarting it. Then connect from your LAN:
 
@@ -39,7 +39,7 @@ No API key is required on a **trusted, firewalled LAN**. Do not expose the key-f
 | [Muse Glimmer 1.5 30B Uncensored Q8_0](docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) · llama.cpp | — | 27 | 15 | 2 | 1,048,576 native per slot, F16 KV, BF16 vision |
 | [Hy4.1-Flash Unbound 220B IQ2_M](docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md) · llama.cpp | — | 28 | 16 | 2 | 1,048,576 native per slot, Q4_0 KV, BF16 vision |
 
-**Hy4.1 IQ2_M** keeps all routed experts on the four GPUs. It measured 39 tokens/s solo, up from 8.1 on the retired Q8_0 profile. The model, IQ4_NL Engram and BF16 projector total 92.92 GB. For direct answers, choose **Reasoning → Off**. Lower precision can reduce answer quality. [See benchmarks, API settings and context limits](docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md).
+**Hy4.1 IQ2_M** measured 39 tokens/s solo with all routed experts on the four GPUs, up from 8.1 on Q8_0. Both backbones are now retired on the reference worker. The shared IQ4_NL Engram and BF16 projector remain. A selector pointing to [28] does not imply a running API. [See benchmarks, API settings and context limits](docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md).
 
 Swift is the installation default. **MISSING FILES** flags absent legacy assets, not a running model or an automatic download. Qwen4 uses the exact Q8_0 weights and Q8 Engram with BF16 CPU vision. Context includes input and output; four simultaneous requests were verified, not four simultaneous full context windows. Qwen4 retains 0.1.74. None of the seven Strata 0.1.89 settings met both the speed and answer requirements. See the [five follow-up tests and LAN handoff](docs/profiles/QWEN4_HERETIC_20261221_FINISH89.md), [first two settings](docs/profiles/QWEN4_HERETIC_20261221_TUNING89.md) and [direct engine comparison](docs/profiles/QWEN4_HERETIC_20261221_CUDA89.md).
 
