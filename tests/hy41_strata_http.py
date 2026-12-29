@@ -327,7 +327,11 @@ def run(tree, header, dest, packaged=None, *, compiler=compile_mock, vision_prob
     plan = kit.recipe()
     path = dest / 'scripted.txt'
     scripts(tk, path)
-    env = {**os.environ, **plan['environment_overrides'], 'MOCK_PICS': str(pics), 'MOCK_SCRIPT': str(path)}
+    # A scripted label takes only ~12 synthetic 3 ms steps. Both can finish
+    # before the first 120 ms occupancy poll. Model a slow projector only in
+    # the CPU mock; keep the actual client, two-slot and queue gates intact.
+    env = {**os.environ, **plan['environment_overrides'], 'MOCK_PICS': str(pics), 'MOCK_SCRIPT': str(path),
+           'MOCK_SLOW_VISION': '1'}
     args = [Path(a).name if a.startswith('/') else a for a in plan['native_args'][1:]]
     engine = server.StrataEngine(str(exe), args, cwd=str(dest), env=env,
                                  gsq_confirm=lambda p: Path(f'/proc/{p.pid}/exe').resolve() == exe)
