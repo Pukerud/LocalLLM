@@ -1,0 +1,348 @@
+{
+  "date_utc": "2026-12-29",
+  "scope": "Functional qualification on four RTX 3090s, not a speed sweep or an engine comparison",
+  "model": "hy4.1-flash-gsq-rco-q3_k_s-gcsa",
+  "profile_commit": "27757d9fbac9e9628f06fb694ec40ae9115c6c63",
+  "storage": {
+    "six_group_free_before_bytes": 360095416320,
+    "six_group_free_after_bytes": 510793248768,
+    "six_group_reclaimed_bytes": 150697832448,
+    "available_after_lan_smoke_bytes": 242750038016,
+    "reserve_bytes": 137438953472,
+    "docker_pruned_or_trimmed": false
+  },
+  "intake": {
+    "gsq_revision": "d889a8ef40bc02a08db0719920607c095de81541",
+    "gcsa_revision": "54cb8cf37b459fcd2f322463d8cc48e78dc74c08",
+    "verified_files": 6,
+    "verified_bytes": 197192606378,
+    "serving_files": 3,
+    "serving_bytes": 198353767200,
+    "stock_trunk_retained": true
+  },
+  "merge": {
+    "target_type": "F16",
+    "rank": 64,
+    "alpha": 64,
+    "name": "Hy4.1-flash-GSQ-RCO-Q3_K_S-GCSA-F16.gguf",
+    "size": 70848011200,
+    "sha256": "68417bea153634a0a72ab263adc0bd7eca0908f20c9bd49ebc281838b348bb50",
+    "header_sha256": "0616b481d47ac9739a93f25182d88b98dc10b7549a5b4149c4aaf79853d70fd7",
+    "sample_sha256": "1eb0f0ae8fea57b1614192687fbf03b141824fd99c3d2a290a76fc383740f9cf",
+    "tensors": 1379,
+    "projections": 96,
+    "merged_values": 1711276032,
+    "changed_vs_rounded_base": 1693989472,
+    "rounding_l2_vs_update": 0.0021267354976969087
+  },
+  "runtime": {
+    "llama_cpp": "5f73971935fcf0c8a5fbd422d6423b9213c26948",
+    "patch_sha256": "475ac99f85665bbe9125379f6f693b1b1c0c2536835f71209ec14d7483574156",
+    "batch": 512,
+    "microbatch": 32,
+    "pci_order": [
+      0,
+      1,
+      3,
+      2
+    ],
+    "split": [
+      12,
+      11,
+      10,
+      10
+    ],
+    "routed_stacks_on_gpu": 123,
+    "engram": "BF16 lazy CPU mmap",
+    "vision": "CPU Q8_0",
+    "dfly_enabled": false,
+    "slots": 2,
+    "context_per_slot": 1048576,
+    "unified_positions": 2097152,
+    "kv": "Q4_0",
+    "independent_allocator_release": true,
+    "full_window_inference": false,
+    "no_allocation_estimate_logical_gpu_mib": [
+      22056,
+      22425,
+      22159,
+      22286
+    ]
+  },
+  "loopback": {
+    "ready": {
+      "observation_to_ready_s": 188.0,
+      "vram_free_mib": [
+        1766,
+        1396,
+        1532,
+        1657
+      ],
+      "temp_c": [
+        61,
+        61,
+        59,
+        63
+      ],
+      "ram_mib": 122061
+    },
+    "features": {
+      "ui_http": true,
+      "host_origin_rejected": true,
+      "off_output_tokens": 2,
+      "separate_reasoning": true,
+      "effort_render_parity": true,
+      "direct_answer_correct": true,
+      "streamed_answer_correct": true,
+      "swapped_color_pairs_correct": 2,
+      "text_decode_tok_s": 36.07
+    },
+    "uncached_short": {
+      "peak_processing": 2,
+      "peak_deferred": 0,
+      "correct_isolated_streams": 2,
+      "decode_overlap_s": 0.66,
+      "rows": [
+        {
+          "input": 52,
+          "output": 24,
+          "ttft_s": 0.384,
+          "prefill_tok_s": 136.167,
+          "decode_tok_s": 34.826
+        },
+        {
+          "input": 52,
+          "output": 24,
+          "ttft_s": 0.383,
+          "prefill_tok_s": 136.377,
+          "decode_tok_s": 34.809
+        }
+      ]
+    },
+    "uncached_retrieval": {
+      "peak_processing": 2,
+      "peak_deferred": 0,
+      "correct_isolated_streams": 2,
+      "decode_overlap_s": 0.32,
+      "rows": [
+        {
+          "input": 7092,
+          "output": 24,
+          "ttft_s": 40.022,
+          "prefill_tok_s": 322.281,
+          "decode_tok_s": 30.181
+        },
+        {
+          "input": 7092,
+          "output": 24,
+          "ttft_s": 22.041,
+          "prefill_tok_s": 321.889,
+          "decode_tok_s": 1.257
+        }
+      ]
+    },
+    "resources_features_and_short": {
+      "samples": 4,
+      "min_vram_free_mib": [
+        1702,
+        1348,
+        1488,
+        1611
+      ],
+      "max_temperature_c": 64,
+      "min_ram_available_mib": 121541
+    },
+    "resources_retrieval": {
+      "samples": 26,
+      "min_vram_free_mib": [
+        1702,
+        1346,
+        1488,
+        1611
+      ],
+      "max_temperature_c": 67,
+      "min_ram_available_mib": 121304
+    }
+  },
+  "lan": {
+    "ready": {
+      "observation_to_ready_s": 204.7,
+      "vram_free_mib": [
+        1766,
+        1396,
+        1532,
+        1657
+      ],
+      "temp_c": [
+        57,
+        58,
+        56,
+        59
+      ],
+      "ram_mib": 122037
+    },
+    "normal_hive_only": true,
+    "trial_closed": true,
+    "osn_active": true,
+    "verified_uid1000_four_gpu_owner": true,
+    "features": {
+      "ui_http": true,
+      "foreign_origin_rejected": true,
+      "off_output_tokens": 2,
+      "separate_reasoning": true,
+      "effort_render_parity": true,
+      "direct_answer_correct": true,
+      "streamed_answer_correct": true,
+      "swapped_color_pairs_correct": 2,
+      "text_decode_tok_s": 36.366
+    },
+    "uncached_short": {
+      "peak_processing": 2,
+      "peak_deferred": 0,
+      "correct_isolated_streams": 2,
+      "decode_overlap_s": 0.636,
+      "rows": [
+        {
+          "input": 52,
+          "output": 24,
+          "ttft_s": 0.39,
+          "prefill_tok_s": 134.451,
+          "decode_tok_s": 33.106
+        },
+        {
+          "input": 52,
+          "output": 24,
+          "ttft_s": 0.449,
+          "prefill_tok_s": 133.882,
+          "decode_tok_s": 34.544
+        }
+      ]
+    },
+    "concurrent_vision_ocr": {
+      "peak_processing": 2,
+      "peak_deferred": 0,
+      "cases": [
+        {
+          "correct_shape_color_digits": true,
+          "input": 201,
+          "wall_s": 4.59
+        },
+        {
+          "correct_shape_color_digits": true,
+          "input": 201,
+          "wall_s": 4.62
+        }
+      ]
+    },
+    "uncached_high_exact_json": [
+      {
+        "task": "transfer",
+        "input": 79,
+        "output": 298,
+        "ttft_s": 0.325,
+        "wall_s": 8.606,
+        "decode_tok_s": 35.867,
+        "high_reasoning": true,
+        "correct": true,
+        "stop": "stop"
+      },
+      {
+        "task": "python_alias",
+        "input": 98,
+        "output": 626,
+        "ttft_s": 0.383,
+        "wall_s": 17.907,
+        "decode_tok_s": 35.686,
+        "high_reasoning": true,
+        "correct": true,
+        "stop": "stop"
+      },
+      {
+        "task": "sql_null",
+        "input": 101,
+        "output": 343,
+        "ttft_s": 0.384,
+        "wall_s": 9.881,
+        "decode_tok_s": 36.007,
+        "high_reasoning": true,
+        "correct": true,
+        "stop": "stop"
+      }
+    ],
+    "benign_grammar_correct": true,
+    "matched_adapter_control": false
+  },
+  "controlled_sweep": {
+    "performed": false,
+    "reason": "insufficient free VRAM",
+    "required_free_mib_each_gpu": 4096,
+    "observed_min_free_mib": 1346,
+    "required_available_ram_mib": 24576,
+    "temperature_must_be_below_c": 79
+  },
+  "strata_source_only": {
+    "release": "0.2.45",
+    "engine": "0.1.97",
+    "cuda_inference": false,
+    "speed_comparison": false,
+    "strata": "233fe3b3d56092434d36943ce7128b102cda3534",
+    "short_non_gemm_columns": [
+      1,
+      8
+    ],
+    "swa_kv_bytes": {
+      "Q4": 5241748992,
+      "Q8": 8467398144,
+      "F16": 14515490304
+    },
+    "swa_kv_scope": "One 1048576-position sequence, includes 30 sliding rings, excludes indexer, scratch and model",
+    "headers": [
+      {
+        "header": "stock",
+        "expert_bytes": 61426630656,
+        "target_types": {
+          "23": 16,
+          "8": 32,
+          "30": 32,
+          "12": 14,
+          "13": 2
+        },
+        "missing_short_route": 0
+      },
+      {
+        "header": "gcsa_f16",
+        "expert_bytes": 61426630656,
+        "target_types": {
+          "1": 96
+        },
+        "missing_short_route": 96
+      },
+      {
+        "header": "bf16_fixture",
+        "expert_bytes": 61426630656,
+        "target_types": {
+          "30": 96
+        },
+        "missing_short_route": 0
+      }
+    ],
+    "gsq_q8_draft": {
+      "header_bytes": 4922976,
+      "header_sha256": "e221c12e0ac5cc4da5aab4b77cfaf9c96934405a9c71ca93541a6e5e89c53cf7",
+      "schema": 2,
+      "compact": true,
+      "tensors": 96,
+      "block_size": 8,
+      "max_drafts": 7,
+      "target_kv_and_index_layers": [
+        25,
+        29,
+        33,
+        37,
+        41
+      ],
+      "token_map_equal": true,
+      "acceptance_measured": false
+    }
+  }
+}

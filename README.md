@@ -4,9 +4,9 @@ Run local language models on a HiveOS GPU worker. HostLLM brings profile selecti
 
 [Quick start](#quick-start) · [Profiles](#profiles) · [HiveOS setup](hive-llm-miner/README.md) · [Documentation & archive](docs/README.md)
 
-![HostLLM showing Hy4.1-Flash Unbound as option 28, API activity and four GPU memory bars.](docs/assets/hostllm-menu.png)
+![HostLLM showing Hy4.1-Flash GSQ-RCO Q3_K_S + GCSA running as option 28, the API live, and options 26 and 27 locked.](docs/assets/hostllm-menu.png)
 
-*HostLLM’s read-only menu view on a prepared four-GPU worker, before the [IQ2_M retirement](docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md).*
+*Read-only snapshot on four RTX 3090s, 29 December 2026. [LAN checks and measured limits](docs/profiles/HY41_GSQ_GCSA_20261229.md#live-qualification).*
 
 ## Quick start
 
@@ -39,7 +39,7 @@ No API key is required on a **trusted, firewalled LAN**. Do not expose the key-f
 | [Muse Glimmer 1.5 30B Uncensored Q8_0](docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) · llama.cpp | — | 27 | 15 | 2 | 1,048,576 native per slot, F16 KV, BF16 vision |
 | [Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA](docs/profiles/HY41_GSQ_GCSA_20261229.md) · llama.cpp | — | 28 | 16 | 2 | 1,048,576 native per slot, Q4_0 KV, Q8 vision |
 
-Use the exact model ID `hy4.1-flash-gsq-rco-q3_k_s-gcsa` for [28]. The [previous throughput numbers](docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md) are for the retired Unbound checkpoints, not GSQ. Their IQ4_NL Engram and BF16 projector have also been removed.
+Use the exact model ID `hy4.1-flash-gsq-rco-q3_k_s-gcsa` for [28]. [Why llama.cpp rather than Strata?](docs/profiles/HY41_GSQ_ENGINE_20261229.md) The [previous throughput numbers](docs/profiles/HY41_FLASH_UNBOUND_SPEED_20261228.md) are for the retired Unbound checkpoints, not GSQ. Their IQ4_NL Engram and BF16 projector have also been removed.
 
 Swift is the installation default. **MISSING FILES** flags absent legacy assets, not a running model or an automatic download. Qwen4 uses the exact Q8_0 weights and Q8 Engram with BF16 CPU vision. Context includes input and output; four simultaneous requests were verified, not four simultaneous full context windows. Qwen4 retains 0.1.74. None of the seven Strata 0.1.89 settings met both the speed and answer requirements. See the [five follow-up tests and LAN handoff](docs/profiles/QWEN4_HERETIC_20261221_FINISH89.md), [first two settings](docs/profiles/QWEN4_HERETIC_20261221_TUNING89.md) and [direct engine comparison](docs/profiles/QWEN4_HERETIC_20261221_CUDA89.md).
 
