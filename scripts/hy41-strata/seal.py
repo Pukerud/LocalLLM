@@ -16,7 +16,7 @@ import candidate as c
 from dependencies import DEP_PIN, inventory
 from trial_frontend import HOME, PAYLOAD, DEPENDENCIES, PYTHON
 from localllm.hive.llama_files import checked_file, need
-from localllm.models.hy41 import assets as A
+from localllm.models.hy41 import assets as A, supervisor as fixed
 
 KIT = c.HERE
 BOOT = Path('/proc/sys/kernel/random/boot_id')
@@ -24,7 +24,7 @@ NATIVE = PAYLOAD / 'strata-hy4'
 ENTRY = KIT / 'trial_frontend.py'
 CUDA = Path('/usr/local/cuda-12.9/lib64')
 AUTH = HOME / 'hive-commissioning.json'
-PREVIOUS = Path('/var/lib/localllm-hy41-strata-trial')
+PREVIOUS, ASYNC = fixed.EARLIER_RELEASES
 PREVIOUS_AUTH = PREVIOUS / 'hive-commissioning.json'
 
 
@@ -55,6 +55,11 @@ def release_stamp():
 def previous_stamp():
     """Publication guard only. A previous installation is never a launch alternative."""
     return _stamps(PREVIOUS, PREVIOUS / 'runtime', PREVIOUS / 'deps310', PREVIOUS / 'runtime/strata-hy4')
+
+
+def async_stamp():
+    """Protect the qualified async build separately from its predecessor."""
+    return _stamps(ASYNC, ASYNC / 'runtime', ASYNC / 'deps310', ASYNC / 'runtime/strata-hy4')
 
 
 def _stamps(home, payload, dependencies, native):

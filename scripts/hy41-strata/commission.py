@@ -29,7 +29,7 @@ from localllm.hive import hive_profile_switch as S, llama_files as files, instal
 from localllm.hive import switch_status as W
 from localllm.qwen4 import qualify_qwen4_heretic as Q
 from localllm.qwen4.qwen4_release_compare import stock_screen
-from localllm.models.hy41.supervisor import STRATA_APPROVAL
+from localllm.models.hy41.supervisor import EARLIER_RECORDS, STRATA_APPROVAL
 
 STATE = Path('/home/user/.local/state/hostllm')
 PURPOSE = 'hy41-gsq-strata-commissioning'
@@ -94,7 +94,7 @@ def stock():
     marker = W.checkpoint(llama.PROFILE)
     empty_port(ENDPOINT[1])
     need(marker and not L.present(STRATA_APPROVAL) and not native_processes() and not L.present(STATE / 'pause.json') and
-         not L.present(seal.PREVIOUS_AUTH) and not L.present(seal.AUTH) and
+         not any(L.present(f) for f in EARLIER_RECORDS) and not L.present(seal.AUTH) and
          not L.present(llama.TRIAL_APPROVAL), 'not the unleased GSQ selection')
     p = S.llama_owned_idle(os.readlink(S.CURRENT), S.inspect_owned_workload())
     need(p and p['uid'] == 1000 and L.hive_identity(llama) == (p, llama.LAN) and S.llm_processes() == [p] and
@@ -172,7 +172,7 @@ class Prepared:
         self.recheck_before_cut()
 
     def unchanged(self):
-        need(not L.present(STRATA_APPROVAL) and not L.present(seal.PREVIOUS_AUTH) and
+        need(not L.present(STRATA_APPROVAL) and not any(L.present(f) for f in EARLIER_RECORDS) and
              E.proc(os.getpid()) == self.parent and seal.BOOT.read_bytes() == self.boot and
              coordination() == self.baseline[2] and seal.stamp(S.CURRENT.lstat()) == self.selector and seal.model_stamp() == self.inputs and
              policy_hashes() == self.policies, 'changed parent, boot, model, policy or selector')

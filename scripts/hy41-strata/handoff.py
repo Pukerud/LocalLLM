@@ -54,7 +54,7 @@ def check_trial(grant, expected, boot, now):
          all(re.fullmatch(r'[0-9a-f]{64}', grant.get(k, '')) for k in
              ('inventory_sha256', 'runtime_sha256', 'supervisor_sha256', 'frontend_sha256',
               'deps_sha256', 'plan_sha256', 'lease_sha256')) and
-         not any(L.present(f) for f in (fixed.STRATA_APPROVAL, llama.APPROVAL, llama.TRIAL_APPROVAL,
+         not any(L.present(f) for f in (*fixed.EARLIER_RECORDS, fixed.STRATA_APPROVAL, llama.APPROVAL, llama.TRIAL_APPROVAL,
                                          llama.STATE / 'server.json')),
          'Unreviewed, conflicting or expired GSQ trial')
 

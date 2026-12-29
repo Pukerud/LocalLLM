@@ -46,7 +46,10 @@ def publication_gate(temp):
     require(old.lstat() == before and source.is_dir(), 'publication replaced a previous release')
     publish.no_replace(source, target)
     require(target.is_dir() and not source.exists(), 'missing isolated publication')
-    require(seal.PREVIOUS != seal.HOME and seal.HOME.name == seal.PREVIOUS.name + '-' + publish.PIN[:8],
+    require(len({seal.PREVIOUS, seal.ASYNC, seal.HOME}) == 3 and
+            seal.ASYNC.name == seal.PREVIOUS.name + '-' + publish.ASYNC_PIN[:8] and
+            seal.HOME.name == seal.PREVIOUS.name + '-' + publish.PIN[:8] and
+            len(set(seal.fixed.EARLIER_RECORDS)) == 4 and seal.fixed.STRATA_APPROVAL not in seal.fixed.EARLIER_RECORDS,
             'wrong isolated destination')
     with ExitStack() as stack:
         mock = lambda *a, **kw: stack.enter_context(patch.object(*a, **kw))
@@ -55,22 +58,41 @@ def publication_gate(temp):
         prev = dict.fromkeys(range(695))
         mock(publish.b, 'running', return_value=proof)
         mock(seal, 'previous_stamp', return_value=prev)
+        prior = dict.fromkeys(range(695), 1)
+        mock(seal, 'async_stamp', return_value=prior)
         mock(m.S, 'flight_sheet_current', return_value=True)
         mock(m.L, 'present', return_value=False)
         mock(Path, 'read_bytes', return_value=b'')
         disk = SimpleNamespace(f_bavail=129, f_frsize=1 << 30)
         mock(os, 'statvfs', return_value=disk)
         check = lambda: publish.stock_for_publication('test')
-        require(check() == (proof, prev), 'unexpected stock publication state')
+        require(check() == (proof, prev, prior), 'unexpected stock publication state')
         for obj, name, value in ((m.L, 'present', True), (m.S, 'flight_sheet_current', False),
-                                 (seal, 'previous_stamp', {}), (publish.b, 'running', {'policies': 'stale'}),
+                                 (seal, 'previous_stamp', {}), (seal, 'async_stamp', {}),
+                                 (publish.b, 'running', {'policies': 'stale'}),
                                  (Path, 'read_bytes', publish.b.entry.ADDRESS),
                                  (os, 'statvfs', SimpleNamespace(f_bavail=128, f_frsize=1 << 30))):
             with patch.object(obj, name, return_value=value):
                 rejected(check)
         with patch.object(publish.b, 'empty', side_effect=[None, h.E.SafetyError('rental')]):
             rejected(check)
-    print('MOCK_ADD_ONLY_OK: no replace, predecessor, authority, admission, disk and source guards')
+    payload = {str(i): 'a' * 64 for i in range(498)}
+    previous = dict(payload, **{'offline.json': publish.PREVIOUS_PIN})
+    prior = dict(payload, **{'offline.json': publish.ASYNC_PIN})
+    deps_tree = {'test': '1'}
+    def verify():
+        with patch.object(m.c, 'manifest', side_effect=[previous.copy(), deps_tree, prior.copy(), deps_tree]), \
+                patch.object(Path, 'read_bytes', return_value=json.dumps({'files': payload}).encode()):
+            publish.verify_predecessors()
+    with patch.object(m, 'DEP_PIN', m.inventory(deps_tree)):
+        verify()
+        for saved in (previous, prior):
+            for name in ('offline.json', '0'):
+                with patch.dict(saved, {name: '0' * 64}):
+                    rejected(verify)
+        with patch.dict(deps_tree, {'extra': '2'}):
+            rejected(verify)
+    print('MOCK_ADD_ONLY_OK: no replace, both predecessor manifests, authority, admission, disk and source guards')
 
 
 def check_assets(a, temp):
@@ -89,6 +111,10 @@ def check_assets(a, temp):
     copy = temp / 'review'
     shutil.copytree(a.package, copy)
     check = lambda: bundle.verify(copy, a.digest)
+    for name in bundle.TUNING:
+        with patch.dict(bundle.TUNING, {name: '0' * 64}):
+            rejected(check)
+            rejected(lambda: seal.check_payload(a.digest, a.package, a.deps, a.cuda))
     rejected(lambda: bundle.verify(copy, '0' * 64))
     (copy / 'strata-hy4').chmod(0o500)
     rejected(check)

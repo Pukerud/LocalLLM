@@ -30,7 +30,7 @@ def route():
         with refused():
             b.exclusive()
         for conflict in (m.llama.APPROVAL, m.llama.TRIAL_APPROVAL, m.llama.STATE/'server.json', m.seal.AUTH,
-                         m.seal.PREVIOUS_AUTH, m.H.STOP, m.S.JOURNAL, m.STATE/'pause.json'):
+                         *fixed.EARLIER_RECORDS, m.H.STOP, m.S.JOURNAL, m.STATE/'pause.json'):
             with patch.object(m.L, 'present', side_effect=lambda p: p in (service.APPROVAL, conflict)), refused():
                 b.exclusive(normal=True)
     require(http.LAN == service.LAN and http.LanServer.verify_request(None, None, ('192.168.1.5', 123)) and

@@ -106,13 +106,18 @@ def boundary():
 
 def denial():
     with patch.object(m.H, 'ROOT', m.STATE):
-        for conflict in (fixed.STRATA_APPROVAL, m.H.STOP, m.S.JOURNAL, m.STATE / 'pause.json', m.seal.AUTH, m.seal.PREVIOUS_AUTH, m.llama.APPROVAL,
+        for conflict in (*fixed.EARLIER_RECORDS, fixed.STRATA_APPROVAL, m.H.STOP, m.S.JOURNAL,
+                         m.STATE / 'pause.json', m.seal.AUTH, m.llama.APPROVAL,
                          m.llama.TRIAL_APPROVAL, m.llama.STATE / 'server.json'):
             with patch.object(m.L, 'present', side_effect=lambda p: p == conflict), refused():
                 b.exclusive()
     with patch.object(fixed, 'ADDRESS', b'\0fixture.' + os.urandom(12)), patch.object(os, 'execve', side_effect=no), \
             patch.object(fixed, 'present', return_value=False):
         fixed.dispatch()  # no operator
+        for conflict in (*fixed.EARLIER_RECORDS, m.seal.AUTH):
+            for other in (None, fixed.STRATA_APPROVAL, m.llama.APPROVAL):
+                with patch.object(fixed, 'present', side_effect=lambda p: p in (conflict, other)), refused():
+                    fixed.dispatch()
         with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as local:
             local.bind(fixed.ADDRESS)
             local.listen(1)

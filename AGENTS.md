@@ -1,5 +1,7 @@
 # LocalLLM maintenance rules
 
+**Development branch `hy41-strata-host-rc1` only.** The private builder here integrates the scheduler, exact sampler and CPU vision patches, unlike the main branch. This is not a qualified release. Do not merge, deploy, authorize, replace the serving checkout or execute a maintenance transaction based on this branch. The normal LAN observation below describes only the baseline. Both previous releases are protected and any previous permission blocks the candidate.
+
 Use the [repository layout](docs/repository-layout.md), [HiveOS operating guide](hive-llm-miner/README.md), and [current profile documentation](docs/README.md). The [former maintenance journal](archive/reports/operator-notes-2026-12-04.md) is preserved as history, not live operating authority.
 
 ## Live operations

@@ -98,7 +98,7 @@ def projector(args):
         rows = []
         for tree, pin, flags in (
             (args.original, '5e19f9255b683b321b971430ba86f9e6e067e2751e71864de4bb6839dd0a49c2', []),
-            (args.candidate, '25d2ed1288dc7593ca65b801140b52b525d3c52e5db66ea3f64e3c2a8a867051', ['-DASYNC_GSQ']),
+            (args.candidate, 'a7aed8490c4d5943e13e00f5c3e31c896a3359d8e094797c4ffcfc7fdd847a5e', ['-DASYNC_GSQ']),
         ):
             src = tree / 'engine/src/hy4flash_gguf/vision_cpu.cpp'
             require(http.kit.sha(src) == pin, 'unexpected CPU encoder')

@@ -26,12 +26,19 @@ def peer(channel):
     return p
 
 
-STRATA_APPROVAL = Path('/var/lib/localllm-hy41-strata-trial-1f1905f4/normal-hive.json')
+# Older directories remain sealed, never candidates for automatic fallback.
+EARLIER_RELEASES = (Path('/var/lib/localllm-hy41-strata-trial'),
+                    Path('/var/lib/localllm-hy41-strata-trial-1f1905f4'))
+EARLIER_RECORDS = tuple(root / record for root in EARLIER_RELEASES
+                        for record in ('normal-hive.json', 'hive-commissioning.json'))
+STRATA_APPROVAL = Path('/var/lib/localllm-hy41-strata-trial-199b3749/normal-hive.json')
 SERVICE = [*ISOLATED, '-c', "import sys;sys.path.insert(0,'/home/user/LocalLLM/scripts/hy41-strata');"
            'from hive_service import entry;entry()']
 
 
 def dispatch():
+    profile.need(not any(present(p) for p in (*EARLIER_RECORDS, STRATA_APPROVAL.with_name('hive-commissioning.json'))),
+                 'Conflicting earlier or standalone GSQ authority')
     llama = any(present(p) for p in (profile.APPROVAL, profile.TRIAL_APPROVAL, profile.STATE / 'server.json'))
     env = dict(HOME='/home/user', USER='root', LOGNAME='root', PATH='/usr/sbin:/usr/bin:/sbin:/bin',
                CUDA_VISIBLE_DEVICES='', NVIDIA_VISIBLE_DEVICES='void', LC_ALL='C')
