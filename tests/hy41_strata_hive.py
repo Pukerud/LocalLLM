@@ -23,10 +23,12 @@ def identity(i, parent, exe, cmd, group=12):
 
 SCREEN = identity(11, 1, '/usr/bin/screen', ['SCREEN', '-dm', '-c', '/hive/etc/screenrc.miner', 'bash'], 11)
 RUN = identity(12, 11, '/usr/bin/bash', ['bash', '/hive/bin/miner-run', 'custom', '1'])
-WRAP = identity(13, 12, '/usr/bin/bash', ['bash', str(m.S.WRAPPER)])
+SUB = dict(RUN, pid=16, ppid=12)
+WRAP = identity(13, 16, '/usr/bin/bash', ['bash', str(m.S.WRAPPER)])
+CHAIN = (SUB, WRAP)
 WORKER = identity(14, 13, fixed.PYTHON, [*fixed.WORKER, '4'])
 ADMIN = identity(15, 8, fixed.PYTHON, fixed.ADMIN, 15)
-PROCS = {p['pid']: p for p in (SCREEN, RUN, WRAP, WORKER, ADMIN)}
+PROCS = {p['pid']: p for p in (SCREEN, RUN, SUB, WRAP, WORKER, ADMIN)}
 
 
 def no(*a, **kw):
@@ -40,11 +42,18 @@ def ancestry():
         mock(m.sp, 'run', return_value=listing)
         mock(m.E, 'proc', side_effect=PROCS.get)
         mock(m.S, 'proc', side_effect=PROCS.get)
-        mock(b, 'children', side_effect=lambda p: [p['pid']+1])
+        direct = {11: [12], 12: [16], 16: [13], 13: [14]}
+        mock(b, 'children', side_effect=lambda p: direct[p['pid']])
         mock(m.S, 'owned_wrappers', return_value={13: WRAP})
         mock(m, 'stock_screen', return_value=SCREEN)
-        require(b.runner() == (SCREEN, RUN) and b.chain(b.runner(), WORKER) == WRAP, 'not normal Hive')
+        require(b.runner() == (SCREEN, RUN) and b.chain(b.runner(), WORKER) == CHAIN, 'not normal Hive')
+        with patch.dict(direct, {12: [13]}), patch.dict(WRAP, ppid=12), refused():
+            b.chain(b.runner(), WORKER)  # direct chain is not the reviewed stock script
+        with patch.dict(direct, {16: [13, 77]}), refused():
+            b.chain(b.runner(), WORKER)
         for i, field, value in ((11, 'uid', 1000), (12, 'cmd', ['bash']), (12, 'sid', 9), (12, 'ppid', 1),
+                                (16, 'ppid', 1), (16, 'cmd', ['bash']), (16, 'exe', '/bin/sh'), (16, 'sid', 77),
+                                (16, 'uid', 1000), (16, 'pgid', 24), (16, 'start_ticks', 511),
                                 (13, 'cmd', ['bash']), (13, 'uid', 1000), (13, 'ppid', 1), (14, 'start_ticks', 8),
                                 (14, 'sid', 1), (14, 'exe', 'python'), (14, 'cmd', [*fixed.WORKER, '-1'])):
             with patch.dict(PROCS[i], {field: value}), refused():
@@ -120,6 +129,10 @@ def session(fault):
             with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
                 channel.settimeout(3)
                 channel.connect(address)
+                if fault == 'early':
+                    t.send(channel, ['hold', {'lines': [12, 33]}])
+                    require(channel.recv(16384) == b'ack', 'permission after early refusal')
+                    return
                 policy = t.HiveTrial(channel, WORKER)
                 policy.run()
         except Exception as exc:
@@ -146,6 +159,9 @@ def session(fault):
         if fault == 'run':
             with patch.object(b, 'snapshot', return_value=dict(proof, mark='replaced')):
                 policy.checkpoint()
+        if fault == 'subshell':
+            with patch.object(b, 'chain', return_value=(dict(SUB, start_ticks=513), WRAP)):
+                policy.checkpoint()
         if fault == 'operator':
             with patch.object(fixed, 'peer', return_value=dict(ADMIN, start_ticks=30)):
                 policy.checkpoint()
@@ -170,7 +186,7 @@ def session(fault):
         require(want == proof, 'wrong baseline')
         phases.append(len(seen))
     def proc(i):
-        return None if 'closed' in seen and len(phases) == 3 and i in (13, 14) else PROCS[i]
+        return None if 'closed' in seen and len(phases) == 3 and i in (13, 14, 16) else PROCS[i]
     with ExitStack() as s:
         mock = lambda *a, **kw: s.enter_context(patch.object(*a, **kw))
         for obj, name in ((m.S, 'run'), (m.S, 'stop_owned_v31'), (m.H, 'action'), (m.H, 'begin'),
@@ -201,7 +217,7 @@ def session(fault):
         mock(os, 'getpid', return_value=15)
         mock(b, 'empty', return_value=None)
         mock(b, 'snapshot', return_value=proof)
-        mock(b, 'chain', return_value=WRAP)
+        mock(b, 'chain', return_value=CHAIN)
         mock(b, 'exclusive', return_value=None)
         mock(b, 'phase', side_effect=phase)
         with refused() if fault else nullcontext():
@@ -210,6 +226,8 @@ def session(fault):
         require(not worker.is_alive(), 'orphan controller')
         if not fault:
             require(not errors and seen == ['audit', 'ready', *t.MODES, 'closed', 'backoff'], 'bad ordered proof')
+        elif fault == 'early':
+            require(not errors and seen == ['audit', 'hold'], 'incorrect early refusal')
         else:
             require(len(errors) == 1 and isinstance(errors[0], (m.E.SafetyError, OSError)) and
                     'closed' not in seen and 'backoff' not in seen, 'false clean exit')
@@ -217,8 +235,8 @@ def session(fault):
         nonce = secrets.token_hex(32)
         for checked, issued in ((now-91*10**9, now), (now-11*10**9, now-11*10**9), (now, now+10**9)):
             with refused():
-                t.grant(proof, ADMIN, WORKER, WRAP, nonce, checked, issued)
-        issue = lambda n: t.grant(proof, ADMIN, WORKER, WRAP, n, now, now)
+                t.grant(proof, ADMIN, WORKER, CHAIN, nonce, checked, issued)
+        issue = lambda n: t.grant(proof, ADMIN, WORKER, CHAIN, n, now, now)
         require(issue(nonce) != issue(secrets.token_hex(32)), 'reusable permission')
 
 
@@ -227,6 +245,6 @@ if __name__ == '__main__':
     ancestry()
     boundary()
     denial()
-    for fault in (None, 'run', 'operator', 'rental', 'stop', 'grant', 'hup', 'drain'):
+    for fault in (None, 'early', 'run', 'subshell', 'operator', 'rental', 'stop', 'grant', 'hup', 'drain'):
         session(fault)
     print('HIVE_LIFETIME_OK: real seqpackets, one-shot permission, restart, expiry, rental, HUP, incomplete drain')

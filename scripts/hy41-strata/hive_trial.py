@@ -36,12 +36,12 @@ def host():
     return E.proc(os.getpid())
 
 
-def grant(proof, admin, worker, wrapper, nonce, checked_ns, issued_ns):
+def grant(proof, admin, worker, ancestry, nonce, checked_ns, issued_ns):
     """Bind the two fresh root peers and the full preflight without a durable pause."""
     need(type(checked_ns) is type(issued_ns) is int and 0 < checked_ns <= issued_ns <= time.monotonic_ns() and
          issued_ns - checked_ns < 90_000_000_000 and time.monotonic_ns() - issued_ns < 10_000_000_000 and
          re.fullmatch('[a-f0-9]{64}', nonce), 'stale or malformed review')
-    binding = m.inventory([proof, admin, worker, wrapper, nonce, checked_ns, issued_ns])
+    binding = m.inventory([proof, admin, worker, ancestry, nonce, checked_ns, issued_ns])
     value = dict(phase='hive-commissioning', engine='strata-hy4-gsq-dual', profile=m.c.MODEL,
                  revision=m.c.REV, context=[m.c.CTX]*2, endpoint=list(ENDPOINT), boot_sha256=proof['boot'],
                  expires_monotonic=issued_ns // 10**9 + m.TRIAL_SECONDS, inventory_sha256=PIN,
@@ -75,14 +75,14 @@ class HiveTrial:
         self.cancelled = False
         m.L.wait_for_hive_bootstrap(m.S.owned_wrappers(), lambda: self.cancelled)
         self.proof = b.snapshot()
-        self.wrapper = b.chain(self.proof['runner'], self.worker)
+        self.ancestry = b.chain(self.proof['runner'], self.worker)
         b.empty()
         self.release = seal.release_stamp()
         need(m.inventory(self.release) == self.proof['release'], 'changed release')
         nonce = secrets.token_hex(32)
         send(channel, [nonce, m.inventory(self.proof)])
         checked, issued, received = packet(channel)
-        expected = grant(self.proof, self.admin, worker, self.wrapper, nonce, checked, issued)
+        expected = grant(self.proof, self.admin, worker, self.ancestry, nonce, checked, issued)
         need(received == expected and m.inventory(received) == m.inventory(expected), 'wrong live grant')
         self.authority, self.grant = m.inventory(expected), expected
         self.checked_at, self.cut_at = checked / 1e9, issued / 1e9
@@ -90,7 +90,7 @@ class HiveTrial:
 
     def checkpoint(self, api=None, native=None):
         need(not self.cancelled and fixed.peer(self.channel) == self.admin and b.snapshot() == self.proof and
-             b.chain(self.proof['runner'], self.worker) == self.wrapper, 'lost live Hive authorization')
+             b.chain(self.proof['runner'], self.worker) == self.ancestry, 'lost live Hive authorization')
         m.processes(api, native)
         need(m.inventory(self.grant) == self.authority, 'in-memory authority changed')
         m.check_trial(self.grant, dict(self.grant), seal.BOOT.read_bytes(), time.monotonic())
@@ -107,7 +107,7 @@ class HiveTrial:
         m.resources(startup=True)
         E.docker_empty()
         b.exclusive()
-        need(not self.cancelled and E.proc(self.worker['ppid']) == self.wrapper and
+        need(not self.cancelled and b.chain(self.proof['runner'], self.worker) == self.ancestry and
              m.W.checkpoint(m.llama.PROFILE) == self.proof['mark'] and not select.select([self.channel], [], [], 0)[0],
              'release cancelled')
         return True
@@ -209,16 +209,22 @@ def qualify(controller_sha256, report):
         channel.settimeout(12)
         nonce, sealed = packet(channel)
         worker = fixed.peer(channel)
+        if nonce == 'hold':
+            need(worker['cmd'][:-1] == fixed.WORKER and type(sealed) is dict and set(sealed) == {'lines'} and
+                 m.numeric_report(sealed), 'invalid initial refusal')
+            channel.sendall(b'ack')
+            report('hold', sealed)
+            raise E.SafetyError('wrapper refused before commissioning')
         with Q.selector_reservation():
             b.empty()
             need(E.proc(os.getpid()) == admin and sealed == m.inventory(proof) and b.snapshot() == proof,
                  'stock state changed since verification')
-            wrapper = b.chain(proof['runner'], worker)
+            ancestry = b.chain(proof['runner'], worker)
             issued = time.monotonic_ns()
-            permission = grant(proof, admin, worker, wrapper, nonce, checked, issued)
+            permission = grant(proof, admin, worker, ancestry, nonce, checked, issued)
             send(channel, [checked, issued, permission])
         monitor(channel, admin, worker, permission, report)
     with Q.selector_reservation():
         b.phase(proof)
-        need(not E.proc(worker['pid']) and not E.proc(wrapper['pid']), 'Hive trial still exiting')
+        need(all(not E.proc(p['pid']) for p in (worker, *ancestry)), 'Hive trial still exiting')
     report('backoff', {'same_runner': True, 'no_trial': True})

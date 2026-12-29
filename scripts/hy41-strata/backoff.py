@@ -52,12 +52,18 @@ def chain(who, worker):
     need(wrapper['exe'] == '/usr/bin/bash' and wrapper['cmd'] == ['bash', str(S.WRAPPER)] and
          worker['exe'] == entry.PYTHON and worker['cmd'][:-1] == entry.WORKER and
          worker['cmd'][-1].isdecimal() and int(worker['cmd'][-1]) >= 3 and
-         children(wrapper) == [worker['pid']] and S.belongs_to_wrapper(worker, wrappers), 'wrong stock child')
-    for parent, child in ((run, wrapper), (wrapper, worker)):
+         S.belongs_to_wrapper(worker, wrappers), 'wrong stock child')
+    # The pinned miner-run:247 executes `( run_miner )`. This is a new
+    # Bash birth with identical argv, not the screen's long-lived runner.
+    sub = E.proc(wrapper['ppid'])
+    need(sub and sub['pid'] != run['pid'] and sub['exe'] == run['exe'] and sub['cmd'] == run['cmd'],
+         'missing stock run_miner subshell')
+    for parent, child in ((run, sub), (sub, wrapper), (wrapper, worker)):
         need(child['uid'] == 0 and child['ppid'] == parent['pid'] and child['sid'] == parent['sid'] and
              child['pgid'] == parent['pgid'] and child['start_ticks'] >= parent['start_ticks'] and
-             E.proc(child['pid']) == child and E.proc(parent['pid']) == parent, 'changed Hive ancestry')
-    return wrapper
+             children(parent) == [child['pid']] and E.proc(child['pid']) == child and
+             E.proc(parent['pid']) == parent, 'changed Hive ancestry')
+    return sub, wrapper
 
 
 def exclusive():
