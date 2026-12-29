@@ -8,7 +8,7 @@ INSTALL="$ROOT/install-hive-llm-miner.sh"
 scratch="$(mktemp -d)";trap 'rm -rf -- "$scratch"' EXIT
 for script in "$HOST" "$MENU" "$INSTALL" "$ROOT/uninstall-hive-llm-miner.sh";do bash -n "$script";done
 PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/tests/menu_render_fixture.py" > "$scratch/rendered-menu"
-for expected in '[1] Swift 1.5 Uncensored' '[7] SC117 Q8 PLE' '[9] Stop owned' '[12] Swift' '[18] SC117 Q8 PLE' '[24] Unsloth' '[25] Qwen4' '[26] NemoChonk' '[27] Muse Glimmer' '[28] Hy4.1-Flash Unbound' 'LOCKED';do grep -Fq "$expected" "$scratch/rendered-menu";done
+for expected in '[1] Swift 1.5 Uncensored' '[7] SC117 Q8 PLE' '[9] Stop owned' '[12] Swift' '[18] SC117 Q8 PLE' '[24] Unsloth' '[25] Qwen4' '[26] NemoChonk' '[27] Muse Glimmer' '[28] Hy4.1-Flash 220B GSQ-RCO' 'LOCKED';do grep -Fq "$expected" "$scratch/rendered-menu";done
 ! grep -Eq '\[(21|22|23)\]' "$scratch/rendered-menu"
 for retired in 2 3 4 5 6 8 13 14 15 16 17 19;do ! grep -Eq "^[[:space:]]*echo .*\\[$retired\\]" "$HOST";done
 grep -Fq '12|18)' "$HOST"
@@ -21,11 +21,11 @@ grep -Fq 'initial_profile=swift15u-q8' "$INSTALL"
 grep -Fq -- '--publish-retained-profiles' "$INSTALL"
 grep -Fq -- '--add-ple-q8-profiles' "$INSTALL"
 grep -Fq '15|muse-glimmer-1.5-30b-uncensored)' "$MENU"
-grep -Fq '16|hy4.1-flash-unbound-iq2_m)' "$MENU"
-grep -Fq '28) set_next_hive_profile hy4.1-flash-unbound-iq2_m' "$HOST"
+grep -Fq '16|hy4.1-flash-gsq-rco-q3_k_s-gcsa)' "$MENU"
+grep -Fq '28) set_next_hive_profile hy4.1-flash-gsq-rco-q3_k_s-gcsa' "$HOST"
 ! grep -Fq 'hy4.1-flash-unbound-q8_0' "$HOST" "$MENU" || exit 1
 grep -Fq -- '--stop-owned-hy41' "$HOST"
-for profile in swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored hy4.1-flash-unbound-iq2_m;do
+for profile in swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored hy4.1-flash-gsq-rco-q3_k_s-gcsa;do
  for file in h-manifest.conf h-config.sh h-run.sh h-stats.sh llm-hosting.conf;do [[ -f "$ROOT/hive-llm-miner/profiles/$profile/$file" && ! -L "$ROOT/hive-llm-miner/profiles/$profile/$file" ]];done
 done
 python3 - "$MENU" > "$scratch/labels.sh" <<'PY'
@@ -37,9 +37,10 @@ PY
 source "$scratch/labels.sh"
 profile_label swift15u-q8 | grep -Fq 'DEFAULT'
 llama_permission() { return 1; }
-profile_label hy4.1-flash-unbound-iq2_m | grep -Fq 'LOCKED'
-llama_permission() { [[ $1 == hy4.1-flash-unbound-iq2_m && $2 == normal-hive ]]; }
-profile_label hy4.1-flash-unbound-iq2_m | grep -Fq '220B IQ2_M - 2x1M / vision / AUTHORIZED'
+if profile_label hy4.1-flash-unbound-iq2_m; then exit 1; fi
+profile_label hy4.1-flash-gsq-rco-q3_k_s-gcsa | grep -Fq 'LOCKED'
+llama_permission() { [[ $1 == hy4.1-flash-gsq-rco-q3_k_s-gcsa && $2 == normal-hive ]]; }
+profile_label hy4.1-flash-gsq-rco-q3_k_s-gcsa | grep -Fq '220B GSQ-RCO Q3_K_S + GCSA - 2x1M / vision / AUTHORIZED'
 profile_label iq3_s-sc117-abliterated-ple-q8-2slot-v0146 | grep -Fq 'unqualified'
 for retired in unsloth-v31-iq4xs-q8-cvec-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0159 unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned hauhau-q8-fastmtp-q4kv-xhigh swift15-heretic-re iq3_s-sc117-abliterated iq3_s-sc117-abliterated-v0146 swift15-heretic-re-ple-q8 iq3_s-sc117-abliterated-ple-q8-v0146 orca-q4_k_s deepseek41-abiray-iq2_xxs swift15u-q8-tensorsharp;do
  if profile_label "$retired";then echo 'Retired/failed profile selectable' >&2;exit 1;fi

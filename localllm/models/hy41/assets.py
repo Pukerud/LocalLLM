@@ -1,89 +1,57 @@
-"""CPU-only intake of the pinned Hy4.1-Flash Unbound GGUFs. No publisher code."""
+"""Serving pins for the GSQ-RCO derivative. Intake/merge are separate, never automatic."""
 import hashlib
 import os
 from pathlib import Path
-import shutil
 import time
-import urllib.error
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 
-REPOSITORY = 'nokeepai/Hy4.1-flash-Unbound-v1.0-GGUF'
-REVISION = '8d96ace875b6aa88e6a5e63922361092b8b846f7'
-WEIGHTS = Path('/home/user/.local/share/localllm-hy41-20261228/model')
-QUANT = 'IQ2_M'
-SHARDS = tuple(f'Hy4.1-flash-Unbound-v1.0-{QUANT}-{i:05d}-of-00002.gguf' for i in range(1, 3))
-FIRST = SHARDS[0]
-ENGRAM = 'Hy4.1-flash-Unbound-v1.0-engram-IQ4_NL.gguf'
-VISION = 'mmproj-Hy4.1-flash-Unbound-v1.0-BF16.gguf'
+from localllm.core import engine_safety as safety
+from localllm.hive import llama_files as files
+
+REPOSITORY = 'ISTA-DASLab/Hy4.1-flash-GSQ-RCO-GGUF'
+REVISION = 'd889a8ef40bc02a08db0719920607c095de81541'
+ADAPTER = 'GCSA-AiLab/Hy4.1-Flash-Uncensored-LoRA'
+ADAPTER_REVISION = '54cb8cf37b459fcd2f322463d8cc48e78dc74c08'
+WEIGHTS = Path('/home/user/.local/share/localllm-hy41-gsq-20261229')
+QUANT = 'Q3_K_S'
+FIRST = 'Hy4.1-flash-GSQ-RCO-Q3_K_S-GCSA-F16.gguf'
+ENGRAM = 'Hy4.1-flash-Engram-BF16.gguf'
+VISION = 'mmproj-Hy4.1-flash-Q8_0.gguf'
+# The stock backbone, source adapter and DFly are NOT runtime inputs.
 PINS = {
-    FIRST: (44859181504, '38de11f77e4a9094848779d713abcbaf981bc65ed0827541e43c1fe88e7f514f'),
-    SHARDS[1]: (11371634880, '21dd80745fc486d942667a50cf27ce5dd6431658d3a14403e174d0c39cc587b3'),
-    ENGRAM: (35640834624, 'd7a40ee13b084f8615b08327cb1ada0d5c25a22e5f24fb76ee6dfc7cd73ec77e'),
-    VISION: (1044397792, '39f6ed11a8b809fc3d4fd08eaa41336993bd6bd7e89e884ea22fba9f10b5b646'),
+    FIRST: (70848011200, '68417bea153634a0a72ab263adc0bd7eca0908f20c9bd49ebc281838b348bb50'),
+    ENGRAM: (126721232160, '2062be9cf44f8295d9866d018d7be5da56154895097ddb2ff9807d0e75c3c6e6'),
+    VISION: (784523840, 'b7b688b491010a5e28efe1caec5911851a6a2b707b655e852db141e82e08b01c'),
 }
 
 
-def fetch(name):
-    size, expected = PINS[name]
-    path = WEIGHTS / name
-    part = path.with_suffix('.partial')
-    relative = f'{QUANT}/{name}' if name in SHARDS else name
-    url = f'https://huggingface.co/{REPOSITORY}/resolve/{REVISION}/{relative}'
-    for p in (part, path):
-        if p.is_symlink() or (p.exists() and (not p.is_file() or p.stat().st_nlink != 1 or p.stat().st_uid != 1000)):
-            raise ValueError('Unsafe asset path: ' + p.name)
-    digest = hashlib.sha256()
-    local = path if path.exists() else part
-    pos = 0
-    if local.exists():
-        with local.open('rb') as f:
-            while block := f.read(4 << 20):
-                digest.update(block)
-                pos += len(block)
-    if local == part:
-        for attempt in range(5):
-            if pos >= size:
-                break
-            try:
-                request = urllib.request.Request(url, headers={'Range': f'bytes={pos}-'} if pos else {})
-                with urllib.request.urlopen(request, timeout=90) as src, part.open('ab') as out:
-                    if pos and (src.status != 206 or not src.headers.get('Content-Range', '').startswith(f'bytes {pos}-')):
-                        raise ValueError('Bad resume offset: ' + name)
-                    if int(src.headers.get('Content-Length', size - pos)) != size - pos:
-                        raise ValueError('Unexpected download length: ' + name)
-                    while block := src.read(4 << 20):
-                        if pos + len(block) > size:
-                            raise ValueError('Oversize download: ' + name)
-                        out.write(block)
-                        digest.update(block)
-                        pos += len(block)
-                        if pos % (2 << 30) == 0:
-                            print(name, pos, '/', size, flush=True)
-            except (urllib.error.URLError, ConnectionError, TimeoutError) as exc:
-                print(name, type(exc).__name__, 'at', pos, flush=True)
-                time.sleep(2 ** attempt)
-    if pos != size or digest.hexdigest() != expected:
-        raise ValueError('Size or digest differs: ' + name)
-    if local != path:
-        local.chmod(0o600)
-        local.rename(path)
-    print('Verified', name, flush=True)
+def verify(*, full):
+    """Read large files as the model owner. Recheck rentals during the 198 GB pass."""
+    files.need(os.getuid() == os.geteuid() == 1000 and os.environ.get('CUDA_VISIBLE_DEVICES') == '',
+               'HY4 asset checks require GPU-hidden UID1000')
+    files.check_assets(WEIGHTS, PINS, full=False)
+    if not full:
+        return
 
+    def identity(name):
+        st = files.checked_file(WEIGHTS / name, 1000, private=True)
+        files.need(st.st_size == PINS[name][0], 'HY4 file size changed')
+        return st.st_dev, st.st_ino, st.st_mode, st.st_size, st.st_ctime_ns, st.st_mtime_ns
 
-def main():
-    if os.geteuid() != 1000:
-        raise SystemExit('Download as the unprivileged inference operator')
-    os.umask(0o077)
-    WEIGHTS.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if WEIGHTS.resolve() != WEIGHTS or WEIGHTS.stat().st_uid != 1000 or WEIGHTS.stat().st_mode & 0o077:
-        raise SystemExit('Expected a private operator-owned model directory')
-    missing = sum(size for name, (size, _) in PINS.items() if not (WEIGHTS / name).exists())
-    if shutil.disk_usage(WEIGHTS).free < missing + (128 << 30):
-        raise SystemExit('Insufficient disk space; no models removed')
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        list(pool.map(fetch, PINS))
-
-
-if __name__ == '__main__':
-    main()
+    original = {name: identity(name) for name in PINS}
+    for name, (_, expected) in PINS.items():
+        sha = hashlib.sha256()
+        check_at = 0
+        with (WEIGHTS / name).open('rb') as stream:
+            opened = os.fstat(stream.fileno())
+            files.need(original[name][:2] == (opened.st_dev, opened.st_ino), 'Changed HY4 input inode')
+            while True:
+                if time.monotonic() >= check_at:
+                    safety.docker_empty()
+                    check_at = time.monotonic() + 2
+                data = stream.read(8 << 20)
+                if not data:
+                    break
+                sha.update(data)
+        files.need(sha.hexdigest() == expected, 'HY4 model pin failed: ' + name)
+    safety.docker_empty()
+    files.need(original == {name: identity(name) for name in PINS}, 'HY4 inputs changed during verification')

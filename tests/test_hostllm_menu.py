@@ -151,11 +151,11 @@ class Menu(unittest.TestCase):
             self.assertIn('LOCKED', row)
         data['hy41_case'] = M.Hy41.CASE
         row = M.render_menu(data).split('[28]', 1)[1]
-        self.assertIn('Hy4.1-Flash Unbound 220B IQ2_M', row)
+        self.assertIn('Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA', row)
         self.assertIn('SELECTED / 2x1M / vision / Q4 KV', row)
         self.assertNotIn('LOCKED', row)
         live = self.snapshot('unmanaged', M.HY41, metrics='llamacpp:requests_processing 0\nllamacpp:requests_deferred 0')
-        self.assertEqual(live['running'], 'Hy4.1-Flash Unbound / llama.cpp')
+        self.assertEqual(live['running'], 'Hy4.1-Flash GSQ-RCO + GCSA / llama.cpp')
 
     def test_qwen_versioned_and_legacy_state_require_the_actual_process(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(M, 'BASE', Path(tmp)):

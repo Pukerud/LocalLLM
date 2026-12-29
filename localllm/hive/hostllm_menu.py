@@ -32,7 +32,7 @@ QWEN4 = Qwen4.HIVE_PROFILE
 NANO95 = Nano95.PROFILE
 GLIMMER = Glimmer.PROFILE
 HY41 = Hy41.PROFILE
-LLAMA_NAMES = {NANO95: 'NemoChonk Heretic', GLIMMER: 'Muse Glimmer 1.5', HY41: 'Hy4.1-Flash Unbound'}
+LLAMA_NAMES = {NANO95: 'NemoChonk Heretic', GLIMMER: 'Muse Glimmer 1.5', HY41: 'Hy4.1-Flash GSQ-RCO + GCSA'}
 PROFILES = {
     'swift15u-q8': 'Swift 1.5 Uncensored Q8',
     'iq3_s-sc117-abliterated-ple-q8-2slot-v0146': 'SC117 Q8 PLE / Strata 0.1.46',
@@ -43,7 +43,7 @@ PROFILES = {
     QWEN4: 'Qwen4-35B-A3B Heretic Q8 / native 1M',
     NANO95: 'NemoChonk Nano 95B Heretic MXFP4 / Pixtral',
     GLIMMER: f'Muse Glimmer 1.5 30B Uncensored / {Glimmer.SLOTS}x native 1M',
-    HY41: f'Hy4.1-Flash Unbound 220B {Hy41.A.QUANT} / {Hy41.SLOTS}x native 1M',
+    HY41: f'Hy4.1-Flash 220B GSQ-RCO {Hy41.A.QUANT} + GCSA / {Hy41.SLOTS}x native 1M',
 }
 STATES = (
     ('unsloth-v31-iq4xs-q8-cvec-2slot-trial', 'unsloth-v31-iq4xs-q8-cvec-2slot', 'Unsloth V3.1 IQ4_XS / Strata 0.1.46'),
@@ -382,7 +382,7 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     selected = data['selected'] == HY41
     allowed = data.get('hy41_case') == Hy41.CASE
     note = ('SELECTED / ' if selected else '') + f'{Hy41.SLOTS}x1M / vision / ' + ('Q4 KV' if allowed else 'LOCKED')
-    p.option(28, f'Hy4.1-Flash Unbound 220B {Hy41.A.QUANT}', note, selected=selected, locked=not allowed)
+    p.option(28, f'Hy4.1-Flash 220B GSQ-RCO {Hy41.A.QUANT} + GCSA', note, selected=selected, locked=not allowed)
     p.edge('mid')
     p.section('LOCAL HOSTING', 'manual session')
     direct = []
@@ -425,8 +425,8 @@ def details():
         quant, drafts, sampling = Glimmer.recipe(case)
         assistant = f'DFlash-2 Q4_K, {sampling}, up to {drafts} proposals' if drafts else 'off'
         print(f'       Target: {quant}; assistant: {assistant}.')
-    print(f'  [28] Hy4.1-Flash Unbound (uncensored): {Hy41.SLOTS} x {Hy41.CTX} native, {Hy41.KV_TYPE.upper()} KV, BF16 CPU vision.')
-    print(f'       llama.cpp {Hy41.COMMIT[:7]} tiled / 220B {Hy41.A.QUANT} + IQ4_NL Engram / GPU experts')
+    print(f'  [28] Hy4.1-Flash GSQ-RCO + GCSA: {Hy41.SLOTS} x {Hy41.CTX} native, {Hy41.KV_TYPE.upper()} KV, Q8 CPU vision.')
+    print(f'       llama.cpp {Hy41.COMMIT[:7]} tiled / 220B {Hy41.A.QUANT} + BF16 Engram / GPU experts')
     print('       ' + (llama_authorized(Hy41) or 'LOCKED'))
     print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')

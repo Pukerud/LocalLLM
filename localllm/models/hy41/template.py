@@ -1,4 +1,4 @@
-"""Emit the pinned IQ2_M chat template with the Llama Chat Off switch mapped to HY4."""
+"""Emit the pinned GSQ-RCO chat template with the Llama Chat Off switch mapped to HY4."""
 import hashlib
 import os
 import sys
@@ -33,6 +33,6 @@ def derive(header):
 if __name__ == '__main__':
     need(os.geteuid() == 1000 and os.environ.get('CUDA_VISIBLE_DEVICES') == '', 'Use UID1000 with GPUs hidden')
     shard = A.WEIGHTS / A.FIRST
-    need(checked_file(shard, 1000, private=True).st_size == A.PINS[A.FIRST][0], 'Wrong IQ2_M first shard')
+    need(checked_file(shard, 1000, private=True).st_size == A.PINS[A.FIRST][0], 'Wrong GSQ-RCO derivative')
     with shard.open('rb') as f:
         sys.stdout.buffer.write(derive(f.read(8 << 20)))
