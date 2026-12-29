@@ -100,7 +100,7 @@ def boundary():
 
 def denial():
     with patch.object(m.H, 'ROOT', m.STATE):
-        for conflict in (m.H.STOP, m.S.JOURNAL, m.STATE / 'pause.json', m.seal.AUTH, m.llama.APPROVAL,
+        for conflict in (m.H.STOP, m.S.JOURNAL, m.STATE / 'pause.json', m.seal.AUTH, m.seal.PREVIOUS_AUTH, m.llama.APPROVAL,
                          m.llama.TRIAL_APPROVAL, m.llama.STATE / 'server.json'):
             with patch.object(m.L, 'present', side_effect=lambda p: p == conflict), refused():
                 b.exclusive()
@@ -114,7 +114,11 @@ def denial():
                 fixed.dispatch()  # real SO_PEERCRED must reject this UID1000 listener
         with patch.object(fixed, 'present', return_value=True), patch.object(socket, 'socket', side_effect=no):
             fixed.dispatch()
-    print('HIVE_DENIAL_OK: stale state, conflict, absent or unprivileged peer, normal route')
+    require(t.refusal(ValueError('private')) == ['hold', {'lines': []}], 'exception detail leaked')
+    bad = t.SchedulerError((-9999, 1, 1000000, 'private'), False)
+    require(t.refusal(bad) == ['hold', {'lines': [], 'idle': False, 'scheduler': [-1, 1, 3, None]}],
+            'unbounded or private scheduler values')
+    print('HIVE_DENIAL_OK: stale state, conflict, absent or unprivileged peer, normal route, bounded counters')
 
 
 def session(fault):

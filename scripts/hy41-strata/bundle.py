@@ -18,7 +18,8 @@ from candidate import HERE, REV, ROOT, manifest, offline, recipe, require, sha, 
 PARTS = ['engine', 'tools/hy4_flash', 'terminal/serve', 'terminal/strata_control', 'terminal/tools']
 LIBS = ('libcudart.so.12', 'libcublas.so.12', 'libcublasLt.so.12')
 INPUTS = {'LICENSE.strata': '949b9b0aada7476006469e58ee4ffb0e0f68c2d9137e90a356757b61a09d37f0',
-          'gsq_dual.inc': 'c58d24c8d9e32b4de43b03223365122714c9aad6836478eb8ebea3f39b8d1efb',
+          'gsq_dual.inc': '8a79a91cae7e1eb87b854e356c5dde536c0f8bf05d1255be1310fbb99dc853b6',
+          'vision.patch': '126ff77ce14d43208cb1ae93d460cc938ddd5f1ccddf9af907c2691c6cf8d4be',
           'strata.patch': '11063542faf4a0bd112844be76cb25cdff23501ea83a861e0e129d9402ccc3f2'}
 BUILD_TOOLS = ('bundle.py', 'candidate.py', 'build.sh', 'dependencies.py', 'frontend.py')
 CUDA_PINS = dict(zip(LIBS, (
@@ -64,9 +65,12 @@ def prepare(repo, tree):
             if mode == '100755':
                 dest.chmod(0o700)
         require(not stream.read(1), 'unexpected Git object')
-    apply = ['git', 'apply', '--no-index', '--whitespace=error', HERE / 'strata.patch']
-    sp.run([*apply, '--check'], cwd=tree, check=True)
-    sp.run(apply, cwd=tree, check=True)
+    for name in ('strata.patch', 'vision.patch'):
+        require(sha(HERE / name) == INPUTS[name], 'unreviewed source patch')
+        apply = ['git', 'apply', '--no-index', '--whitespace=error', HERE / name]
+        sp.run([*apply, '--check'], cwd=tree, check=True)
+        sp.run(apply, cwd=tree, check=True)
+        sp.run([*apply, '--reverse', '--check'], cwd=tree, check=True)
     shutil.copyfile(HERE / 'gsq_dual.inc', tree / 'engine/src/hy4flash_gguf/gsq_dual.inc')
     print('PINNED_PATCH_OK', len(blobs), 'original blobs', flush=True)
 

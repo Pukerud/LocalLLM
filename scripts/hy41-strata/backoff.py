@@ -68,12 +68,12 @@ def chain(who, worker):
 
 def exclusive():
     need(H.ROOT == STATE and not any(L.present(f) for f in (STATE / 'pause.json', S.JOURNAL, H.STOP,
-         seal.AUTH, llama.APPROVAL, llama.TRIAL_APPROVAL, llama.STATE / 'server.json')),
+         seal.PREVIOUS_AUTH, seal.AUTH, llama.APPROVAL, llama.TRIAL_APPROVAL, llama.STATE / 'server.json')),
          'conflicting permission, stop, receipt or lease')
 
 
-def snapshot():
-    """Identity common to preflight, live wrapper and clean drain. Never stored for replay."""
+def running():
+    """Stock facts also required before add-only publication. Not a release proof."""
     Q.health_gate()
     m.package.trusted_layout()
     exclusive()
@@ -91,7 +91,12 @@ def snapshot():
     m.empty_port(llama.LAN[1])
     return dict(runner=runner(), mark=mark, locks=(m.coordination(), lock.st_dev, lock.st_ino),
                 boot=hashlib.sha256(seal.BOOT.read_bytes()).hexdigest(), package=installed.stable(),
-                model=seal.model_stamp(), release=m.inventory(seal.release_stamp()), policies=m.inventory(m.policy_hashes()))
+                model=seal.model_stamp(), policies=m.inventory(m.policy_hashes()))
+
+
+def snapshot():
+    """Every commissioning check includes the installed candidate, never the predecessor."""
+    return dict(running(), release=m.inventory(seal.release_stamp()))
 
 
 def empty():

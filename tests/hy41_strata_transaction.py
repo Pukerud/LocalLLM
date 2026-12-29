@@ -56,6 +56,7 @@ def transaction(tmp):
         mock(m.llama, 'authorize_activation', side_effect=lambda: json.loads(approval.read_text()))
         mock(m.llama, 'preflight', return_value=None)
         mock(m.seal, 'AUTH', trial)
+        mock(m.seal, 'PREVIOUS_AUTH', tmp / 'previous.json')
         mock(m.seal, 'HOME', tmp)
         mock(m.seal, 'root_dir', return_value=None)
         mock(m.seal, 'model_stamp', return_value={'input': 1})
@@ -106,6 +107,8 @@ def transaction(tmp):
             with patch.object(obj, name, return_value=bad), refused():
                 policy.cut()
         with patch.object(policy, 'checked_at', time.monotonic() - 91), refused():
+            policy.cut()
+        with patch.object(m.seal, 'PREVIOUS_AUTH', approval), refused():
             policy.cut()
         require(not events and not policy.used, 'stop on changed preflight')
         policy.cut()

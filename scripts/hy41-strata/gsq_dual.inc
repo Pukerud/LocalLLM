@@ -4,6 +4,10 @@
 struct GsqSlot {
     KvCache* kv = nullptr;
     std::unique_ptr<VisionPrompt> picture;
+    // Declaration order matters: the async future joins before its task dies.
+    std::unique_ptr<GsqImageTask> task;
+    std::future<bool> encoding;
+    ~GsqSlot() { if (task) task->cancel.store(true); }
     std::unique_ptr<Sampler> sampler;
     std::vector<int32_t> history;
     int prompt = 0, count = 0, limit = 0;
@@ -25,6 +29,7 @@ struct GsqSlot {
             history.resize(kv->len); // last emitted token has not been fed yet
         else history.clear();
         picture.reset();
+        task.reset();
         sampler.reset();
     }
 };
@@ -134,7 +139,8 @@ static int gsq_loop(const ServeState& s) {
             if (line == "STOP" || line.empty()) continue; // no outstanding solo GEN/admission
             if (line == "BSTOP 0" || line == "BSTOP 1") {
                 const int b = line.back() - '0';
-                if (slots[b].sampler) slots[b].finish(b, "cancel");
+                if (slots[b].task) slots[b].task->cancel.store(true);
+                else if (slots[b].sampler) slots[b].finish(b, "cancel");
                 continue;
             }
             const bool image = line.rfind("BGENI ", 0) == 0;
@@ -163,8 +169,13 @@ static int gsq_loop(const ServeState& s) {
                 const auto last = gen.rfind(' ');
                 const auto before = gen.rfind(' ', last - 1);
                 if (before == std::string::npos || before <= 4) return 2;
-                q.picture = encode_pictures(s.vision_shard, gen.substr(before + 1, last - before - 1), ids, error, s.vision_mode);
-                if (!q.picture) { std::puts("ERR image rejected"); std::fflush(stdout); continue; }
+                q.task = gsq_image_task(s.vision_shard, gen.substr(before + 1, last - before - 1), ids);
+                if (!q.task) { std::puts("ERR image rejected"); std::fflush(stdout); continue; }
+                // The task owns validated pixels, not an ephemeral path or mutable slot state.
+                // Only CPU projection may run off the original CUDA thread.
+                try {
+                    q.encoding = std::async(std::launch::async, &GsqImageTask::compute, q.task.get());
+                } catch (...) { return 3; }
             }
             // SWA cannot rewind an arbitrary divergence. Reuse only an entire
             // committed text prefix in its own slot, never a partial prefix or image.
@@ -190,9 +201,22 @@ static int gsq_loop(const ServeState& s) {
             std::printf("DONE 0 %d 0 0 length 0 0 %d\nBADM %d 1\n", q.prompt, q.kv->len, b);
             std::fflush(stdout);
         }
+        bool advanced = false;
         for (int b : {0, 1}) {
             auto& q = slots[b];
             if (!q.sampler) continue;
+            if (q.encoding.valid()) {
+                if (q.encoding.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+                try {
+                    if (!q.encoding.get()) return 3; // accepted image: never fall back to text
+                    if (q.task->cancel.load()) { q.finish(b, "cancel"); continue; }
+                    if (cudaSetDevice(0) != cudaSuccess) return 3;
+                    q.picture = q.task->upload();
+                    q.task.reset();
+                    if (!q.picture) return 3;
+                } catch (...) { return 3; }
+            }
+            advanced = true;
             if (!gsq_bind_slot(*s.fo->dense, *s.g, b, *q.kv, false)) return 3;
             const int at = q.kv->len;
             const int end = std::min(at + chunk, static_cast<int>(q.history.size()));
@@ -227,5 +251,7 @@ static int gsq_loop(const ServeState& s) {
             const bool stop = !q.ignore_eos && std::find(s.stop_tokens.begin(), s.stop_tokens.end(), id) != s.stop_tokens.end();
             if (stop || q.count == q.limit) q.finish(b, stop ? "stop" : "length");
         }
+        if (!advanced && (slots[0].encoding.valid() || slots[1].encoding.valid()))
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }

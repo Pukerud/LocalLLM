@@ -55,6 +55,15 @@ def check_trial(grant, expected, boot, now):
          'Unreviewed, conflicting or expired GSQ trial')
 
 
+class SchedulerError(E.SafetyError):
+    """Only fixed telemetry fields, never a raw response or exception message."""
+    def __init__(self, counts, idle):
+        super().__init__('Bad scheduler counts or extra trial client')
+        # -1 = negative, 3 = three or more, null = not an integer.
+        self.counters = [max(-1, min(3, x)) if type(x) is int else None for x in counts]
+        self.idle = idle
+
+
 def check_api(health, status, slots, *, idle, chunk=32):
     """The native primer, both public slot views and the scheduler must agree."""
     need(type(health) is dict and type(status) is dict and type(slots) is list and type(idle) is bool and
@@ -80,8 +89,8 @@ def check_api(health, status, slots, *, idle, chunk=32):
     counts = (gsq['busy'], gsq['waiting'], gsq['admitting'], status['activity']['in_flight'])
     # Separate HTTP responses can straddle admission/completion. Do not infer a
     # coherent instantaneous peak from them. A third client or queue is never OK.
-    need(all(type(x) is int and 0 <= x <= 2 for x in counts) and not counts[1] and counts[2] <= 1,
-         'Bad scheduler counts or extra trial client')
+    if not (all(type(x) is int and 0 <= x <= 2 for x in counts) and not counts[1] and counts[2] <= 1):
+        raise SchedulerError(counts, idle)
     if idle:
         need(not any(counts) and not any(s['is_processing'] for s in slots), 'GSQ service not drained')
     return counts

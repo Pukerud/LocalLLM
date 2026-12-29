@@ -68,6 +68,11 @@ def placement(native, path):
 
 def compile_mock(native, dest):
     require((native / 'gsq_dual.inc').read_bytes() == (KIT / 'gsq_dual.inc').read_bytes(), 'candidate loop differs')
+    return compile_fixture(native, dest)
+
+
+def compile_fixture(native, dest):
+    """Call after proving the exact scheduler variant; only the CPU mock links here."""
     src = (native / 'serve.cpp').read_text()
     lines = src[src.index('class Lines {'):src.index('#include "gsq_dual.inc"')]
     (dest / 'lines.inc').write_text(lines)

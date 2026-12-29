@@ -1,0 +1,400 @@
+diff --git a/engine/include/strata/hy4flash_gguf/vision.hpp b/engine/include/strata/hy4flash_gguf/vision.hpp
+index 4f0c10c..914ba5a 100644
+--- a/engine/include/strata/hy4flash_gguf/vision.hpp
++++ b/engine/include/strata/hy4flash_gguf/vision.hpp
+@@ -1,5 +1,6 @@
+ #pragma once
+
++#include <atomic>
+ #include <cstdint>
+ #include <memory>
+ #include <string>
+@@ -57,7 +58,19 @@ struct CpuPictureInput {
+     int rows() const { return (height / 32) * (width / 32 + 1); }
+ };
+
++// GSQ only. Parse and own the DSI1 bytes before acknowledging admission.
++// No CUDA allocation, upload or destruction from a CPU encoder thread.
++struct GsqImageTask {
++    std::atomic<bool> cancel{false};
++    virtual ~GsqImageTask() = default;
++    virtual bool compute() = 0;
++    virtual std::unique_ptr<VisionPrompt> upload() = 0;
++};
++std::unique_ptr<GsqImageTask> gsq_image_task(const std::string& shard, const std::string& path,
++                                             const std::vector<int32_t>& ids);
++
+ bool encode_pictures_cpu(const std::string& shard, const std::vector<CpuPictureInput>& images,
+-                         std::vector<float>& out_rows, std::string& error);
++                         std::vector<float>& out_rows, std::string& error,
++                         const std::atomic<bool>* cancel = nullptr);
+
+ }  // namespace strata::hy4_flash
+diff --git a/engine/src/hy4flash_gguf/serve.cpp b/engine/src/hy4flash_gguf/serve.cpp
+index 2dabad5..4d9423e 100644
+--- a/engine/src/hy4flash_gguf/serve.cpp
++++ b/engine/src/hy4flash_gguf/serve.cpp
+@@ -12,6 +12,7 @@
+ #include <cuda_runtime.h>
+ #include <algorithm>
+ #include <stdexcept>
++#include <future>
+
+ #include <atomic>
+ #include <iostream>
+diff --git a/engine/src/hy4flash_gguf/vision_cpu.cpp b/engine/src/hy4flash_gguf/vision_cpu.cpp
+index c50a776..a01d996 100644
+--- a/engine/src/hy4flash_gguf/vision_cpu.cpp
++++ b/engine/src/hy4flash_gguf/vision_cpu.cpp
+@@ -359,16 +359,30 @@ inline float dot_f32_q8_0(const float* x, const uint8_t* w, int k) {
+     return total;
+ }
+
++struct ProjectionStopped {};
++struct CpuTeam {
++    int size;
++    const std::atomic<bool>* cancel;
++    bool stopped() const { return cancel && cancel->load(std::memory_order_relaxed); }
++};
++
+ template <class Fn>
+-void parallel_for(int count, int n_threads, Fn&& fn) {
++void parallel_for(int count, CpuTeam team, Fn&& fn) {
+     if (count <= 0) return;
+-    const int nt = std::max(1, std::min(n_threads, count));
+-    if (nt == 1) {
+-        fn(0, count);
+-        return;
+-    }
++    if (team.stopped()) throw ProjectionStopped{};
++    // Check between small disjoint ranges, never inside a dot product. Keep
++    // the ordinary non-GSQ projection's single invocation per worker intact.
++    const auto run = [&](int a, int z) {
++        if (!team.cancel) return fn(a, z);
++        for (; a < z && !team.stopped(); a += 8) fn(a, std::min(z, a + 8));
++    };
++    const int nt = std::max(1, std::min(team.size, count));
+     std::vector<std::thread> workers;
+     workers.reserve(static_cast<size_t>(nt - 1));
++    struct Join {
++        std::vector<std::thread>& threads;
++        ~Join() { for (auto& w : threads) w.join(); }
++    } join{workers};
+     const int base = count / nt;
+     const int rem  = count % nt;
+     int begin = 0;
+@@ -376,13 +390,12 @@ void parallel_for(int count, int n_threads, Fn&& fn) {
+         const int len = base + (t < rem ? 1 : 0);
+         const int end = begin + len;
+         if (t + 1 == nt) {
+-            fn(begin, end);
++            run(begin, end);
+         } else {
+-            workers.emplace_back([&, begin, end]() { fn(begin, end); });
++            workers.emplace_back(run, begin, end);
+         }
+         begin = end;
+     }
+-    for (auto& w : workers) w.join();
+ }
+
+ inline float apply_act(float v, CpuAct act) {
+@@ -396,12 +409,12 @@ inline float apply_act(float v, CpuAct act) {
+ }
+
+ void cpu_linear(const CpuWeights& w, const std::string& name, const float* x, float* y,
+-                int rows, int in_d, int out_d, CpuAct act, bool residual, int n_threads) {
++                int rows, int in_d, int out_d, CpuAct act, bool residual, CpuTeam team) {
+     const MatrixView& mv = w.mat(name + ".weight");
+     const float* bias = w.vec(name + ".bias");
+     // Parallelize across output rows when rows is small, or across tokens when rows >= n_threads.
+-    if (rows >= n_threads * 2) {
+-        parallel_for(rows, n_threads, [&](int r0, int r1) {
++    if (rows >= team.size * 2) {
++        parallel_for(rows, team, [&](int r0, int r1) {
+             for (int r = r0; r < r1; ++r) {
+                 const float* xr = x + static_cast<size_t>(r) * in_d;
+                 float* yr = y + static_cast<size_t>(r) * out_d;
+@@ -437,7 +450,7 @@ void cpu_linear(const CpuWeights& w, const std::string& name, const float* x, fl
+             }
+         });
+     } else {
+-        parallel_for(out_d, n_threads, [&](int o0, int o1) {
++        parallel_for(out_d, team, [&](int o0, int o1) {
+             for (int r = 0; r < rows; ++r) {
+                 const float* xr = x + static_cast<size_t>(r) * in_d;
+                 float* yr = y + static_cast<size_t>(r) * out_d;
+@@ -476,8 +489,8 @@ void cpu_linear(const CpuWeights& w, const std::string& name, const float* x, fl
+ }
+
+ void cpu_layernorm(const float* x, const float* weight, const float* bias, float* out,
+-                   int n, float eps, int n_threads) {
+-    parallel_for(n, n_threads, [&](int p0, int p1) {
++                   int n, float eps, CpuTeam team) {
++    parallel_for(n, team, [&](int p0, int p1) {
+         for (int p = p0; p < p1; ++p) {
+             const float* xp = x + static_cast<size_t>(p) * kHidden;
+             float* op = out + static_cast<size_t>(p) * kHidden;
+@@ -497,10 +510,10 @@ void cpu_layernorm(const float* x, const float* weight, const float* bias, float
+     });
+ }
+
+-void cpu_attention(const float* q, const float* k, const float* v, float* out, int n, int n_threads) {
++void cpu_attention(const float* q, const float* k, const float* v, float* out, int n, CpuTeam team) {
+     const float scale = 1.0f / std::sqrt(static_cast<float>(kHeadD));
+     const int total = n * kHeads;
+-    parallel_for(total, n_threads, [&](int t0, int t1) {
++    parallel_for(total, team, [&](int t0, int t1) {
+         std::vector<float> scores(static_cast<size_t>(n));
+         for (int idx = t0; idx < t1; ++idx) {
+             const int qi = idx / kHeads;
+@@ -532,7 +545,7 @@ void cpu_attention(const float* q, const float* k, const float* v, float* out, i
+ }
+
+ void encode_one_image_cpu(const CpuWeights& w, const CpuPictureInput& pic, float* result,
+-                          int n_threads, int img_idx, int img_total) {
++                          CpuTeam team, int img_idx, int img_total) {
+     const auto t0 = std::chrono::steady_clock::now();
+     const int width = pic.width, height = pic.height;
+     const int gw = width / 16, gh = height / 16;
+@@ -555,11 +568,11 @@ void encode_one_image_cpu(const CpuWeights& w, const CpuPictureInput& pic, float
+             " px); resize image <= 2 MP or pass --vision-mode gpu / STRATA_HY4_FLASH_VISION_CPU_MAX_PIXELS");
+     }
+     std::fprintf(stderr, "HY4_FLASH_VISION_CPU start image=%d/%d size=%dx%d patches=%d threads=%d\n",
+-                 img_idx + 1, img_total, width, height, n, n_threads);
++                 img_idx + 1, img_total, width, height, n, team.size);
+     std::fflush(stderr);
+
+     std::vector<float> patches(static_cast<size_t>(n) * 768);
+-    parallel_for(n, n_threads, [&](int p0, int p1) {
++    parallel_for(n, team, [&](int p0, int p1) {
+         for (int p = p0; p < p1; ++p) {
+             float* dst = patches.data() + static_cast<size_t>(p) * 768;
+             for (int j = 0; j < 768; ++j) {
+@@ -571,13 +584,13 @@ void encode_one_image_cpu(const CpuWeights& w, const CpuPictureInput& pic, float
+     });
+
+     std::vector<float> x(static_cast<size_t>(n) * kHidden);
+-    cpu_linear(w, "v.patch_embd", patches.data(), x.data(), n, 768, kHidden, CpuAct::Linear, false, n_threads);
++    cpu_linear(w, "v.patch_embd", patches.data(), x.data(), n, 768, kHidden, CpuAct::Linear, false, team);
+     patches.clear();
+     patches.shrink_to_fit();
+
+     // Bilinear position embedding interpolation (exact match to vision_kernels.cuh::add_position).
+     const float* grid = w.vec("v.position_embd.weight");
+-    parallel_for(n, n_threads, [&](int p0, int p1) {
++    parallel_for(n, team, [&](int p0, int p1) {
+         for (int p = p0; p < p1; ++p) {
+             float y = std::min(static_cast<float>(kEdge - 1),
+                                std::max(0.0f, (p / gw + 0.5f) * kEdge / (gh + 0.1f) - 0.5f));
+@@ -608,16 +621,16 @@ void encode_one_image_cpu(const CpuWeights& w, const CpuPictureInput& pic, float
+
+     for (int i = 0; i < kLayers; ++i) {
+         const std::string p = "v.blk." + std::to_string(i) + ".";
+-        cpu_layernorm(x.data(), w.vec(p + "ln1.weight"), w.vec(p + "ln1.bias"), norm_x.data(), n, w.epsilon, n_threads);
+-        cpu_linear(w, p + "attn_q", norm_x.data(), q.data(), n, kHidden, kHidden, CpuAct::Linear, false, n_threads);
+-        cpu_linear(w, p + "attn_k", norm_x.data(), k.data(), n, kHidden, kHidden, CpuAct::Linear, false, n_threads);
+-        cpu_linear(w, p + "attn_v", norm_x.data(), v.data(), n, kHidden, kHidden, CpuAct::Linear, false, n_threads);
+-        cpu_attention(q.data(), k.data(), v.data(), work.data(), n, n_threads);
+-        cpu_linear(w, p + "attn_out", work.data(), x.data(), n, kHidden, kHidden, CpuAct::Linear, true, n_threads);
+-
+-        cpu_layernorm(x.data(), w.vec(p + "ln2.weight"), w.vec(p + "ln2.bias"), norm_x.data(), n, w.epsilon, n_threads);
+-        cpu_linear(w, p + "ffn_up", norm_x.data(), work.data(), n, kHidden, kFfn, CpuAct::GeluTanh, false, n_threads);
+-        cpu_linear(w, p + "ffn_down", work.data(), x.data(), n, kFfn, kHidden, CpuAct::Linear, true, n_threads);
++        cpu_layernorm(x.data(), w.vec(p + "ln1.weight"), w.vec(p + "ln1.bias"), norm_x.data(), n, w.epsilon, team);
++        cpu_linear(w, p + "attn_q", norm_x.data(), q.data(), n, kHidden, kHidden, CpuAct::Linear, false, team);
++        cpu_linear(w, p + "attn_k", norm_x.data(), k.data(), n, kHidden, kHidden, CpuAct::Linear, false, team);
++        cpu_linear(w, p + "attn_v", norm_x.data(), v.data(), n, kHidden, kHidden, CpuAct::Linear, false, team);
++        cpu_attention(q.data(), k.data(), v.data(), work.data(), n, team);
++        cpu_linear(w, p + "attn_out", work.data(), x.data(), n, kHidden, kHidden, CpuAct::Linear, true, team);
++
++        cpu_layernorm(x.data(), w.vec(p + "ln2.weight"), w.vec(p + "ln2.bias"), norm_x.data(), n, w.epsilon, team);
++        cpu_linear(w, p + "ffn_up", norm_x.data(), work.data(), n, kHidden, kFfn, CpuAct::GeluTanh, false, team);
++        cpu_linear(w, p + "ffn_down", work.data(), x.data(), n, kFfn, kHidden, CpuAct::Linear, true, team);
+         // M8: Emit live per-layer progress so server silence watchdogs & logs see active CPU vision encoding.
+         if ((i + 1) % 3 == 0 || i + 1 == kLayers) {
+             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+@@ -630,7 +643,7 @@ void encode_one_image_cpu(const CpuWeights& w, const CpuPictureInput& pic, float
+     // RMSNorm + 2x2 spatial gather into merged [rows, 4 * hidden] (matches vision_kernels.cuh::normalize).
+     std::vector<float> merged(static_cast<size_t>(rows) * 4 * kHidden, 0.0f);
+     const float* pre_w = w.vec("mm.pre_norm.weight");
+-    parallel_for(n, n_threads, [&](int p0, int p1) {
++    parallel_for(n, team, [&](int p0, int p1) {
+         for (int p = p0; p < p1; ++p) {
+             const float* xp = x.data() + static_cast<size_t>(p) * kHidden;
+             double sq = 0.0;
+@@ -647,8 +660,9 @@ void encode_one_image_cpu(const CpuWeights& w, const CpuPictureInput& pic, float
+
+     std::vector<float> intermediate(static_cast<size_t>(rows) * 4 * kHidden);
+     std::vector<float> projected(static_cast<size_t>(rows) * kOutput);
+-    cpu_linear(w, "mm.0", merged.data(), intermediate.data(), rows, 4 * kHidden, 4 * kHidden, CpuAct::GeluErf, false, n_threads);
+-    cpu_linear(w, "mm.2", intermediate.data(), projected.data(), rows, 4 * kHidden, kOutput, CpuAct::Linear, false, n_threads);
++    cpu_linear(w, "mm.0", merged.data(), intermediate.data(), rows, 4 * kHidden, 4 * kHidden, CpuAct::GeluErf, false, team);
++    cpu_linear(w, "mm.2", intermediate.data(), projected.data(), rows, 4 * kHidden, kOutput, CpuAct::Linear, false, team);
++    if (team.stopped()) throw ProjectionStopped{};
+
+     // Insert image_newline row at the end of every merged row (matches vision_kernels.cuh::add_newlines).
+     const float* nl = w.vec("v.image_newline");
+@@ -664,23 +678,29 @@ void encode_one_image_cpu(const CpuWeights& w, const CpuPictureInput& pic, float
+ }  // namespace
+
+ bool encode_pictures_cpu(const std::string& shard, const std::vector<CpuPictureInput>& images,
+-                         std::vector<float>& out_rows, std::string& error) {
++                         std::vector<float>& out_rows, std::string& error, const std::atomic<bool>* cancel) {
+     try {
++        const unsigned hw = std::thread::hardware_concurrency();
++        // Two GSQ slots on 12 logical CPUs. Keep two lanes for the host.
++        const CpuTeam team{int(std::min(hw ? hw : 4u, cancel ? 5u : 16u)), cancel};
++        if (team.stopped()) throw ProjectionStopped{};
+         CpuWeights weights(shard);
+         int total_rows = 0;
+         for (const auto& img : images) total_rows += img.rows();
+         out_rows.assign(static_cast<size_t>(total_rows) * kOutput, 0.0f);
+-        const unsigned hw = std::thread::hardware_concurrency();
+-        const int n_threads = static_cast<int>(std::max(1u, std::min(hw ? hw : 4u, 16u)));
+         int row = 0;
+         const int img_total = static_cast<int>(images.size());
+         for (int idx = 0; idx < img_total; ++idx) {
+             const auto& img = images[static_cast<std::size_t>(idx)];
+             encode_one_image_cpu(weights, img, out_rows.data() + static_cast<size_t>(row) * kOutput,
+-                                 n_threads, idx, img_total);
++                                 team, idx, img_total);
+             row += img.rows();
+         }
+         return true;
++    } catch (const ProjectionStopped&) {
++        // Only cancellation, never an encoder fault, may discard partial rows.
++        out_rows.clear();
++        return cancel && cancel->load();
+     } catch (const std::exception& e) {
+         error = e.what();
+         return false;
+diff --git a/engine/src/hy4flash_gguf/vision_gguf.cu b/engine/src/hy4flash_gguf/vision_gguf.cu
+index c52dd05..05ef951 100644
+--- a/engine/src/hy4flash_gguf/vision_gguf.cu
++++ b/engine/src/hy4flash_gguf/vision_gguf.cu
+@@ -431,6 +431,51 @@ bool probe_vision(const std::string& path, std::string& error) {
+     }
+ }
+
++static std::unique_ptr<VisionPrompt> upload_pictures(const std::vector<Picture>& images, int n, int total,
++                                                      const std::vector<float>& rows);
++
++namespace {
++struct GsqCpuImage final : GsqImageTask {
++    std::string shard;
++    std::vector<Picture> images;
++    std::vector<float> rows;
++    int n = 0, total = 0;
++    bool compute() override {
++        std::vector<CpuPictureInput> input;
++        for (const auto& p : images) input.push_back({p.width, p.height, p.rgb.data()});
++        std::string error;
++        // Two independent requests can encode together. No image LRU reuse or shared outputs.
++        if (!encode_pictures_cpu(shard, input, rows, error, &cancel)) return false;
++        if (cancel.load()) return true; // the scheduler discards the task, never uploads
++        return rows.size() == size_t(total) * output &&
++               std::all_of(rows.begin(), rows.end(), [](float x){ return std::isfinite(x); });
++    }
++    std::unique_ptr<VisionPrompt> upload() override {
++        return upload_pictures(images, n, total, rows);
++    }
++};
++} // namespace
++
++std::unique_ptr<GsqImageTask> gsq_image_task(const std::string& shard, const std::string& path,
++                                             const std::vector<int32_t>& ids) {
++    try {
++        if (std::count(ids.begin(), ids.end(), 120120) > 4096) return nullptr;
++        auto task = std::make_unique<GsqCpuImage>();
++        task->shard = shard;
++        task->n = static_cast<int>(ids.size());
++        task->images = pictures(path, ids);
++        for (auto& p : task->images) {
++            // Reject before BADM, not as a fatal projection failure. Match the pinned CPU ceiling.
++            if (int64_t(p.width) * p.height > 2097152) return nullptr;
++            p.content_hash = hash_image_content(shard, p.width, p.height, p.rgb);
++            task->total += p.rows();
++        }
++        return task;
++    } catch (const std::exception&) {
++        return nullptr;
++    }
++}
++
+ std::unique_ptr<VisionPrompt> encode_pictures(const std::string& shard, const std::string& path,
+                                               const std::vector<int32_t>& ids, std::string& error,
+                                               VisionMode mode) {
+@@ -441,13 +486,6 @@ std::unique_ptr<VisionPrompt> encode_pictures(const std::string& shard, const st
+             image.content_hash = hash_image_content(shard, image.width, image.height, image.rgb);
+             total += image.rows();
+         }
+-        auto result = std::make_unique<PicturePrompt>(n, total);
+-        result->image_hashes.reserve(images.size());
+-        for (const auto& image : images) {
+-            result->image_hashes.push_back(ImageSpanHash{image.start, image.rows(), image.content_hash});
+-        }
+-        std::vector<int> axes(size_t(n) * 3), indices(n, -1);
+-        result->image_mask.assign(n, 0);
+         auto begin = std::chrono::steady_clock::now();
+         const VisionMode resolved = resolve_vision_mode(mode);
+
+@@ -510,7 +548,27 @@ std::unique_ptr<VisionPrompt> encode_pictures(const std::string& shard, const st
+                 }
+             }
+         }
+-        result->rows.upload(all_host_rows.data(), all_host_rows.size());
++        auto result = upload_pictures(images, n, total, all_host_rows);
++        double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
++        std::fprintf(stderr, "HY4_FLASH_VISION encoded pictures=%zu rows=%d cache_hits=%d encode_s=%.3f format=gguf backend=%s\n",
++                     images.size(), total, cache_hits, elapsed, vision_mode_name(resolved));
++        return result;
++    } catch (const std::exception& e) {
++        error = e.what();
++        return nullptr;
++    }
++}
++
++static std::unique_ptr<VisionPrompt> upload_pictures(const std::vector<Picture>& images, int n, int total,
++                                                      const std::vector<float>& rows) {
++        auto result = std::make_unique<PicturePrompt>(n, total);
++        result->image_hashes.reserve(images.size());
++        for (const auto& image : images) {
++            result->image_hashes.push_back(ImageSpanHash{image.start, image.rows(), image.content_hash});
++        }
++        std::vector<int> axes(size_t(n) * 3), indices(n, -1);
++        result->image_mask.assign(n, 0);
++        result->rows.upload(rows.data(), rows.size());
+
+         int i = 0, pos = 0, row = 0;
+         auto text_until = [&](int end) {
+@@ -533,13 +591,6 @@ std::unique_ptr<VisionPrompt> encode_pictures(const std::string& shard, const st
+         result->axes.upload(axes.data(), axes.size());
+         result->indices.upload(indices.data(), indices.size());
+         result->rope = {result->axes.ptr, n, pos - n};
+-        double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count();
+-        std::fprintf(stderr, "HY4_FLASH_VISION encoded pictures=%zu rows=%d cache_hits=%d encode_s=%.3f format=gguf backend=%s\n",
+-                     images.size(), total, cache_hits, elapsed, vision_mode_name(resolved));
+         return result;
+-    } catch (const std::exception& e) {
+-        error = e.what();
+-        return nullptr;
+-    }
+ }
+ } // namespace strata::hy4_flash
+diff --git a/terminal/serve/hy4_flash_pictures.py b/terminal/serve/hy4_flash_pictures.py
+index 36887ac..d8d1ef4 100644
+--- a/terminal/serve/hy4_flash_pictures.py
++++ b/terminal/serve/hy4_flash_pictures.py
+@@ -43,7 +43,11 @@ class Hy4FlashPictures:
+             if getattr(self, 'max_span', None) is not None and (
+                     min(width, height) < 32 or self.span(width, height) > self.max_span):
+                 raise ValueError('GSQ trial: unsupported image dimensions or over 4096 image tokens')
++            # The pinned CPU encoder rejects larger individual inputs. Do not
++            # acknowledge an image that would fail after asynchronous admission.
++            if limited and width * height > 2097152:
++                raise ValueError('GSQ trial: image exceeds CPU projection limit (2097152 pixels)')
+             rgb = im.convert("RGB").resize((width, height), Image.Resampling.BICUBIC)
+             return width, height, rgb.tobytes()
+
+     def alive(self) -> bool:

@@ -4,6 +4,7 @@ Separate, explicitly approved administrative step before preflight. No changes
 to the worker checkout, selector, model files, service, config or permissions to
 launch. A failure leaves its private staging directory for manual inspection.
 """
+import ctypes
 import os
 from pathlib import Path
 import stat
@@ -11,12 +12,14 @@ import subprocess as sp
 import tempfile
 import zipfile
 
+import backoff as b
 import commission as m
 import seal
 
-PIN = '4a784b40b78b488e8ee00b11556e6b5d8f17505d7ca3f313f47160aace31a42a'
-CARRIER = '6df7ff634f781f1f84087d6a77614e864a7fb7b3480060ac5063597dfde6c022'
-BYTES = 81706698
+PREVIOUS_PIN = '4a784b40b78b488e8ee00b11556e6b5d8f17505d7ca3f313f47160aace31a42a'
+PIN = '1f1905f4142afd15f1b737f52b0c8efabfd8828f4d31289bc991a46bbbe1e8a3'
+CARRIER = '3ba1d3dfcde33f4b8be9a0dcd6bd5c56ac516d378a9295a4e03cf27f8919bc87'
+BYTES = 81721272
 
 
 def tree(verified, dest):
@@ -54,19 +57,41 @@ def as_owner(code, *args, output=sp.DEVNULL):
            timeout=60, stdin=sp.DEVNULL, stdout=output)
 
 
+def no_replace(source, target):
+    """Linux RENAME_NOREPLACE: even an empty directory must survive a race."""
+    rename = ctypes.CDLL(None, use_errno=True).renameat2
+    if rename(-100, os.fsencode(source), -100, os.fsencode(target), 1):
+        err = ctypes.get_errno()
+        raise OSError(err, os.strerror(err))
+
+
+def stock_for_publication(controller_sha256, *, installed=False):
+    """Locked GSQ with a running stock miner. No endpoint or commissioning peer."""
+    b.empty()
+    proof = b.running()
+    previous = seal.previous_stamp()
+    disk = os.statvfs('/var/lib')
+    m.need(proof['policies'] == controller_sha256 and len(previous) == 695 and m.S.flight_sheet_current() and
+           m.L.present(seal.HOME) == installed and disk.f_bavail * disk.f_frsize >= 129 << 30 and
+           b.entry.ADDRESS[1:] not in Path('/proc/net/unix').read_bytes(), 'not an exclusive inactive publication')
+    b.empty()
+    return proof, previous
+
+
 def inactive(archive, controller_sha256):
     m.need(os.getuid() == os.geteuid() == 0 and os.uname().nodename == 'OctaSpace-WorkerFifteen' and
            m.c.ROOT == Path('/home/user/LocalLLM') and m.inventory(m.policy_hashes()) == controller_sha256 and
            archive.parent.parent == Path('/home/user/.local/share') and
-           archive.parent.name.startswith('hy41-strata-inactive-4a784b40-') and
-           archive.name == 'hy41-strata-4a784b40.zip', 'unreviewed publication')
+           archive.parent.name.startswith(f'hy41-strata-inactive-{PIN[:8]}-') and
+           archive.name == f'hy41-strata-{PIN[:8]}.zip' and seal.HOME == seal.PREVIOUS.with_name(
+               f'{seal.PREVIOUS.name}-{PIN[:8]}'), 'unreviewed publication')
+    m.Q.require_miner_environment()
     with m.Q.selector_reservation():
-        baseline = m.stock()
+        baseline = stock_for_publication(controller_sha256)
         def idle():
-            disk = os.statvfs('/var/lib')
-            m.need(disk.f_bavail * disk.f_frsize >= 129 << 30 and not m.L.present(seal.HOME) and
-                   m.stock() == baseline and m.inventory(m.policy_hashes()) == controller_sha256,
-                   'publication requires fresh destination and unchanged quiet service')
+            m.need(stock_for_publication(controller_sha256) == baseline,
+                   'publication requires the original locked selection and live runner')
+        as_owner('require(sha(seal.PREVIOUS/"runtime/offline.json")==sys.argv[2],"wrong predecessor")', PREVIOUS_PIN)
         idle()
         for ancestor in seal.HOME.parents:
             seal.root_dir(ancestor)
@@ -89,8 +114,7 @@ def inactive(archive, controller_sha256):
         dest = work / 'candidate'
         dest.mkdir(mode=0o700)
         tree(private, dest)
-        # Q.start_grant requires a traversable public permission parent. Only
-        # the model group can traverse either private runtime subtree.
+        # No grant. Only the model group can traverse the private runtime subtrees.
         dest.chmod(0o755)
         for base in (dest / 'runtime', dest / 'deps310'):
             os.chown(base, 0, 1000)
@@ -99,7 +123,7 @@ def inactive(archive, controller_sha256):
         idle()
         private.unlink()  # Only this new administrator-owned copy, not the original transfer.
         (dest / 'runtime/strata-hy4').chmod(0o555)
-        dest.rename(seal.HOME)
+        no_replace(dest, seal.HOME)
         work.rmdir()
-        seal.release_stamp()
-        m.need(m.stock() == baseline and not m.L.present(seal.AUTH), 'check post-publication operator state')
+        m.need(len(seal.release_stamp()) == 695 and stock_for_publication(controller_sha256, installed=True) == baseline,
+               'check post-publication operator state')

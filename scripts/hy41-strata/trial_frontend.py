@@ -18,7 +18,7 @@ import handoff as h
 from candidate import recipe, require
 from frontend import assemble as build_service
 
-HOME = Path('/var/lib/localllm-hy41-strata-trial')
+HOME = Path('/var/lib/localllm-hy41-strata-trial-1f1905f4')
 PAYLOAD = HOME / 'runtime'
 DEPENDENCIES = HOME / 'deps310'
 PYTHON = Path('/usr/bin/python3.10')

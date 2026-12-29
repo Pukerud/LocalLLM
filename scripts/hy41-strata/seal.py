@@ -24,6 +24,8 @@ NATIVE = PAYLOAD / 'strata-hy4'
 ENTRY = KIT / 'trial_frontend.py'
 CUDA = Path('/usr/local/cuda-12.9/lib64')
 AUTH = HOME / 'hive-commissioning.json'
+PREVIOUS = Path('/var/lib/localllm-hy41-strata-trial')
+PREVIOUS_AUTH = PREVIOUS / 'hive-commissioning.json'
 
 
 def stamp(st):
@@ -47,17 +49,26 @@ def model_stamp():
 
 def release_stamp():
     """No additions, redirections, linked aliases or writable code. Capture before and after hashing."""
-    for ancestor in (*HOME.parents, HOME):
+    return _stamps(HOME, PAYLOAD, DEPENDENCIES, NATIVE)
+
+
+def previous_stamp():
+    """Publication guard only. A previous installation is never a launch alternative."""
+    return _stamps(PREVIOUS, PREVIOUS / 'runtime', PREVIOUS / 'deps310', PREVIOUS / 'runtime/strata-hy4')
+
+
+def _stamps(home, payload, dependencies, native):
+    for ancestor in (*home.parents, home):
         root_dir(ancestor)
     records = {}
-    for base in (PAYLOAD, DEPENDENCIES):
+    for base in (payload, dependencies):
         root_dir(base)
         for path in sorted(base.rglob('*')):
             if path.is_dir():
                 root_dir(path)
                 continue
             st = checked_file(path, 0)
-            need(stat.S_IMODE(st.st_mode) == (0o555 if path == NATIVE else 0o444), 'wrong trial file mode')
+            need(stat.S_IMODE(st.st_mode) == (0o555 if path == native else 0o444), 'wrong trial file mode')
             records[str(path)] = stamp(st)
     for path in (PYTHON, *((CUDA / n).resolve(strict=True) for n in bundle.LIBS)):
         for ancestor in path.parents:

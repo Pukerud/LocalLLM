@@ -92,7 +92,8 @@ def stock():
     marker = W.checkpoint(llama.PROFILE)
     empty_port(ENDPOINT[1])
     need(marker and not native_processes() and not L.present(STATE / 'pause.json') and
-         not L.present(seal.AUTH) and not L.present(llama.TRIAL_APPROVAL), 'not the unleased GSQ selection')
+         not L.present(seal.PREVIOUS_AUTH) and not L.present(seal.AUTH) and
+         not L.present(llama.TRIAL_APPROVAL), 'not the unleased GSQ selection')
     p = S.llama_owned_idle(os.readlink(S.CURRENT), S.inspect_owned_workload())
     need(p and p['uid'] == 1000 and L.hive_identity(llama) == (p, llama.LAN) and S.llm_processes() == [p] and
          W.checkpoint(llama.PROFILE) == marker and llama.authorize_activation() == llama.contract(),
@@ -168,7 +169,7 @@ class Prepared:
         self.recheck_before_cut()
 
     def unchanged(self):
-        need(E.proc(os.getpid()) == self.parent and seal.BOOT.read_bytes() == self.boot and
+        need(not L.present(seal.PREVIOUS_AUTH) and E.proc(os.getpid()) == self.parent and seal.BOOT.read_bytes() == self.boot and
              coordination() == self.baseline[2] and seal.stamp(S.CURRENT.lstat()) == self.selector and seal.model_stamp() == self.inputs and
              policy_hashes() == self.policies, 'changed parent, boot, model, policy or selector')
 
@@ -390,10 +391,10 @@ def drain(pair, channel, *, abort=False):
 
 @contextmanager
 def trial(policy):
-    """Use once, with a newly approved lease. Caller must drive the foreground heartbeat.
+    """Use once with a fresh policy. Caller must drive the foreground heartbeat.
 
-    Failure never starts any model or restores state automatically. The operator
-    must independently prove complete drain again before closing grant and lease.
+    Failure never starts any model or restores state automatically. HiveTrial
+    requires a live stock runner and administrator and never takes a lease.
     """
     from hive_trial import HiveTrial
     need(type(policy) in (Prepared, HiveTrial) and policy.used and hasattr(policy, 'authority') and

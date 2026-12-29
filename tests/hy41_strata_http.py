@@ -48,7 +48,7 @@ def scripts(tk, path):
             add(0, ' is ' + code, '\n'.join([code] * 6))
 
 
-def check_http(svc, engine, tk, tpl, pics):
+def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
     from serve import server
     handler = server.make_handler(svc)
     httpd = SimpleNamespace(server_address=('127.0.0.1', 18080), svc=svc)
@@ -113,6 +113,14 @@ def check_http(svc, engine, tk, tpl, pics):
         except handoff.E.SafetyError:
             continue
         raise RuntimeError('inconsistent trial telemetry accepted')
+    for invalid, total in (({'busy': 1, 'waiting': 1}, 2), ({'busy': 3}, 2), ({'admitting': 2}, 2),
+                           ({'busy': True}, 1), ({'waiting': -1}, 0), ({'busy': 2}, 3)):
+        try:
+            handoff.check_api({**health, 'gsq': {**health['gsq'], **invalid}},
+                              {**status, 'activity': {**status['activity'], 'in_flight': total}}, slots, idle=False)
+        except handoff.E.SafetyError:
+            continue
+        raise RuntimeError('live queue or invalid count accepted')
     for path in ('/config', '/settings', '/slots/0', '/unload', '/load', '/v1/vram', '/v1/load', '/v1/unload'):
         request(path, {}, expected=404)
     for path in ('/config', '/status', '/api/requests'):
@@ -144,6 +152,14 @@ def check_http(svc, engine, tk, tpl, pics):
 
     buf = io.BytesIO()
     Image.new('RGB', (1536, 1536)).save(buf, format='PNG')
+    try:
+        svc.vision.prepare(buf.getvalue())
+    except ValueError as exc:
+        require('2097152' in str(exc), 'wrong CPU image ceiling')
+    else:
+        raise RuntimeError('oversized input could kill an admitted CPU task')
+    buf = io.BytesIO()
+    Image.new('RGB', (1408, 1472)).save(buf, format='PNG')  # 2070 tokens each, individually under 2 MP
     try:
         svc.vision.build([120120, 120120], [buf.getvalue()] * 2, count_only=True)
     except ValueError as exc:
@@ -212,6 +228,12 @@ def check_http(svc, engine, tk, tpl, pics):
             jobs.append(pool.submit(serve))
         with patch.object(socket.socket, 'connect', side_effect=AssertionError('no network')), \
                 patch.object(http.client.HTTPConnection, 'connect', private):
+            if vision_probe is not None:
+                vision_probe(resources)
+                for job in jobs:
+                    job.result(timeout=6)
+                require(not any(engine.slot_busy) and not list(pics.glob('*.dsi')), 'retained image or slot')
+                return
             try:
                 sample(1, lambda idle: {**resources(idle), 'temp_c': [79] * 4})
             except handoff.E.SafetyError:
@@ -262,14 +284,14 @@ def check_http(svc, engine, tk, tpl, pics):
     print('MOCK_TIMINGS_OK: 45/47 prompt tokens, 128 emissions, 127 intervals, no reuse, seed, EOS and overlap')
 
 
-def run(tree, header, dest, packaged=None):
+def run(tree, header, dest, packaged=None, *, compiler=compile_mock, vision_probe=None):
     frontend = packaged or tree
     tk, tpl = kit.tokenizer(frontend, header, dest / 'tokenizer')
     print('CPU_TOKENIZER_OK: hy_v4, 120832 tokens, 119744 merges, sealed template and effort checks')
     from serve import server
     from trial_frontend import assemble
     require(Path(server.__file__).resolve() == frontend / 'terminal/serve/server.py', 'wrong HTTP implementation')
-    exe = compile_mock(tree / 'engine/src/hy4flash_gguf', dest)
+    exe = compiler(tree / 'engine/src/hy4flash_gguf', dest)
     pics = dest / 'pictures'
     # Supply the CPU fixture only. Never invoke the real binary in this test.
     plan = kit.recipe()
@@ -284,7 +306,7 @@ def run(tree, header, dest, packaged=None):
         directory = (packaged / 'tokenizer') if packaged and (packaged / 'tokenizer').exists() else dest / 'tokenizer'
         with patch.object(sp, 'Popen', side_effect=AssertionError('unexpected auxiliary process')):
             svc = assemble(engine, frontend / 'terminal', directory, pics)
-            check_http(svc, engine, tk, tpl, pics)
+            check_http(svc, engine, tk, tpl, pics, vision_probe=vision_probe)
     finally:
         engine.close()
 

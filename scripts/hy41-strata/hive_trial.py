@@ -22,6 +22,7 @@ import commission as m
 from commission import E, H, Q, ENDPOINT, need, seal
 from localllm.models.hy41 import supervisor as fixed
 from publish import PIN
+from handoff import SchedulerError
 
 MODES = ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', 'cancel', 'solo', 'pair')
 
@@ -129,6 +130,14 @@ class HiveTrial:
         need(self.channel.recv(8) == b'ack', 'operator did not observe clean drain')
 
 
+def refusal(exc):
+    detail = {'lines': [f.lineno for f in traceback.extract_tb(exc.__traceback__)[-6:]]}
+    if type(exc) is SchedulerError:
+        detail.update(idle=exc.idle, scheduler=exc.counters)
+    need(m.numeric_report(detail), 'invalid refusal')
+    return ['hold', detail]
+
+
 def entry():
     """Only the fixed HY4 supervisor execs this entry with the connected descriptor."""
     worker = host()
@@ -148,7 +157,7 @@ def entry():
         except Exception as exc:
             # Never send exceptions, argv, process identities or model output to Hive logs.
             try:
-                send(channel, ['hold', {'lines': [f.lineno for f in traceback.extract_tb(exc.__traceback__)[-6:]]}])
+                send(channel, refusal(exc))
                 channel.settimeout(1)
                 channel.recv(8)
             except OSError:
