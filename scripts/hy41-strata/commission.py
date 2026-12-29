@@ -127,6 +127,17 @@ def policy_hashes():
     return out
 
 
+def audit(pin):
+    """Read all serving inputs and verify the runtime, GPU-hidden as the model owner."""
+    env = files.environment(seal.PAYLOAD, TOKEN_KEY, cpu=True)
+    env['NVIDIA_VISIBLE_DEVICES'] = 'void'
+    env.pop('LD_LIBRARY_PATH')
+    code = 'import sys;sys.path.insert(0,sys.argv[1]);import seal;seal.audit(sys.argv[2])'
+    sp.run(['/usr/bin/nice', '-n', '19', '/usr/bin/ionice', '-c', '3', seal.PYTHON, '-ISB', '-c', code,
+            c.HERE, pin], cwd=c.ROOT, env=env, user=1000, group=1000, extra_groups=[], check=True, timeout=600,
+           preexec_fn=parent_link())
+
+
 class Prepared:
     """One reviewed binary, one baseline owner and one short transition window."""
     def __init__(self, pin, controller_sha256, chunk=32):
@@ -152,12 +163,7 @@ class Prepared:
         self.checked_at = None
         # Only after explicit operator confirmation, with the baseline idle.
         # This is the slow pass. Do not store the result on disk for later reuse.
-        env = files.environment(seal.PAYLOAD, TOKEN_KEY, cpu=True)
-        env['NVIDIA_VISIBLE_DEVICES'] = 'void'
-        env.pop('LD_LIBRARY_PATH')
-        code = 'import sys;sys.path.insert(0,sys.argv[1]);import seal;seal.audit(sys.argv[2])'
-        sp.run(['/usr/bin/nice', '-n', '19', '/usr/bin/ionice', '-c', '3', seal.PYTHON, '-ISB', '-c', code,
-                c.HERE, pin], cwd=c.ROOT, env=env, user=1000, group=1000, extra_groups=[], check=True, timeout=600)
+        audit(pin)
         self.checked_at = time.monotonic()
         self.recheck_before_cut()
 
@@ -389,7 +395,8 @@ def trial(policy):
     Failure never starts any model or restores state automatically. The operator
     must independently prove complete drain again before closing grant and lease.
     """
-    need(type(policy) is Prepared and policy.used and hasattr(policy, 'authority') and
+    from hive_trial import HiveTrial
+    need(type(policy) in (Prepared, HiveTrial) and policy.used and hasattr(policy, 'authority') and
          not hasattr(policy, 'closed_clean'), 'one fresh review required')
     policy.closed_clean = False
     policy.passed = set()
@@ -414,7 +421,8 @@ def trial(policy):
                                  chunk=policy.chunk)
                 pair.confirm(a, policy.release_child)
             initial = ready(pair, control, policy)
-            initial['stop_to_loopback_s'] = round(time.monotonic() - policy.cut_at, 3)
+            timing = 'stop_to_loopback_s' if type(policy) is Prepared else 'grant_to_loopback_s'
+            initial[timing] = round(time.monotonic() - policy.cut_at, 3)
             yield initial, lambda idle: heartbeat(pair, control, policy, idle)
             heartbeat(pair, control, policy, True)
             abort = False

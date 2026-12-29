@@ -2,7 +2,7 @@
 
 Not a launcher. No worker connection, grant writer, selector, signal or start.
 There is intentionally no constructor from a saved receipt. The controller must
-own a fresh Popen, the lease/selection reservations and the permission lifecycle.
+own a fresh Popen, the selection reservation and the live permission lifecycle.
 """
 from contextlib import ExitStack
 import csv
@@ -126,7 +126,7 @@ def _gone(fd):
 class TrialPair:
     """Borrow the live supervisor's fresh frontend handle and pin its direct engine.
 
-    check_start is the *external* last-moment proof of stock drain, reservation,
+    check_start is the *external* last-moment proof of stock state, reservation,
     exclusive grant, ownership, hardware, rentals, resources and empty endpoints.
     The native engine is still blocked on stdin at this point. No instance can
     bind a replacement or be reused for a later run.
@@ -194,10 +194,11 @@ class TrialPair:
         return self._pair()
 
     def observe(self, policy, expected_grant, *, idle):
-        """Read-only checkpoint under an exclusive post-drain qualification lease.
+        """Re-prove the commissioning policy on both sides of the HTTP checks.
 
-        The regular selected profile must stay sealed and inactive. No stock
-        wrapper is allowed to coexist with the separate qualification pair.
+        A standalone cut requires a held STOP and no stock wrapper. A Hive
+        trial instead requires its original RUN, wrapper and operator peers.
+        Neither policy accepts an active llama.cpp profile or LAN listener.
         """
         def prove():
             api, engine = self.live()
