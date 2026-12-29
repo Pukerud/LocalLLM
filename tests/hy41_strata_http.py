@@ -44,7 +44,7 @@ def scripts(tk, path):
         add(61, tk.tokens[120120], 'red circle 60123')
         add(62, tk.tokens[120120], 'green triangle 10123')
         add(56, ' solid colors', 'blue red')
-        for code in ('30000123', '70000123'):
+        for code in ('30000123', '70000123', '70000456', '70000789'):
             add(0, ' is ' + code, '\n'.join([code] * 6))
 
 
@@ -257,16 +257,17 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
             import hy41_strata_quality as quality
             policy = SimpleNamespace(closed_clean=False, chunk=32, passed=set(),
                                      grant={'expires_monotonic': int(time.monotonic()) + 300})
-            try:
-                commission.measure(policy, resources, 'solo')
-            except handoff.E.SafetyError:
-                pass
-            else:
-                raise RuntimeError('benchmark accepted without qualification')
+            for mode in handoff.BENCH_MODES:
+                try:
+                    commission.measure(policy, resources, mode)
+                except handoff.E.SafetyError:
+                    pass
+                else:
+                    raise RuntimeError('benchmark accepted without qualification')
             # The native fixture selects scripted outputs from prompts and the
             # DSI1 image tags. Exercise the actual streaming parser and all probes.
             with patch.object(quality, 'secrets', SimpleNamespace(randbelow=lambda _: 123)):
-                for mode in quality.MODES[:-2]:
+                for mode in handoff.QUALITY_MODES:
                     evidence = quality.exercise(mode, resources)
                     require(commission.numeric_report(evidence), 'unexpected private output')
                     policy.passed.add(mode)
@@ -281,9 +282,32 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
                 return SimpleNamespace(poll=lambda: 0 if job.done() else None,
                                        wait=lambda timeout: job.result(timeout=timeout) or 0)
             with patch.object(sp, 'Popen', mock_client), patch.object(commission, 'parent_link', return_value=None):
-                result = commission.measure(policy, resources, 'pair')
-            require(result['result']['peak'] == 2 and len(result['resources']) >= 5 and 'pair' in policy.passed,
-                    'missing foreground observations')
+                for mode in handoff.BENCH_MODES:
+                    evidence = commission.measure(policy, resources, mode)
+                    result = evidence['result']
+                    runs = result['runs']
+                    peak = 2 if mode in ('pair', 'sampled_pair', 'joining') else 1
+                    require(len(evidence['resources']) >= 5 and mode in policy.passed and len(runs) == 3 and
+                            result['sampled'] == mode.startswith('sampled_') and
+                            result['median_combined_wall_tok_s'] == sorted(r['combined_wall_tok_s'] for r in runs)[1],
+                            'missing supervised observations or bad median')
+                    for run in runs:
+                        rows = run['rows']
+                        require(run['peak'] == peak == len(rows) and not run['max_pending'] and
+                                all(r['content_events'] > 1 and r['sse_max_ms'] >= r['sse_p95_ms'] and
+                                    r['decode_intervals'] == r['output'] - 1 for r in rows), 'unmatched timing row')
+                        if mode in ('prefill', 'joining'):
+                            require((rows[-1]['input'], rows[-1]['output']) == (7092, 24), 'mismatched lookup')
+                        if mode == 'joining':
+                            require(8 <= rows[0]['events_before_join'] < rows[0]['content_events'], 'late join')
+                    print('MOCK_SERIES_OK', mode, len(runs))
+                require(policy.passed == set(quality.MODES), 'missing a planned mode')
+                try:
+                    commission.measure(policy, resources, 'sampled_solo')
+                except handoff.E.SafetyError:
+                    pass
+                else:
+                    raise RuntimeError('duplicate benchmark accepted')
             for job in jobs:
                 job.result(timeout=6)
     print('MOCK_MEASURE_OK: private client and supervisor channel, benchmark gate, guarded dual stream')

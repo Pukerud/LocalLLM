@@ -37,6 +37,7 @@ def placement(native, path):
     owners = list(map(int, re.search(r'constexpr int owner\[42\] = \{([0-3,]+)\}', text)[1].split(',')))
     require(len(owners) == 42 and owners[0] == 0, 'bad layout')
     sizes = [0] * 4
+    by_block = [0] * 42
     seen = set()
     targets = set()
     at = data.index(struct.pack('<Q', 13) + b'output.weight')
@@ -53,7 +54,9 @@ def placement(native, path):
         if m:
             block = int(m[1])
             require(shape == (1536, 1536, 512), 'bad expert dimensions')
-            sizes[owners[block]] += 1536 * 1536 * 512 // 256 * {10: 84, 11: 110, 12: 144, 23: 136}[kind]
+            size = 1536 * 1536 * 512 // 256 * {10: 84, 11: 110, 12: 144, 23: 136}[kind]
+            sizes[owners[block]] += size
+            by_block[block] += size
             seen.add((block, m[2]))
         m = re.fullmatch(r'blk\.(\d+)\.(attn_output|ffn_down_shexp|ffn_routed_up)\.weight', name)
         if m and 8 <= int(m[1]) < 40:
@@ -64,6 +67,8 @@ def placement(native, path):
             'missing projection')
     require(sizes == [m << 20 for m in (3987, 18252, 18171, 18171)], 'unexpected partition')
     print('HEADER_ONLY: 96 F16 targets; 123 expert stacks; routed MiB', [n >> 20 for n in sizes])
+    require(all(n % (1 << 20) == 0 for n in by_block), 'non-integral payload MiB')
+    return tuple(owners), tuple(n >> 20 for n in by_block)
 
 
 def compile_mock(native, dest):

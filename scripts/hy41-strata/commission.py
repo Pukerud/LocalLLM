@@ -22,6 +22,7 @@ import time
 
 import candidate as c
 from dependencies import DEP_PIN, inventory
+from handoff import BENCH_MODES, MODES, QUALITY_MODES
 from handoff import E, H, L, ENDPOINT, TOKEN_KEY, TRIAL_SECONDS, TrialPair, check_trial, bounds, llama, need, residency
 import seal
 from localllm.hive import hive_profile_switch as S, llama_files as files, install_ple_q8_profiles as package
@@ -476,11 +477,10 @@ sys.path.insert(0,sys.argv[1])
 
 def measure(policy, guard, mode):
     """One explicit, supervised step. Do not catch a failure inside the trial context."""
-    need(mode in ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', 'cancel', 'solo', 'pair') and
-         policy.closed_clean is False, 'not a reviewed measurement')
-    if mode in ('solo', 'pair'):
-        need({'controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', 'cancel'} <= policy.passed,
-             'qualify before benchmarking')
+    need(mode in MODES and policy.closed_clean is False and mode not in policy.passed,
+         'not a fresh reviewed measurement')
+    if mode in BENCH_MODES:
+        need(set(QUALITY_MODES) <= policy.passed, 'qualify before benchmarking')
     states = [guard(True)]
     env = files.environment(seal.PAYLOAD, TOKEN_KEY, cpu=True)
     env['NVIDIA_VISIBLE_DEVICES'] = 'void'

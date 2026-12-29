@@ -22,9 +22,7 @@ import commission as m
 from commission import E, H, Q, ENDPOINT, need, seal
 from localllm.models.hy41 import supervisor as fixed
 from publish import PIN
-from handoff import SchedulerError
-
-MODES = ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', 'cancel', 'solo', 'pair')
+from handoff import MODES, SchedulerError
 
 
 def host():

@@ -14,11 +14,11 @@ import sys
 import threading
 import traceback
 
-from hy41_strata_bench import TrialAPI, handoff, sample
+from hy41_strata_bench import TrialAPI, handoff, series, lookup_prompt
 from llama_balance_client import correct, tasks
 from nano95_live_client import need, png, SPEED
 
-MODES = ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', 'cancel', 'solo', 'pair')
+MODES = handoff.MODES
 
 
 def label(code, circle):
@@ -73,8 +73,8 @@ def validate(r, check, *, high=False, minimum=1, finish='stop'):
 
 def exercise(mode, guard, *, chunk=32):
     need(mode in MODES and callable(guard), 'Unknown trial probe')
-    if mode in ('solo', 'pair'):
-        return sample(1 if mode == 'solo' else 2, guard, chunk=chunk)
+    if mode in handoff.BENCH_MODES:
+        return series(mode, guard, chunk=chunk)
     api = TrialAPI(chunk)
     def check(idle):
         state = guard(idle)
@@ -140,12 +140,9 @@ def exercise(mode, guard, *, chunk=32):
         q = 'Name the two solid colors from left to right. Return only two English color words.'
         return run(essay, off(image(png('blue', 'red'), q), lambda t: re.findall(r'\b(blue|red)\b', t.lower()) == ['blue', 'red']))
     if mode in ('retrieval', 'competing'):
-        filler = ''.join(f'Archive row {i}: ordinary paper and blue ink.\n' for i in range(640))
         def retrieve(i):
             code = str(i * 10000000 + secrets.randbelow(10000000))
-            prompt = (f'The pass number for this record is {code}.\n' + filler +
-                      'Copy the pass number for this record on six separate lines. No other text.')
-            return off(prompt, lambda text: re.findall(r'\d+', text) == [code] * 6, 7000)
+            return off(lookup_prompt(code), lambda text: re.findall(r'\d+', text) == [code] * 6, 7000)
         result = run(retrieve(3) if mode == 'retrieval' else essay, retrieve(7))
         need(result['peak'] == 2, 'Dual ingestion was not observed')
         if mode == 'retrieval':

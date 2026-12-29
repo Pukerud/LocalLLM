@@ -175,8 +175,46 @@ def quality():
     print('QUALITY_CLIENT_OK: invalid replies refused, no raw output, synthetic shape and digit PNG checks')
 
 
+def timing():
+    import hy41_strata_bench as bench
+    def reject(call):
+        try:
+            call()
+        except RuntimeError:
+            return
+        raise RuntimeError('accepted invalid benchmark')
+    stamps = [i/100 for i in range(20)] + [.45]
+    require(bench.gaps(stamps) == dict(content_events=21, sse_p95_ms=10., sse_max_ms=260., sse_over_100ms=1),
+            'lost tail latency')
+    for bad in ([1], [2, 1], [0, float('nan'), 1]):
+        reject(lambda: bench.gaps(bad))
+    native = dict(slot=1, emissions=128, cold=1, ignore_eos=1, greedy921=0, finish='length',
+                  interval_ms=2540., gap_ms=31., overlap_steps=100)
+    metrics = dict(gsq=native, prompt_n=47, predicted_n=128, cache_n=0, prompt_ms=320.,
+                   predicted_ms=2540., predicted_per_second=50.)
+    reply = dict(content='private', reasoning='', timings=metrics, finish='length', ttft_s=.35, wall_s=3.,
+                 usage=dict(prompt_tokens=47, completion_tokens=128, prompt_tokens_details={'cached_tokens': 0},
+                            completion_tokens_details={'reasoning_tokens': 0}))
+    run = lambda: bench.summarize(reply, 47, True, sampled=True)
+    require(run()['decode_tok_s'] == 50. and m.numeric_report(run()), 'wrong denominator or private data')
+    for obj, values in ((native, dict(greedy921=1, cold=0, ignore_eos=0, overlap_steps=0, emissions=127,
+                                      gap_ms=float('nan'), interval_ms=2560., slot=True)),
+                        (metrics, dict(cache_n=1, predicted_per_second=128/2.54, prompt_n=45)),
+                        (reply, dict(content='', reasoning='private', finish='stop'))):
+        for key, value in values.items():
+            with patch.dict(obj, {key: value}):
+                reject(run)
+    reject(lambda: bench.summarize(reply, 47, True))
+    reject(lambda: bench.summarize(reply, 47, True, code=bench.CODES[0]))
+    with patch.object(bench, 'sample', side_effect=[{}, RuntimeError('interrupted')]) as attempts:
+        reject(lambda: bench.series('sampled_solo', lambda _: {}))
+        require(attempts.call_count == 2, 'retried failed sample')
+    print('TIMING_GATES_OK: SSE tail, 127 intervals, flags, cache, loss of overlap and no partial result')
+
+
 if __name__ == '__main__':
     m.c.offline()
     with tempfile.TemporaryDirectory() as folder:
         transaction(Path(folder))
     quality()
+    timing()

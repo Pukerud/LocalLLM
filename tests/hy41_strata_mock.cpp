@@ -22,11 +22,16 @@
 
 struct SamplerConfig {
     float temperature = 0, top_p = 1;
-    int top_k = 1, excluded_token = -1;
+    int top_k = 0, excluded_token = -1;  // same unrestricted default as the pinned HY4 header
     uint64_t seed = 0;
 };
 struct Sampler {
-    explicit Sampler(const SamplerConfig&) {}
+    explicit Sampler(const SamplerConfig& c) {
+        // Exercise the actual Python sampling serializer and native parser. A
+        // changed default, k=64 clamp or missing seed must fail this fixture.
+        if (std::getenv("MOCK_SCRIPT") && c.temperature > 0 && c.excluded_token == 120025 &&
+            !(c.temperature == .9f && c.top_k == 0 && c.top_p == 1.f && c.seed == 921)) std::abort();
+    }
     int pick(const float* score, int, const std::vector<int32_t>&) { return int(score[0]); }
 };
 #include "lines.inc"
