@@ -1,6 +1,6 @@
 # HY4.1-Flash: Strata trial preparation · 29 December 2026
 
-**The live engine remains [llama.cpp](HY41_GSQ_GCSA_20261229.md).** A private, non-executable Strata archive was staged, not installed. No trial permission, second GPU process, benchmark, automatic switchover or LAN promotion. The [evidence](../../results/hy41-strata-preparation-20261229.json) contains build and file pins, not answers or live process identities.
+**Historical preparation snapshot.** See the [subsequent installation, GPU trial and interruption](HY41_STRATA_GPU_20261229.md) for the later state. At preparation time [llama.cpp](HY41_GSQ_GCSA_20261229.md) was serving. A private, non-executable Strata archive was staged, not installed. No trial permission, second GPU process, benchmark, automatic switchover or LAN promotion. The [evidence](../../results/hy41-strata-preparation-20261229.json) contains build and file pins, not answers or live process identities.
 
 ## What changed
 

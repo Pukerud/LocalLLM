@@ -4,7 +4,7 @@ Substitute the UID1000 synthetic frontend used by the separate package rehearsal
 never stock controls, root privilege, real listeners, GPU queries or real signals.
 """
 import argparse
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 import hashlib
 import os
 from pathlib import Path
@@ -19,6 +19,17 @@ from unittest.mock import patch
 
 from hy41_strata_rehearse import CHILD, KIT, compile_mock, h, m, require, seal, publish
 from hy41_strata_guard import refused
+
+
+@contextmanager
+def lost_marker(path):
+    """The real stock marker reader raises ENOENT before the boolean lease check."""
+    try:
+        yield
+    except FileNotFoundError as exc:
+        require(Path(exc.filename) == path, 'unrelated missing file')
+        return
+    raise RuntimeError('continued after the loss of STOP')
 
 
 def context(root, deps, exe, fault):
@@ -50,7 +61,10 @@ def context(root, deps, exe, fault):
         return {**p, 'uid': 0} if pid == parent else p
     def checkpoint(api=None, native=None):
         state.checkpoints += 1
-        if state.fault:
+        if state.fault == 'lost-stop':
+            m.S.llama_marker()
+            raise AssertionError('expected missing STOP')
+        if state.fault == 'rental':
             raise h.E.SafetyError('simulated rental')
         if api:
             require(api['pid'] == state.owner.pid and native['ppid'] == api['pid'], 'wrong ancestry')
@@ -102,17 +116,27 @@ def context(root, deps, exe, fault):
         mock(os, 'getuid', return_value=0)
         mock(os, 'geteuid', return_value=0)
         mock(os, 'statvfs', return_value=SimpleNamespace(f_bavail=130 << 20, f_frsize=1024))
-        with refused() if fault else nullcontext():
+        # Model the observed OSN miner start after the first successful heartbeat.
+        # Use only fixture paths. Do not change the real controller or Hive state.
+        marker = root / 'MINER_STOP'
+        mock(m.H, 'STOP', marker)
+        mock(m.H, 'RUN', root / 'MINER_RUN')
+        expected = lost_marker(marker) if fault == 'lost-stop' else refused() if fault else nullcontext()
+        with expected:
             with m.trial(policy) as (initial, guard):
                 require(initial['stop_to_loopback_s'] > 0 and not policy.closed_clean, 'bad trial clock')
                 guard(True)
                 state.fault = fault
+                if fault == 'lost-stop':
+                    m.H.RUN.write_text('fixture')
                 guard(False)
+        if fault == 'lost-stop':
+            require(m.H.RUN.read_text() == 'fixture' and not marker.exists(), 'altered replacement markers')
         with refused():
             with m.trial(policy):
                 raise AssertionError('trial replayed')
     require(state.owner.returncode == 0 and state.checkpoints > 5 and policy.closed_clean == (not fault) and
-            len(state.signals) == int(fault), 'wrong trial result')
+            len(state.signals) == int(bool(fault)), 'wrong trial result')
 
 
 def failure_paths():
@@ -181,6 +205,6 @@ if __name__ == '__main__':
         exe = compile_mock(a.tree / 'engine/src/hy4flash_gguf', root)
         for name in ('terminal', 'tokenizer'):
             shutil.copytree(a.package / name, root / name)
-        for fault in (False, True):
+        for fault in (None, 'rental', 'lost-stop'):
             context(root, a.deps, exe, fault)
-    print('MOCK_CONTEXT_OK: full foreground trial, one-shot drain, simulated rental, pidfd target, no automatic return')
+    print('MOCK_CONTEXT_OK: one-shot drain, rental, STOP loss with RUN present, pidfd target, no automatic return')
