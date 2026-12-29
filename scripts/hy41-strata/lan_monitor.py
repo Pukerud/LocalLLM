@@ -26,6 +26,13 @@ def app_js(server):
         ('function modelButton(live) {', 'function modelButton(live) {\n'
          '  if (!metricsFailures && live) return setModelButton("Hive", "Model managed by HiveOS", true);'),
         ('["Anthropic base URL", base, true],', '["Parallel slots", "2 · one model across four GPUs"],'),
+        ('$("state-badges").hidden = !live.queued;\n'
+         '  $("state-badges").textContent = live.queued > 0 ? `${live.queued} queued` : "";',
+         'const badges = (live.slots || []).map(s => `Slot ${s.slot}: ${s.state}` +\n'
+         '    (s.state === "decoding" ? ` (${fmt(s.generated)} tokens)` : ""));\n'
+         '  if (live.queued > 0) badges.push(`${fmt(live.queued)} queued`);\n'
+         '  $("state-badges").hidden = !badges.length;\n'
+         '  $("state-badges").textContent = badges.join(" · ");'),
     ):
         require(text.count(old) == 1, 'ambiguous Strata web client')
         text = text.replace(old, new)
@@ -49,9 +56,14 @@ def readings(svc, sampler, *, all_requests=False):
     view = numbers(live, 'queued prompt_tokens prompt_read prompt_total generated max_tokens elapsed_s tok_s '
                          'tok_s_mean prefill_tok_s_mean reused parallel running outside_slots waiting admitting')
     view['state'] = live['state'] if live['state'] in states else 'unloaded'
+    # The engine calls a writing slot 'decoding', but its overall status 'generating'.
     view['slots'] = [dict(state=s['state'], **numbers(s, 'slot held_tokens prompt_tokens prompt_read generated '
-                                                     'elapsed_s tok_s')) for s in live['slots'] if s['state'] in states]
-    totals = numbers(data['totals'], 'since requests prompt_tokens reused output_tokens prompt_ms decode_ms')
+                                                     'elapsed_s tok_s')) for s in live['slots']
+                     if s['state'] in ('idle', 'reading', 'decoding')]
+    # The stock run average uses all emissions over summed per-request decode time.
+    # That miscounts the first token and overlapping streams. Let the UI use the
+    # most recent measured N-1 rate when idle, not a spurious aggregate rate.
+    totals = numbers(data['totals'], 'since requests prompt_tokens reused output_tokens prompt_ms')
     rows = []
     for row in data['requests'][:500 if all_requests else 12]:
         item = numbers(row, 'time duration_s gen prompt_tokens reused output_tokens prompt_total prompt_read '
