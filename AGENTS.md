@@ -10,9 +10,11 @@ Use the [repository layout](docs/repository-layout.md), [HiveOS operating guide]
 - Do not change driver, clock, GPU limits, flight sheet, wallet, or cloud settings for a repository task. No reset, reboot, hardware-failure retry, admission stop, or stale configuration restore. Operator/HiveOS owns power settings. Hold on faults or missing inventory instead of bypassing a gate.
 - Serve without a required key only on the trusted, firewalled LAN. Preserve Host/Origin checks, deliberately configured optional authentication, client-side tool validation, and existing token-fitting behavior. For any runtime upgrade, use an isolated, version-pinned build and verify real key-free LAN text, vision if supported, and verified lifecycle behavior; a CPU fixture or readiness is not inference.
 
-## Reference worker hold · 29 December 2026, 19:00 UTC
+## Reference worker hold · 29 December 2026, 20:32 UTC
 
-[Interrupted Strata commissioning](docs/profiles/HY41_STRATA_GPU_20261229.md): neither API was serving. OSN requested a stock miner start during the time-limited foreground trial. The required STOP marker vanished, the trial ended, and the stock RUN marker did not indicate a loaded model. [28] remained selected but the normal llama.cpp grant was closed. The matching trial grant file and lease remained. Do not replay, adopt, use generic lease release, edit markers, retry or automatically restore. Require an explicit operator decision, new live proofs and separate review of recovery and any new Hive-supervised qualification. Preserve admission.
+[Hive-supervised Strata commissioning](docs/profiles/HY41_STRATA_HIVE_20261229.md) passed sequential controls and reasoning but stopped at the paired vision scheduler guard. Both APIs offline. GSQ [28]/[16] selected, normal llama.cpp permission closed. The [earlier standalone trial](docs/profiles/HY41_STRATA_GPU_20261229.md) records were independently retired at 19:11 UTC; no grant, lease, journal or test pending. The revised image scheduler is offline-only, not installed. Preserve both the actual worker release and unrelated permissions.
+
+OctaSpace must remain free to stop or restart Hive at any time, including for fraud checks or rentals. Keep admission active. For this transition do not issue miner commands, edit markers, pause, use the standalone path, replay a transaction, retry or restore automatically. Require fresh approval, independent verification and genuine running Hive ancestry for a new bounded qualification. Loopback permission never authorizes LAN service.
 
 ## Retained choices
 

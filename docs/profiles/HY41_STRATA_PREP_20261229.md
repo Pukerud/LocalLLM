@@ -1,6 +1,6 @@
 # HY4.1-Flash: Strata trial preparation · 29 December 2026
 
-**Historical preparation snapshot.** See the [subsequent installation, GPU trial and interruption](HY41_STRATA_GPU_20261229.md) for the later state. At preparation time [llama.cpp](HY41_GSQ_GCSA_20261229.md) was serving. A private, non-executable Strata archive was staged, not installed. No trial permission, second GPU process, benchmark, automatic switchover or LAN promotion. The [evidence](../../results/hy41-strata-preparation-20261229.json) contains build and file pins, not answers or live process identities.
+**Historical preparation snapshot.** See the [first GPU trial](HY41_STRATA_GPU_20261229.md) and [later Hive-supervised trial and offline vision revision](HY41_STRATA_HIVE_20261229.md). These preparation pins refer to the [original code](https://github.com/Pukerud/LocalLLM/tree/1d6a1ab40cf626bfd51cb9df9ed51c02c4694534), not the updated kit. At preparation time [llama.cpp](HY41_GSQ_GCSA_20261229.md) was serving. A private, non-executable Strata archive was staged, not installed. No trial permission, second GPU process, benchmark, automatic switchover or LAN promotion. The [evidence](../../results/hy41-strata-preparation-20261229.json) contains build and file pins, not answers or live process identities.
 
 ## What changed
 
@@ -41,7 +41,9 @@ python3 -BS tests/hy41_strata_transaction.py
 
 The [build](../../scripts/hy41-strata/build.sh) reads committed blobs without archive filters and runs the synthetic protocol, guard and packaged HTTP tests. [Transport](../../scripts/hy41-strata/transport.py) checks 498 runtime files, one inventory and 192 private Python files. The release-specific rehearsal also takes the patched source tree, review directory, private dependencies, CUDA library directory, exact archive and inventory digest, in that order. A different build needs independent review; do not replace an expected digest with an untrusted local one. The 113-file controller digest is the canonical `dependencies.inventory` of relative paths from `commission.policy_paths()` mapped to their SHA256s. It covers the whole local Python package, including the other profiles brought in by the stock selector, and the external trial frontend and clients. It is separate from the runtime archive seal. Verify from an independently trusted checkout **before** importing any administrative code.
 
-## Operator handoff, not scheduled
+## Historical handoff plan — superseded, do not execute
+
+The independent STOP-based path below is not suitable for this worker. [Keep OctaSpace in control of Hive](HY41_STRATA_HIVE_20261229.md).
 
 1. Wait for explicit approval and a fresh idle, rental-free, fault-free worker. Preserve other grants, active admission and stock selection. A separately reviewed source update and [add-only publication](../../scripts/hy41-strata/publish.py) are still needed. Verify the isolated interpreter, dependency tree, runtime and the existing llama.cpp rollback contract. The administrative process must never import the candidate packages. No unapproved alternative build.
 2. [Prepared](../../scripts/hy41-strata/commission.py) puts the **full 198 GB integrity pass before the outage**, as GPU-hidden, low-priority UID1000. It keeps only in-memory evidence. Recheck the same idle owner, package, service, boot, process, marker, assets, approval and selector within 90 seconds of completing that pass. Invalid proof means no cut. The previous integrity check alone took about 176 seconds.
