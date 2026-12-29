@@ -28,6 +28,7 @@ from localllm.hive import hive_profile_switch as S, llama_files as files, instal
 from localllm.hive import switch_status as W
 from localllm.qwen4 import qualify_qwen4_heretic as Q
 from localllm.qwen4.qwen4_release_compare import stock_screen
+from localllm.models.hy41.supervisor import STRATA_APPROVAL
 
 STATE = Path('/home/user/.local/state/hostllm')
 PURPOSE = 'hy41-gsq-strata-commissioning'
@@ -91,7 +92,7 @@ def stock():
          'stock selection, package or admission changed')
     marker = W.checkpoint(llama.PROFILE)
     empty_port(ENDPOINT[1])
-    need(marker and not native_processes() and not L.present(STATE / 'pause.json') and
+    need(marker and not L.present(STRATA_APPROVAL) and not native_processes() and not L.present(STATE / 'pause.json') and
          not L.present(seal.PREVIOUS_AUTH) and not L.present(seal.AUTH) and
          not L.present(llama.TRIAL_APPROVAL), 'not the unleased GSQ selection')
     p = S.llama_owned_idle(os.readlink(S.CURRENT), S.inspect_owned_workload())
@@ -169,7 +170,8 @@ class Prepared:
         self.recheck_before_cut()
 
     def unchanged(self):
-        need(not L.present(seal.PREVIOUS_AUTH) and E.proc(os.getpid()) == self.parent and seal.BOOT.read_bytes() == self.boot and
+        need(not L.present(STRATA_APPROVAL) and not L.present(seal.PREVIOUS_AUTH) and
+             E.proc(os.getpid()) == self.parent and seal.BOOT.read_bytes() == self.boot and
              coordination() == self.baseline[2] and seal.stamp(S.CURRENT.lstat()) == self.selector and seal.model_stamp() == self.inputs and
              policy_hashes() == self.policies, 'changed parent, boot, model, policy or selector')
 
@@ -322,8 +324,12 @@ def parent_link():
 def spawn(policy, start, control, token):
     argv = [str(seal.PYTHON), '-ISB', str(seal.ENTRY), 'serve.server', str(start.fileno()),
             str(control.fileno()), str(policy.chunk), str(policy.grant['expires_monotonic'])]
+    return spawn_owned(argv, policy.plan, start, control, token)
+
+
+def spawn_owned(argv, plan, start, control, token):
     env = files.environment(seal.PAYLOAD, TOKEN_KEY, token=token)
-    env.update(policy.plan['environment_overrides'])
+    env.update(plan['environment_overrides'])
     # The frontend loads only -ISB stdlib + sealed Python trees. GPU libraries
     # are pinned separately; no user environment, shell, watcher or desktop CLI.
     env['LD_LIBRARY_PATH'] = str(seal.CUDA)

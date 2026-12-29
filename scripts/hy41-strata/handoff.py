@@ -22,7 +22,7 @@ sys.path.insert(0, str(candidate.ROOT))
 from localllm.core import engine_safety as E, hosting_lifecycle as H
 from localllm.hive import llama_supervisor as L
 from localllm.hive.llama_files import need
-from localllm.models.hy41 import profile as llama
+from localllm.models.hy41 import profile as llama, supervisor as fixed
 
 ENDPOINT = ('127.0.0.1', 18080)
 TOKEN_KEY = 'HOSTLLM_GSQ_STRATA_LAUNCH_ID'
@@ -51,7 +51,8 @@ def check_trial(grant, expected, boot, now):
          all(re.fullmatch(r'[0-9a-f]{64}', grant.get(k, '')) for k in
              ('inventory_sha256', 'runtime_sha256', 'supervisor_sha256', 'frontend_sha256',
               'deps_sha256', 'plan_sha256', 'lease_sha256')) and
-         not any(L.present(f) for f in (llama.APPROVAL, llama.TRIAL_APPROVAL, llama.STATE / 'server.json')),
+         not any(L.present(f) for f in (fixed.STRATA_APPROVAL, llama.APPROVAL, llama.TRIAL_APPROVAL,
+                                         llama.STATE / 'server.json')),
          'Unreviewed, conflicting or expired GSQ trial')
 
 

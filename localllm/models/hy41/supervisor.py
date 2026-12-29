@@ -1,5 +1,6 @@
 """Fixed GSQ-RCO + GCSA Hive entry. Never stops or restarts Hive or OctaSpace."""
 import os
+from pathlib import Path
 import socket
 import struct
 
@@ -25,22 +26,34 @@ def peer(channel):
     return p
 
 
+STRATA_APPROVAL = Path('/var/lib/localllm-hy41-strata-trial-1f1905f4/normal-hive.json')
+SERVICE = [*ISOLATED, '-c', "import sys;sys.path.insert(0,'/home/user/LocalLLM/scripts/hy41-strata');"
+           'from hive_service import entry;entry()']
+
+
 def dispatch():
-    if any(present(p) for p in (profile.APPROVAL, profile.TRIAL_APPROVAL, profile.STATE / 'server.json')):
+    llama = any(present(p) for p in (profile.APPROVAL, profile.TRIAL_APPROVAL, profile.STATE / 'server.json'))
+    env = dict(HOME='/home/user', USER='root', LOGNAME='root', PATH='/usr/sbin:/usr/bin:/sbin:/bin',
+               CUDA_VISIBLE_DEVICES='', NVIDIA_VISIBLE_DEVICES='void', LC_ALL='C')
+    if present(STRATA_APPROVAL):
+        profile.need(not llama and os.getuid() == os.geteuid() == 0, 'Conflicting GSQ authority')
+        os.execve(PYTHON, SERVICE, env)  # validates the full normal contract before any launch
+        raise E.SafetyError('Failed to enter GSQ service')
+    if llama:
         return
     with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as channel:
         channel.settimeout(1)
         try:
             channel.connect(ADDRESS)
         except ConnectionRefusedError:
-            return  # ordinary locked profile, not a request for Strata
+            return False  # locked: do not try to read a missing llama.cpp approval
         profile.need(peer(channel)['cmd'] == ADMIN and os.getuid() == os.geteuid() == 0, 'No trial controller')
         channel.set_inheritable(True)
-        env = dict(HOME='/home/user', USER='root', LOGNAME='root', PATH='/usr/sbin:/usr/bin:/sbin:/bin',
-                   CUDA_VISIBLE_DEVICES='', NVIDIA_VISIBLE_DEVICES='void', LC_ALL='C')
         os.execve(PYTHON, [*WORKER, str(channel.fileno())], env)
 
 
 if __name__ == '__main__':
-    dispatch()
+    if dispatch() is False:
+        print('[llm-hosting] GSQ locked: no normal approval or live commissioning operator', flush=True)
+        raise SystemExit(1)
     main(profile)

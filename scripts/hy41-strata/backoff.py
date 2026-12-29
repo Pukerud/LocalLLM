@@ -43,16 +43,17 @@ def runner():
     return screen, run
 
 
-def chain(who, worker):
+def chain(who, worker, *, normal=False):
     """Require the actual installed wrapper, not a Python process with a plausible name."""
     screen, run = who
     wrappers = S.owned_wrappers()
     need(len(wrappers) == 1 and m.stock_screen(wrappers) == screen, 'wrong stock screen or wrappers')
     wrapper, = wrappers.values()
+    cmd = worker['cmd']
+    allowed = cmd == entry.SERVICE if normal else (
+        cmd[:-1] == entry.WORKER and cmd[-1].isdecimal() and int(cmd[-1]) >= 3)
     need(wrapper['exe'] == '/usr/bin/bash' and wrapper['cmd'] == ['bash', str(S.WRAPPER)] and
-         worker['exe'] == entry.PYTHON and worker['cmd'][:-1] == entry.WORKER and
-         worker['cmd'][-1].isdecimal() and int(worker['cmd'][-1]) >= 3 and
-         S.belongs_to_wrapper(worker, wrappers), 'wrong stock child')
+         worker['exe'] == entry.PYTHON and allowed and S.belongs_to_wrapper(worker, wrappers), 'wrong stock child')
     # The pinned miner-run:247 executes `( run_miner )`. This is a new
     # Bash birth with identical argv, not the screen's long-lived runner.
     sub = E.proc(wrapper['ppid'])
@@ -66,17 +67,18 @@ def chain(who, worker):
     return sub, wrapper
 
 
-def exclusive():
-    need(H.ROOT == STATE and not any(L.present(f) for f in (STATE / 'pause.json', S.JOURNAL, H.STOP,
+def exclusive(*, normal=False):
+    need(L.present(entry.STRATA_APPROVAL) is normal and H.ROOT == STATE and
+         not any(L.present(f) for f in (STATE / 'pause.json', S.JOURNAL, H.STOP,
          seal.PREVIOUS_AUTH, seal.AUTH, llama.APPROVAL, llama.TRIAL_APPROVAL, llama.STATE / 'server.json')),
          'conflicting permission, stop, receipt or lease')
 
 
-def running():
+def running(*, normal=False):
     """Stock facts also required before add-only publication. Not a release proof."""
     Q.health_gate()
     m.package.trusted_layout()
-    exclusive()
+    exclusive(normal=normal)
     mark = m.W.checkpoint(llama.PROFILE)
     need(mark and H.RUN.lstat().st_uid == 0 and S.package_current(llama.PROFILE) and
          S.CUR_MINER.is_file() and not S.CUR_MINER.is_symlink() and S.CUR_MINER.read_text().strip() == 'custom',
@@ -88,7 +90,7 @@ def running():
     lock = m.files.checked_file(Path('/run/llm-hosting-profile-menu.lock'), 0)
     need(stat.S_IMODE(lock.st_mode) == 0o600 and STATE.stat().st_uid == (STATE / 'lifecycle.lock').stat().st_uid == 0,
          'unsafe lifecycle or profile lock')
-    m.empty_port(llama.LAN[1])
+    m.empty_port(ENDPOINT[1] if normal else llama.LAN[1])
     return dict(runner=runner(), mark=mark, locks=(m.coordination(), lock.st_dev, lock.st_ino),
                 boot=hashlib.sha256(seal.BOOT.read_bytes()).hexdigest(), package=installed.stable(),
                 model=seal.model_stamp(), policies=m.inventory(m.policy_hashes()))

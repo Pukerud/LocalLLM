@@ -47,6 +47,12 @@ def ancestry():
         mock(m.S, 'owned_wrappers', return_value={13: WRAP})
         mock(m, 'stock_screen', return_value=SCREEN)
         require(b.runner() == (SCREEN, RUN) and b.chain(b.runner(), WORKER) == CHAIN, 'not normal Hive')
+        with refused():
+            b.chain((SCREEN, RUN), WORKER, normal=True)
+        with patch.dict(WORKER, cmd=fixed.SERVICE):
+            require(b.chain(b.runner(), WORKER, normal=True) == CHAIN, 'wrong normal supervisor')
+            with refused():
+                b.chain(b.runner(), WORKER)
         with patch.dict(direct, {12: [13]}), patch.dict(WRAP, ppid=12), refused():
             b.chain(b.runner(), WORKER)  # direct chain is not the reviewed stock script
         with patch.dict(direct, {16: [13, 77]}), refused():
@@ -100,7 +106,7 @@ def boundary():
 
 def denial():
     with patch.object(m.H, 'ROOT', m.STATE):
-        for conflict in (m.H.STOP, m.S.JOURNAL, m.STATE / 'pause.json', m.seal.AUTH, m.seal.PREVIOUS_AUTH, m.llama.APPROVAL,
+        for conflict in (fixed.STRATA_APPROVAL, m.H.STOP, m.S.JOURNAL, m.STATE / 'pause.json', m.seal.AUTH, m.seal.PREVIOUS_AUTH, m.llama.APPROVAL,
                          m.llama.TRIAL_APPROVAL, m.llama.STATE / 'server.json'):
             with patch.object(m.L, 'present', side_effect=lambda p: p == conflict), refused():
                 b.exclusive()
@@ -112,7 +118,9 @@ def denial():
             local.listen(1)
             with refused():
                 fixed.dispatch()  # real SO_PEERCRED must reject this UID1000 listener
-        with patch.object(fixed, 'present', return_value=True), patch.object(socket, 'socket', side_effect=no):
+        with patch.object(fixed, 'present', side_effect=lambda p: p == m.llama.APPROVAL), patch.object(socket, 'socket', side_effect=no):
+            fixed.dispatch()
+        with patch.object(fixed, 'present', return_value=True), refused():
             fixed.dispatch()
     require(t.refusal(ValueError('private')) == ['hold', {'lines': []}], 'exception detail leaked')
     bad = t.SchedulerError((-9999, 1, 1000000, 'private'), False)

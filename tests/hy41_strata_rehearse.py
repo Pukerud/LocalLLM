@@ -120,6 +120,7 @@ from pathlib import Path
 assert os.getuid() == 1000 and os.getenv('CUDA_VISIBLE_DEVICES') == ''
 kit, deps, tag, start, control, expiry = sys.argv[1:]
 assert tag == 'serve.server'
+normal = expiry == 'lan-fixture'
 sys.path.insert(0,kit)
 import trial_frontend as f
 class Local:
@@ -135,28 +136,33 @@ class Local:
     @svc.setter
     def svc(self,s):
         self._svc = s
-        for name in ('health','v1/status','slots'):
+        probes = [('health', {}, 200), ('v1/status', {}, 200), ('slots', {}, 200)]
+        if normal:
+            probes += [('health', {'Host':'bad.invalid'}, 403), ('health', {'Origin':'https://foreign.invalid'}, 403),
+                       ('health', {'Origin':'http://192.168.1.69:8080'}, 200)]
+        for name, headers, expected in probes:
             left,right = socket.socketpair()
             with left, right:
                 left.settimeout(5);right.settimeout(5)
                 con=http.client.HTTPConnection(*self.server_address);con.sock=left
-                con.request('GET','/'+name,headers={'Connection':'close'})
+                con.request('GET','/'+name,headers={'Connection':'close', **headers})
                 self.handler(right,('127.0.0.1',12345),self)
-                r=con.getresponse();assert r.status==200
+                r=con.getresponse();assert r.status==expected
                 raw=r.read();con.close();assert json.loads(raw)
-                Path(name.split('/')[-1]).write_bytes(raw)
+                if expected == 200: Path(name.split('/')[-1]).write_bytes(raw)
 def deny(*a,**kw): raise AssertionError('no TCP')
 socket.socket.bind=socket.socket.connect=deny
-f.run(Path.cwd(),Path(deps),socket.socket(fileno=int(start)),socket.socket(fileno=int(control)),32,int(expiry),make_server=Local)
+f.run(Path.cwd(),Path(deps),socket.socket(fileno=int(start)),socket.socket(fileno=int(control)),32,
+      None if normal else int(expiry),make_server=Local,normal=normal)
 '''
 
 
-def mock_pair(a, folder, exe, *, deny=False):
+def mock_pair(a, folder, exe, *, deny=False, normal=False):
     a1, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     control, remote = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     expiry = int(time.monotonic()) + 100
     args = [sys.executable, '-ISB', '-c', CHILD, str(KIT), str(a.deps), 'serve.server',
-            str(b.fileno()), str(remote.fileno()), str(expiry)]
+            str(b.fileno()), str(remote.fileno()), 'lan-fixture' if normal else str(expiry)]
     token = os.urandom(24).hex()
     env = {'PATH': '/usr/bin:/bin', 'HOME': str(folder), 'CUDA_VISIBLE_DEVICES': '', 'NVIDIA_VISIBLE_DEVICES': 'void',
            h.TOKEN_KEY: token, **m.c.recipe()['environment_overrides']}
@@ -183,7 +189,8 @@ def mock_pair(a, folder, exe, *, deny=False):
             return dict(grant)
         policy.checkpoint = checkpoint
         def only(endpoint, path):
-            require(endpoint == h.ENDPOINT and path in ('/health', '/v1/status', '/slots'), 'unexpected endpoint')
+            require(endpoint == (h.llama.LAN if normal else h.ENDPOINT) and path in ('/health', '/v1/status', '/slots'),
+                    'unexpected endpoint')
             return (folder / path.split('/')[-1]).read_bytes()
         with ExitStack() as stack:
             mock = lambda *a, **kw: stack.enter_context(patch.object(*a, **kw))
@@ -211,6 +218,19 @@ def mock_pair(a, folder, exe, *, deny=False):
                         'release failure still primed')
                 return
             pair.confirm(a1, lambda *x: checkpoint(*x) == grant)
+            if normal:
+                import hive_service as service
+                control.settimeout(10)
+                require(control.recv(32) == b'primed', 'missing normal primer')
+                control.sendall(b'normal-lan')
+                require(control.recv(32) == b'listening' and service.verify_api(*pair.live(), idle=True) == (0,0,0,0),
+                        'normal handler failed')
+                control.sendall(b'live')
+                require(control.recv(32) == b'live', 'normal heartbeat failed')
+                m.drain(pair, control)
+                require(owner.returncode == 0 and pair.drained(), 'failed normal drain')
+                print('NORMAL_HANDLER_OK: isolated pair, private sockets, Host/Origin, heartbeat and drain')
+                return
             m.ready(pair, control, policy)
             beat = lambda: m.heartbeat(pair, control, policy, True)
             require(beat()['vram_free_mib'] == readings['vram_free_mib'], 'missing resources')
@@ -258,6 +278,7 @@ def main():
             shutil.copytree(a.package / name, run / name)
         mock_pair(a, run, exe, deny=True)
         mock_pair(a, run, exe)
+        mock_pair(a, run, exe, normal=True)
     print('MOCK_FRONTEND_OK: isolated 3.10 frontend, proof refusal, private handler, heartbeat, mutation checks, clean drain')
 
 

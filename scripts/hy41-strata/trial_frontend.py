@@ -1,4 +1,4 @@
-"""UID1000 half of the commissioning pair. No standalone or desktop service.
+"""UID1000 half of the supervised pair. No standalone or desktop service.
 
 Run by the reviewed foreground coordinator with two private socketpairs. The
 first releases the native child. The second controls the loopback listener and
@@ -36,8 +36,8 @@ def assemble(engine, *args, **kwargs):
     return svc
 
 
-def run(payload, deps, start, control, chunk, expiry, *, make_server):
-    """Only invoked after the outer checks. Tests substitute a CPU fixture and no listener."""
+def run(payload, deps, start, control, chunk, expiry, *, make_server, normal=False):
+    """Commissioning is always loopback. Only the separate normal entry has a LAN control channel."""
     from tempfile import TemporaryDirectory
     from bundle import python_deps
     from dependencies import DEP_PIN, inventory
@@ -52,17 +52,24 @@ def run(payload, deps, start, control, chunk, expiry, *, make_server):
     require(all(os.environ.get(k) == v for k, v in plan['environment_overrides'].items()), 'wrong trial switches')
     with start, control, TemporaryDirectory(prefix='gsq-pictures-') as tmp:
         require(control.family == socket.AF_UNIX and control.type == socket.SOCK_SEQPACKET and
-                0 < expiry - time.monotonic() <= h.TRIAL_SECONDS, 'bad lifecycle channel or deadline')
+                (expiry is None if normal else 0 < expiry - time.monotonic() <= h.TRIAL_SECONDS),
+                'bad lifecycle channel or deadline')
+        endpoint = h.llama.LAN if normal else h.ENDPOINT
         engine = server.StrataEngine(str(payload / 'strata-hy4'), plan['native_args'][1:], cwd=str(payload),
                                      env=dict(os.environ), gsq_confirm=lambda p: h.confirm_child(start, p))
         try:
             svc = assemble(engine, terminal, payload / 'tokenizer', Path(tmp), chunk=chunk)
             control.settimeout(12)
             control.sendall(b'primed')
-            require(control.recv(32) == b'loopback' and time.monotonic() < expiry and engine.alive(),
-                    'no listener permission')
-            with make_server(h.ENDPOINT, server.make_handler(svc)) as httpd:
-                require(httpd.server_address == h.ENDPOINT, 'wrong commissioning endpoint')
+            require(control.recv(32) == (b'normal-lan' if normal else b'loopback') and
+                    (normal or time.monotonic() < expiry) and engine.alive(), 'no listener permission')
+            handler = server.make_handler(svc)
+            if normal:
+                from lan_http import trusted_handler
+                svc.host_names = {endpoint[0]}
+                handler = trusted_handler(handler)
+            with make_server(endpoint, handler) as httpd:
+                require(httpd.server_address == endpoint, 'wrong supervised endpoint')
                 httpd.svc = svc
                 thread = threading.Thread(target=httpd.serve_forever, kwargs={'poll_interval': .1}, daemon=True)
                 thread.start()
@@ -71,14 +78,14 @@ def run(payload, deps, start, control, chunk, expiry, *, make_server):
                     # If the supervisor disappears or fails its checks, never continue
                     # accepting work on the basis of an old authorization.
                     while True:
-                        remaining = expiry - time.monotonic()
+                        remaining = 12 if normal else expiry - time.monotonic()
                         require(remaining > 0, 'trial deadline reached')
                         control.settimeout(min(12, remaining))
                         msg = control.recv(32)
                         if msg == b'drain':
                             break
-                        require(msg == b'live' and thread.is_alive() and engine.alive() and time.monotonic() < expiry,
-                                'lost trial supervisor, listener or engine')
+                        require(msg == b'live' and thread.is_alive() and engine.alive() and
+                                (normal or time.monotonic() < expiry), 'lost supervisor, listener or engine')
                         control.sendall(b'live')
                 finally:
                     httpd.shutdown()
