@@ -110,6 +110,7 @@ def policy_paths():
     import bundle
     paths = set((c.ROOT / 'localllm').rglob('*.py')) | set(c.HERE.glob('*.py'))
     paths.update(c.HERE / name for name in (*bundle.INPUTS, *bundle.BUILD_TOOLS))
+    paths.update(bundle.TUNE / name for name in bundle.TUNING)
     paths.update(c.ROOT / n for n in (*llama.POLICIES, 'tests/hy41_strata_bench.py',
                                       'tests/hy41_strata_quality.py', 'tests/hy41_live_client.py',
                                       'tests/nano95_live_client.py', 'tests/llama_balance_client.py'))

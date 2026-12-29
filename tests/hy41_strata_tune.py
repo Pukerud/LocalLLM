@@ -7,7 +7,7 @@ import subprocess as sp
 import tempfile
 from unittest.mock import patch
 
-from hy41_strata_dual import compile_fixture, compile_mock, KIT, pipe, require
+from hy41_strata_dual import compile_fixture, KIT, pipe, require
 from hy41_strata_vision import http, protocol_checks
 
 TUNE = KIT.parent / 'hy41-tuning'
@@ -86,7 +86,11 @@ def scheduler(tree):
                                'serve.cpp': '47166b53d304fdb5d7fb92d67dd1c883b3a2c21475c0720773257912cdcfa2b0',
                                'main.cpp': '15a051107e061ccf9637ff34a320793c12ccbaab463bf898c9d458fd37f7013b'},
                 'turns.patch')
-        baseline, candidate = compile_mock(native, here), compile_fixture(alt, alt)
+        # variant() authenticated all three original inputs before copying.
+        import bundle
+        bundle.check_tuning()
+        require(bundle.sha(alt / 'gsq_dual.inc') == bundle.TUNED_LOOP, 'wrong tuned scheduler')
+        baseline, candidate = compile_fixture(native, here), compile_fixture(alt, alt)
         protocol_checks(candidate)
         for chunk in (32, 64, 128):
             old_reads, _, _ = observe(baseline, chunk, 0, both=True)

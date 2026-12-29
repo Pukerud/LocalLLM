@@ -22,6 +22,21 @@ INPUTS = {'LICENSE.strata': '949b9b0aada7476006469e58ee4ffb0e0f68c2d9137e90a3567
           'vision.patch': '126ff77ce14d43208cb1ae93d460cc938ddd5f1ccddf9af907c2691c6cf8d4be',
           'strata.patch': '11063542faf4a0bd112844be76cb25cdff23501ea83a861e0e129d9402ccc3f2'}
 BUILD_TOOLS = ('bundle.py', 'candidate.py', 'build.sh', 'dependencies.py', 'frontend.py')
+TUNE = HERE.parent / 'hy41-tuning'
+TUNING = {
+    'turns.patch': '890d7d17113c80b19051e228b1240fc1bd236ffd921ab4d6593cb5572bb7d394',
+    'linear.patch': '8f27ffb6b7771cf347c9ff7a9cf2c2ee8dd3b8a36b419b5f12e417d06b024d83',
+    'sample.patch': 'f921973bb8fe71683706a3363b542a0a03e4f6bbcf18d89cbae25b33dfae25cf',
+    'gsq_sample.inc': '9d4e94fd00d252a64fd573b5c3f1b47dd76bdf5b92f25eb1255eef615c38ca7e',
+    'vision_tile.inc': '2f99dae5088c441b96e473cf53957082f501857ccd319740c85deaba20547e4f',
+}
+TUNED_LOOP = '93c85247ec8b8318485f6769ebbf1f3280297370aba3a16e341f1318b8587058'
+
+
+def check_tuning():
+    require(all(sha(TUNE / name) == pin for name, pin in TUNING.items()), 'changed host tuning inputs')
+
+
 CUDA_PINS = dict(zip(LIBS, (
     '256e6409e4f06f618e1fb53d4844a6b81cdded1013afa8ade40c22f99eb133b7',
     '5757ab5839fb4f203ca47ecb336110d10f4a5606b1e097f195fbca89774569e2',
@@ -71,8 +86,19 @@ def prepare(repo, tree):
         sp.run([*apply, '--check'], cwd=tree, check=True)
         sp.run(apply, cwd=tree, check=True)
         sp.run([*apply, '--reverse', '--check'], cwd=tree, check=True)
-    shutil.copyfile(HERE / 'gsq_dual.inc', tree / 'engine/src/hy4flash_gguf/gsq_dual.inc')
-    print('PINNED_PATCH_OK', len(blobs), 'original blobs', flush=True)
+    native = tree / 'engine/src/hy4flash_gguf'
+    shutil.copyfile(HERE / 'gsq_dual.inc', native / 'gsq_dual.inc')
+    check_tuning()
+    for name in TUNING:
+        if name.endswith('.patch'):
+            apply = ['git', 'apply', '--no-index', '--whitespace=error', TUNE / name]
+            for options in (['--check'], [], ['--reverse', '--check']):
+                sp.run([*apply, *options], cwd=native, check=True)
+        else:
+            require(not (native / name).exists(), 'include collision')
+            shutil.copyfile(TUNE / name, native / name)
+    require(sha(native / 'gsq_dual.inc') == TUNED_LOOP, 'unexpected scheduler')
+    print('PINNED_PATCH_OK', len(blobs), 'original blobs; host tuning', flush=True)
 
 
 def audit_elf(exe):
@@ -164,7 +190,7 @@ def bundle(repo, tree, build, header, output):
         args = plan['native_args'][1:]
         cfg = dict(arch='hy4-flash', backend='cuda', parallel=2, drafting='off', session_cache_dir='off', args=args)
         require(server.engine_args(cfg, announce=False) == args, 'server changed args')
-        plan.update(abi=abi, sources=INPUTS, files=manifest(stage),
+        plan.update(abi=abi, sources=INPUTS, tuning=TUNING, files=manifest(stage),
                     external_python=python_deps(), build_tools={n: sha(HERE / n) for n in BUILD_TOOLS})
         (stage / 'offline.json').write_text(json.dumps(plan, indent=2, sort_keys=True) + '\n')
         require(not output.exists(), 'destination collision')
@@ -183,13 +209,15 @@ def python_deps():
 
 
 def verify(folder, expected):
+    check_tuning()
     require(folder.resolve() == folder and not folder.is_symlink(), 'redirected output')
     data = manifest(folder)
     require(re.fullmatch('[0-9a-f]{64}', expected) and data.pop('offline.json') == expected,
             'supply a trusted external inventory pin')
     saved = json.loads((folder / 'offline.json').read_bytes())
     require(all(saved.get(k) == v for k, v in json.loads(json.dumps(recipe())).items()) and
-            saved['abi']['external_sha256'] == CUDA_PINS and saved['files'] == data and saved['sources'] == INPUTS and
+            saved['tuning'] == TUNING and saved['abi']['external_sha256'] == CUDA_PINS and
+            saved['files'] == data and saved['sources'] == INPUTS and
             saved['build_tools'] == {n: sha(HERE / n) for n in BUILD_TOOLS} and
             manifest(folder / 'tokenizer') == TOKENS and data['LICENSE.strata'] == INPUTS['LICENSE.strata'] and
             (folder / 'strata-hy4').stat().st_mode & 0o777 == 0o400, 'not the exact inactive candidate')

@@ -80,10 +80,12 @@ def _stamps(home, payload, dependencies, native):
 def check_payload(pin, payload, deps, cuda):
     c.offline()
     need(re.fullmatch('[a-f0-9]{64}', pin) and c.sha(payload / 'offline.json') == pin, 'unreviewed inventory')
+    bundle.check_tuning()
     saved = json.loads((payload / 'offline.json').read_bytes())
     files = c.manifest(payload)
     need(files.pop('offline.json') == pin and len(files) == 498 and files == saved['files'] and
-         saved['sources'] == bundle.INPUTS and all(c.sha(KIT / k) == v for k, v in bundle.INPUTS.items()) and
+         saved['sources'] == bundle.INPUTS and saved['tuning'] == bundle.TUNING and
+         all(c.sha(KIT / k) == v for k, v in bundle.INPUTS.items()) and
          saved['build_tools'] == {n: c.sha(KIT / n) for n in bundle.BUILD_TOOLS} and
          saved['abi']['external_sha256'] == bundle.CUDA_PINS and saved['abi']['sm86_cubins'] == 61 and
          saved['abi']['arch'] == '86-real' and saved['abi']['glibc_floor'] == '2.34' and

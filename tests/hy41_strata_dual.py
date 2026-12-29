@@ -72,7 +72,9 @@ def placement(native, path):
 
 
 def compile_mock(native, dest):
-    require((native / 'gsq_dual.inc').read_bytes() == (KIT / 'gsq_dual.inc').read_bytes(), 'candidate loop differs')
+    import bundle
+    bundle.check_tuning()
+    require(bundle.sha(native / 'gsq_dual.inc') == bundle.TUNED_LOOP, 'candidate loop differs')
     return compile_fixture(native, dest)
 
 
