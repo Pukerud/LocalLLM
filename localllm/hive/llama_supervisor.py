@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import select
 import signal
 import stat
 import subprocess
@@ -175,6 +176,67 @@ def hive_identity(P):
     return p, endpoint
 
 
+def wait_for_hive_bootstrap(wrappers, cancelled):
+    """Wait only for Hive's short-lived window 0. This never authorizes a launch.
+
+    /hive/bin/miner creates a bare bash, opens miner-run, then sends the bare
+    shell 'exit' after setting the window title. The wrapper can run first.
+    No screen commands, signals or waiting on arbitrary additional windows.
+    """
+    if len(wrappers) != 1:
+        return
+    runner = next(iter(wrappers.values()))
+    for _ in range(10):
+        parent = E.proc(runner['ppid']) if runner['ppid'] > 1 else None
+        if not parent:
+            return
+        if parent['exe'] == '/usr/bin/screen':
+            break
+        runner = parent
+    else:
+        return
+    if (parent['uid'] != 0 or parent['cmd'] != ['SCREEN', '-dm', '-c', '/hive/etc/screenrc.miner', 'bash'] or
+            runner['uid'] != 0 or runner['exe'] not in ('/bin/bash', '/usr/bin/bash') or
+            runner['cmd'][1:] != ['/hive/bin/miner-run', 'custom', '1']):
+        return
+    hz = os.sysconf('SC_CLK_TCK')
+    if time.clock_gettime(time.CLOCK_BOOTTIME) - parent['start_ticks'] / hz > 5:
+        return
+    pid = parent['pid']
+    direct = {int(x) for x in Path(f'/proc/{pid}/task/{pid}/children').read_text().split()}
+    if len(direct) != 2 or runner['pid'] not in direct:
+        return
+    other, = direct - {runner['pid']}
+    shell = E.proc(other)
+    if not shell:
+        return  # May already have exited. The full stock screen check still follows.
+    need(shell['uid'] == 0 and shell['exe'] == '/usr/bin/bash' and shell['cmd'] == ['bash'] and
+         shell['ppid'] == pid and shell['pgid'] == shell['sid'] == other and
+         parent['start_ticks'] <= shell['start_ticks'] <= runner['start_ticks'],
+         'Unexpected miner window, not a Hive startup shell')
+    print('[llm-hosting] Waiting for Hive to close its startup window', flush=True)
+    deadline = time.monotonic() + 3
+    try:
+        fd = os.pidfd_open(other)
+    except ProcessLookupError:
+        fd = None
+    if fd is not None:
+        try:
+            current = E.proc(other)
+            if current:
+                need(E.same_process(shell, current) and current['ppid'] == pid, 'Hive startup window changed')
+                poll = select.poll()
+                poll.register(fd, select.POLLIN)
+                while not poll.poll(100):
+                    need(not cancelled() and not present(H.STOP), 'Hive start cancelled')
+                    need(time.monotonic() < deadline, 'Hive startup window did not close; refusing launch')
+        finally:
+            os.close(fd)
+    for original in (parent, runner, *wrappers.values()):
+        live = E.proc(original['pid'])
+        need(E.same_process(original, live) and original['ppid'] == live['ppid'], 'Hive startup ancestry changed')
+
+
 def normal_gate(P):
     from localllm.qwen4.qwen4_release_compare import stock_screen
     from localllm.strata.strata_v0213_activation import hardware
@@ -212,6 +274,10 @@ def coordinate(P):
         while not present(S.CUR_MINER) and not present(H.STOP) and time.monotonic() < limit and not pending:
             time.sleep(.2)
         with H.launch_reservation():
+            # Startup only, before checking assets or touching the GPUs. Never
+            # relax stock_screen() on startup, during service, or for a stop.
+            wait_for_hive_bootstrap(S.owned_wrappers(), lambda: pending)
+            P.need(not pending, 'Hive start cancelled')
             normal_gate(P)
             P.preflight(full=True)
             normal_gate(P)
