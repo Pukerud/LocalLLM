@@ -11,6 +11,27 @@ import hive_service as service
 import lan_http as http
 
 
+def review_boundary():
+    require(len(set(fixed.OTHER_RECORDS)) == 4 and fixed.STRATA_APPROVAL.parent == m.seal.HOME and
+            fixed.TRIAL_RECORD == m.seal.AUTH, 'unexpected authority set')
+    with patch.object(os, 'execve', side_effect=no), patch.object(fixed.socket, 'socket', side_effect=no):
+        for path in (*fixed.OTHER_RECORDS, fixed.TRIAL_RECORD):
+            with patch.object(fixed, 'present', side_effect=lambda p: p == path), refused():
+                fixed.dispatch()
+        with patch.object(fixed, 'TRIAL_ONLY', True), patch.object(fixed, 'present', side_effect=lambda p: p == service.APPROVAL), \
+                patch.object(os, 'getuid', return_value=0), patch.object(os, 'geteuid', return_value=0):
+            with refused():
+                fixed.dispatch()
+            with refused():
+                service.coordinate(dict(WORKER, cmd=fixed.SERVICE))
+            with patch.object(m.L, 'present', side_effect=lambda p: p == service.APPROVAL), \
+                    patch.object(m.H, 'ROOT', m.STATE), refused():
+                b.exclusive(normal=True)
+    with refused():
+        m.Prepared(service.PIN, '0' * 64)
+    print('HOST_REVIEW_BOUNDARY_OK: no inherited records, no standalone or LAN on trial controller')
+
+
 def route():
     class Done(Exception):
         pass
@@ -91,7 +112,9 @@ def authority(root):
 
 if __name__ == '__main__':
     m.c.offline()
-    route()
-    with tempfile.TemporaryDirectory() as temp:
-        authority(Path(temp))
+    review_boundary()
+    with patch.object(fixed, 'TRIAL_ONLY', False):
+        route()
+        with tempfile.TemporaryDirectory() as temp:
+            authority(Path(temp))
     print('NORMAL_HIVE_OK: exclusive routing, sealed permission, admission, restart boundary and replay refusal')

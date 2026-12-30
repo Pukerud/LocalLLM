@@ -24,6 +24,7 @@ import bundle
 import commission as m
 import dependencies as deps
 import handoff as h
+import host_review
 import seal
 import publish
 
@@ -46,7 +47,9 @@ def publication_gate(temp):
     require(old.lstat() == before and source.is_dir(), 'publication replaced a previous release')
     publish.no_replace(source, target)
     require(target.is_dir() and not source.exists(), 'missing isolated publication')
-    require(seal.PREVIOUS != seal.HOME and seal.HOME.name == seal.PREVIOUS.name + '-' + publish.PIN[:8],
+    require(len({seal.PREVIOUS, seal.ASYNC, seal.HOME}) == 3 and
+            seal.HOME.name == seal.PREVIOUS.name + '-' + publish.PIN[:8] and
+            seal.ASYNC.name == seal.PREVIOUS.name + '-' + host_review.CONTROL[:8],
             'wrong isolated destination')
     with ExitStack() as stack:
         mock = lambda *a, **kw: stack.enter_context(patch.object(*a, **kw))
@@ -55,15 +58,18 @@ def publication_gate(temp):
         prev = dict.fromkeys(range(695))
         mock(publish.b, 'running', return_value=proof)
         mock(seal, 'previous_stamp', return_value=prev)
+        prior = dict.fromkeys(range(695), 2)
+        mock(seal, 'async_stamp', return_value=prior)
         mock(m.S, 'flight_sheet_current', return_value=True)
         mock(m.L, 'present', return_value=False)
         mock(Path, 'read_bytes', return_value=b'')
         disk = SimpleNamespace(f_bavail=129, f_frsize=1 << 30)
         mock(os, 'statvfs', return_value=disk)
         check = lambda: publish.stock_for_publication('test')
-        require(check() == (proof, prev), 'unexpected stock publication state')
+        require(check() == (proof, (prev, prior)), 'unexpected stock publication state')
         for obj, name, value in ((m.L, 'present', True), (m.S, 'flight_sheet_current', False),
-                                 (seal, 'previous_stamp', {}), (publish.b, 'running', {'policies': 'stale'}),
+                                 (seal, 'previous_stamp', {}), (seal, 'async_stamp', {}),
+                                 (publish.b, 'running', {'policies': 'stale'}),
                                  (Path, 'read_bytes', publish.b.entry.ADDRESS),
                                  (os, 'statvfs', SimpleNamespace(f_bavail=128, f_frsize=1 << 30))):
             with patch.object(obj, name, return_value=value):
@@ -74,7 +80,7 @@ def publication_gate(temp):
 
 
 def check_assets(a, temp):
-    bundle.verify(a.package, a.digest)
+    host_review.inventory(a.digest, a.package, offline_copy=True)
     seal.check_payload(a.digest, a.package, a.deps, a.cuda)
     require(a.digest == publish.PIN and m.c.sha(a.archive) == publish.CARRIER and
             a.archive.stat().st_size == publish.BYTES, 'not the pinned transport')
@@ -88,8 +94,16 @@ def check_assets(a, temp):
     print('MOCK_PUBLICATION_OK: copy and byte verification only; no root or installation')
     copy = temp / 'review'
     shutil.copytree(a.package, copy)
-    check = lambda: bundle.verify(copy, a.digest)
-    rejected(lambda: bundle.verify(copy, '0' * 64))
+    check = lambda: host_review.inventory(a.digest, copy, offline_copy=True)
+    rejected(lambda: host_review.inventory('0' * 64, copy))
+    rejected(lambda: host_review.inventory(host_review.CONTROL, copy))
+    rejected(lambda: bundle.verify(copy, a.digest))  # ordinary builder must not certify the tuned binary
+    for name in host_review.INPUTS:
+        with patch.dict(host_review.INPUTS, {name: '0' * 64}):
+            rejected(check)
+    for name in ('CONTROL_BUILDER', 'HOST_BUILDER', 'NATIVE'):
+        with patch.object(host_review, name, '1' * 64):
+            rejected(check)
     (copy / 'strata-hy4').chmod(0o500)
     rejected(check)
     (copy / 'strata-hy4').chmod(0o400)
@@ -152,8 +166,12 @@ class Local:
                 if expected == 200: Path(name.split('/')[-1]).write_bytes(raw)
 def deny(*a,**kw): raise AssertionError('no TCP')
 socket.socket.bind=socket.socket.connect=deny
-f.run(Path.cwd(),Path(deps),socket.socket(fileno=int(start)),socket.socket(fileno=int(control)),32,
-      None if normal else int(expiry),make_server=Local,normal=normal)
+try:
+    f.run(Path.cwd(),Path(deps),socket.socket(fileno=int(start)),socket.socket(fileno=int(control)),32,
+          None if normal else int(expiry),make_server=Local,normal=normal)
+except RuntimeError as exc:
+    if normal and f.h.fixed.TRIAL_ONLY and str(exc)=='review build cannot bind LAN': sys.exit(73)
+    raise
 '''
 
 
@@ -172,6 +190,11 @@ def mock_pair(a, folder, exe, *, deny=False, normal=False):
     remote.close()
     pair = None
     try:
+        if normal and h.fixed.TRIAL_ONLY:
+            require(owner.wait(timeout=8) == 73 and a1.recv(32) == b'' and control.recv(32) == b'',
+                    'trial controller permitted normal frontend startup')
+            print('NO_LAN_BEFORE_REVIEW_OK: frontend rejected normal before native confirmation')
+            return
         pid, real = os.getpid(), h.E.proc
         def role(p):
             info = real(p)

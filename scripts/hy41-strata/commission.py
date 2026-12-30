@@ -29,7 +29,8 @@ from localllm.hive import hive_profile_switch as S, llama_files as files, instal
 from localllm.hive import switch_status as W
 from localllm.qwen4 import qualify_qwen4_heretic as Q
 from localllm.qwen4.qwen4_release_compare import stock_screen
-from localllm.models.hy41.supervisor import STRATA_APPROVAL
+from localllm.models.hy41.supervisor import STRATA_APPROVAL, OTHER_RECORDS
+import host_review
 
 STATE = Path('/home/user/.local/state/hostllm')
 PURPOSE = 'hy41-gsq-strata-commissioning'
@@ -94,7 +95,7 @@ def stock():
     marker = W.checkpoint(llama.PROFILE)
     empty_port(ENDPOINT[1])
     need(marker and not L.present(STRATA_APPROVAL) and not native_processes() and not L.present(STATE / 'pause.json') and
-         not L.present(seal.PREVIOUS_AUTH) and not L.present(seal.AUTH) and
+         not any(L.present(p) for p in OTHER_RECORDS) and not L.present(seal.AUTH) and
          not L.present(llama.TRIAL_APPROVAL), 'not the unleased GSQ selection')
     p = S.llama_owned_idle(os.readlink(S.CURRENT), S.inspect_owned_workload())
     need(p and p['uid'] == 1000 and L.hive_identity(llama) == (p, llama.LAN) and S.llm_processes() == [p] and
@@ -110,6 +111,7 @@ def policy_paths():
     import bundle
     paths = set((c.ROOT / 'localllm').rglob('*.py')) | set(c.HERE.glob('*.py'))
     paths.update(c.HERE / name for name in (*bundle.INPUTS, *bundle.BUILD_TOOLS))
+    paths.update(host_review.INPUT_DIR / name for name in host_review.INPUTS)
     paths.update(c.ROOT / n for n in (*llama.POLICIES, 'tests/hy41_strata_bench.py',
                                       'tests/hy41_strata_quality.py', 'tests/hy41_live_client.py',
                                       'tests/nano95_live_client.py', 'tests/llama_balance_client.py'))
@@ -145,6 +147,7 @@ class Prepared:
     """One reviewed binary, one baseline owner and one short transition window."""
     def __init__(self, pin, controller_sha256, chunk=32):
         from publish import PIN
+        need(pin != host_review.PIN, 'No standalone or paused trial for this release')
         need(pin == PIN and os.getuid() == os.geteuid() == 0 and threading.active_count() == 1 and
              os.uname().nodename == 'OctaSpace-WorkerFifteen' and c.ROOT == Path('/home/user/LocalLLM') and
              re.fullmatch('[a-f0-9]{64}', pin) and H.inherited_launch_reservation_fd() is None,
@@ -172,6 +175,7 @@ class Prepared:
 
     def unchanged(self):
         need(not L.present(STRATA_APPROVAL) and not L.present(seal.PREVIOUS_AUTH) and
+             not any(L.present(p) for p in OTHER_RECORDS) and
              E.proc(os.getpid()) == self.parent and seal.BOOT.read_bytes() == self.boot and
              coordination() == self.baseline[2] and seal.stamp(S.CURRENT.lstat()) == self.selector and seal.model_stamp() == self.inputs and
              policy_hashes() == self.policies, 'changed parent, boot, model, policy or selector')

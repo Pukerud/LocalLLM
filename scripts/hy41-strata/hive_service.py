@@ -78,7 +78,8 @@ def verify_api(api, native, *, idle=False):
 
 
 def coordinate(worker):
-    need(worker['cmd'] == fixed.SERVICE and worker['uid'] == 0, 'not the fixed service')
+    need(not fixed.TRIAL_ONLY and worker['cmd'] == fixed.SERVICE and worker['uid'] == 0,
+         'not an approved normal service')
     L.wait_for_hive_bootstrap(S.owned_wrappers(), lambda: L.present(H.STOP))
     with Q.selector_reservation():
         proof = snapshot(worker)

@@ -18,7 +18,7 @@ import handoff as h
 from candidate import recipe, require
 from frontend import assemble as build_service
 
-HOME = Path('/var/lib/localllm-hy41-strata-trial-1f1905f4')
+HOME = h.fixed.REVIEW
 PAYLOAD = HOME / 'runtime'
 DEPENDENCIES = HOME / 'deps310'
 PYTHON = Path('/usr/bin/python3.10')
@@ -42,6 +42,7 @@ def run(payload, deps, start, control, chunk, expiry, *, make_server, normal=Fal
     from bundle import python_deps
     from dependencies import DEP_PIN, inventory
     from candidate import manifest
+    require(not (normal and h.fixed.TRIAL_ONLY), 'review build cannot bind LAN')
     terminal = payload / 'terminal'
     sys.path[:0] = [str(terminal), str(terminal / 'tools'), str(deps)]
     require(inventory(manifest(deps)) == DEP_PIN, 'private dependencies differ')

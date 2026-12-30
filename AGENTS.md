@@ -1,5 +1,7 @@
 # LocalLLM maintenance rules
 
+**Bounded qualification only · 30 December 2026.** This revision is not a service release. It starts from reviewed control `494bb95`; it does not merge the development branch. The independent `host_review.py` requires the exact new inventory, host builder identity, five tuning inputs and an otherwise unchanged control inventory. Protect both prior installations. The only permitted test is one explicitly supervised, stock-owned loopback qualification with no other approval, active client or renter. The fixed entry, normal supervisor and frontend reject LAN serving. Do not alter flags on a worker. Any normal promotion requires full real evidence, separate source review, a new exact permission and a genuine unconsumed Hive RUN. Earlier observations below are historical.
+
 Use the [repository layout](docs/repository-layout.md), [HiveOS operating guide](hive-llm-miner/README.md), and [current profile documentation](docs/README.md). The [former maintenance journal](archive/reports/operator-notes-2026-12-04.md) is preserved as history, not live operating authority.
 
 ## Live operations

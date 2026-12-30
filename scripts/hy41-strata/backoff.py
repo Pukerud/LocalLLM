@@ -68,9 +68,9 @@ def chain(who, worker, *, normal=False):
 
 
 def exclusive(*, normal=False):
-    need(L.present(entry.STRATA_APPROVAL) is normal and H.ROOT == STATE and
+    need(not (normal and entry.TRIAL_ONLY) and L.present(entry.STRATA_APPROVAL) is normal and H.ROOT == STATE and
          not any(L.present(f) for f in (STATE / 'pause.json', S.JOURNAL, H.STOP,
-         seal.PREVIOUS_AUTH, seal.AUTH, llama.APPROVAL, llama.TRIAL_APPROVAL, llama.STATE / 'server.json')),
+         *entry.OTHER_RECORDS, seal.AUTH, llama.APPROVAL, llama.TRIAL_APPROVAL, llama.STATE / 'server.json')),
          'conflicting permission, stop, receipt or lease')
 
 

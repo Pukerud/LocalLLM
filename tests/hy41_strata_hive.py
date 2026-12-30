@@ -106,7 +106,8 @@ def boundary():
 
 def denial():
     with patch.object(m.H, 'ROOT', m.STATE):
-        for conflict in (fixed.STRATA_APPROVAL, m.H.STOP, m.S.JOURNAL, m.STATE / 'pause.json', m.seal.AUTH, m.seal.PREVIOUS_AUTH, m.llama.APPROVAL,
+        for conflict in (*fixed.OTHER_RECORDS, fixed.STRATA_APPROVAL, m.H.STOP, m.S.JOURNAL,
+                         m.STATE / 'pause.json', m.seal.AUTH, m.seal.PREVIOUS_AUTH, m.llama.APPROVAL,
                          m.llama.TRIAL_APPROVAL, m.llama.STATE / 'server.json'):
             with patch.object(m.L, 'present', side_effect=lambda p: p == conflict), refused():
                 b.exclusive()
@@ -119,7 +120,10 @@ def denial():
             with refused():
                 fixed.dispatch()  # real SO_PEERCRED must reject this UID1000 listener
         with patch.object(fixed, 'present', side_effect=lambda p: p == m.llama.APPROVAL), patch.object(socket, 'socket', side_effect=no):
-            fixed.dispatch()
+            with patch.object(fixed, 'TRIAL_ONLY', True), refused():
+                fixed.dispatch()
+            with patch.object(fixed, 'TRIAL_ONLY', False):
+                fixed.dispatch()
         with patch.object(fixed, 'present', return_value=True), refused():
             fixed.dispatch()
     require(t.refusal(ValueError('private')) == ['hold', {'lines': []}], 'exception detail leaked')

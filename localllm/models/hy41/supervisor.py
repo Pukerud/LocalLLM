@@ -26,13 +26,24 @@ def peer(channel):
     return p
 
 
-STRATA_APPROVAL = Path('/var/lib/localllm-hy41-strata-trial-1f1905f4/normal-hive.json')
+# This revision can commission one release on loopback. Only a subsequent
+# reviewed source revision and a new exact normal grant can enable LAN.
+TRIAL_ONLY = True
+BASE = Path('/var/lib/localllm-hy41-strata-trial')
+ASYNC = BASE.with_name(BASE.name + '-1f1905f4')
+REVIEW = BASE.with_name(BASE.name + '-199b3749')
+STRATA_APPROVAL = REVIEW / 'normal-hive.json'
+OTHER_RECORDS = tuple(folder / name for folder in (BASE, ASYNC)
+                      for name in ('normal-hive.json', 'hive-commissioning.json'))
+TRIAL_RECORD = REVIEW / 'hive-commissioning.json'
 SERVICE = [*ISOLATED, '-c', "import sys;sys.path.insert(0,'/home/user/LocalLLM/scripts/hy41-strata');"
            'from hive_service import entry;entry()']
 
 
 def dispatch():
+    profile.need(not any(present(p) for p in (*OTHER_RECORDS, TRIAL_RECORD)), 'Conflicting GSQ release')
     llama = any(present(p) for p in (profile.APPROVAL, profile.TRIAL_APPROVAL, profile.STATE / 'server.json'))
+    profile.need(not TRIAL_ONLY or not (llama or present(STRATA_APPROVAL)), 'Loopback review only')
     env = dict(HOME='/home/user', USER='root', LOGNAME='root', PATH='/usr/sbin:/usr/bin:/sbin:/bin',
                CUDA_VISIBLE_DEVICES='', NVIDIA_VISIBLE_DEVICES='void', LC_ALL='C')
     if present(STRATA_APPROVAL):
