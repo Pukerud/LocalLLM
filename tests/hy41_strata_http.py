@@ -264,15 +264,6 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
                     pass
                 else:
                     raise RuntimeError('benchmark accepted without qualification')
-            # The native fixture selects scripted outputs from prompts and the
-            # DSI1 image tags. Exercise the actual streaming parser and all probes.
-            with patch.object(quality, 'secrets', SimpleNamespace(randbelow=lambda _: 123)):
-                for mode in handoff.QUALITY_MODES:
-                    evidence = quality.exercise(mode, resources)
-                    require(commission.numeric_report(evidence), 'unexpected private output')
-                    policy.passed.add(mode)
-                    print('SCRIPTED_HANDLER_OK', mode)
-            require(not any(engine.slot_busy) and not list(pics.glob('*.dsi')), 'probe retained a slot or picture')
             def mock_client(argv, **kw):
                 fd, mode, chunk = argv[-3:]
                 require(kw['user'] == kw['group'] == 1000 and kw['env']['CUDA_VISIBLE_DEVICES'] == '' and
@@ -282,24 +273,47 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
                 return SimpleNamespace(poll=lambda: 0 if job.done() else None,
                                        wait=lambda timeout: job.result(timeout=timeout) or 0)
             with patch.object(sp, 'Popen', mock_client), patch.object(commission, 'parent_link', return_value=None):
+                with patch.object(quality, 'secrets', SimpleNamespace(randbelow=lambda _: 123)):
+                    for mode in handoff.QUALITY_MODES:
+                        evidence = commission.measure(policy, resources, mode)
+                        require(commission.numeric_report(evidence) and mode in policy.passed,
+                                'unexpected private output or incomplete mode')
+                        require(not any(engine.slot_busy) and not list(pics.glob('*.dsi')), 'retained slot or image')
+                        print('SCRIPTED_HANDLER_OK', mode)
                 for mode in handoff.BENCH_MODES:
                     evidence = commission.measure(policy, resources, mode)
                     result = evidence['result']
                     runs = result['runs']
-                    peak = 2 if mode in ('pair', 'sampled_pair', 'joining') else 1
+                    peak = 2 if mode in ('pair', 'sampled_pair', 'high_pair', 'joining') else 1
+                    high = mode in handoff.HIGH_MODES
                     require(len(evidence['resources']) >= 5 and mode in policy.passed and len(runs) == 3 and
-                            result['sampled'] == mode.startswith('sampled_') and
+                            result['sampled'] == (high or mode.startswith('sampled_')) and
                             result['median_combined_wall_tok_s'] == sorted(r['combined_wall_tok_s'] for r in runs)[1],
                             'missing supervised observations or bad median')
                     for run in runs:
                         rows = run['rows']
                         require(run['peak'] == peak == len(rows) and not run['max_pending'] and
-                                all(r['content_events'] > 1 and r['sse_max_ms'] >= r['sse_p95_ms'] and
+                                all(r['model_events' if high else 'content_events'] > 1 and r['sse_max_ms'] >= r['sse_p95_ms'] and
                                     r['decode_intervals'] == r['output'] - 1 for r in rows), 'unmatched timing row')
                         if mode in ('prefill', 'joining'):
                             require((rows[-1]['input'], rows[-1]['output']) == (7092, 24), 'mismatched lookup')
                         if mode == 'joining':
                             require(8 <= rows[0]['events_before_join'] < rows[0]['content_events'], 'late join')
+                    row = runs[0]['rows'][0]
+                    faults = [(runs[0], 'elapsed_s', runs[0]['elapsed_s'] * 1.1),
+                              (row, 'interval_ms', row['interval_ms'] * 1.1), (row, 'prompt_ms', row['prompt_ms'] * 1.1),
+                              (row, 'first_s', row['end_s'] + 1)]
+                    if high:
+                        faults.extend(((row, 'reasoning_tokens', 0), (row, 'prompt_index', 2)))
+                    if peak == 2:
+                        faults.append((runs[0]['rows'][1], 'slot', row['slot']))
+                    for obj, key, value in faults:
+                        with patch.dict(obj, {key: value}):
+                            try:
+                                commission.trial_results.parse(mode, json.dumps(result))
+                            except handoff.E.SafetyError:
+                                continue
+                            raise RuntimeError('accepted inconsistent timing evidence')
                     print('MOCK_SERIES_OK', mode, len(runs))
                 require(policy.passed == set(quality.MODES), 'missing a planned mode')
                 try:

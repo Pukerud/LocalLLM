@@ -12,6 +12,7 @@ import secrets
 import socket
 import sys
 import threading
+import time
 import traceback
 
 from hy41_strata_bench import TrialAPI, handoff, series, lookup_prompt
@@ -57,18 +58,39 @@ def image(url, question):
                                          {'type': 'text', 'text': question}]}]
 
 
-def validate(r, check, *, high=False, minimum=1, finish='stop'):
+def validate(r, check, *, high=False, minimum=1, finish='stop', sampled=False):
     t, usage = r['timings'], r['usage']
     g = t['gsq']
     need(r['finish'] == finish and g['finish'] == finish and bool(r['reasoning'].strip()) == high and
          bool(r['content'].strip()) and check(r['content'].strip()) and g['slot'] in (0, 1) and
-         t['cache_n'] == 0 and g['cold'] == 1 and g['greedy921'] == 1 and g['ignore_eos'] == int(finish == 'length') and
+         t['cache_n'] == 0 and g['cold'] == 1 and g['greedy921'] == int(not sampled) and
+         g['ignore_eos'] == int(finish == 'length') and
          t['prompt_n'] == usage['prompt_tokens'] >= minimum and
          t['predicted_n'] == g['emissions'] == usage['completion_tokens'] > 0,
          'Answer, reasoning, stream or uncached accounting differs')
     return {'input': t['prompt_n'], 'output': t['predicted_n'], 'slot': g['slot'], 'high': high,
             'ttft_s': round(r['ttft_s'], 4), 'wall_s': round(r['wall_s'], 4),
             'gap_ms': g['gap_ms'], 'overlap_steps': g['overlap_steps']}
+
+
+def high_answer(api):
+    """A real stop and checked visible result, separate from fixed 128-emission timing."""
+    visible = []
+    begin = time.monotonic()
+    reply = api.chat('What is 9 times 7? Give only the integer.', cap=384, stream=True,
+                     chat_template_kwargs={'reasoning_effort': 'high'}, temperature=.9, top_p=1., top_k=-1,
+                     on_content=visible.append)
+    end = time.monotonic()
+    row = validate(reply, lambda text: text.strip('` .') == '63', high=True, sampled=True)
+    usage = reply['usage']
+    count = usage['completion_tokens_details']['reasoning_tokens']
+    ms = reply['timings']['gsq']['interval_ms']
+    need(visible and begin < visible[0] < end and usage['prompt_tokens_details']['cached_tokens'] == 0 and
+         type(count) is int and 0 < count < row['output'] <= 384 and not row['overlap_steps'] and
+         0 < row['gap_ms'] <= ms <= reply['wall_s'] * 1000 + 1, 'missing sampled High answer')
+    row.update(reasoning_tokens=count, visible_s=visible[0]-begin, elapsed_s=end-begin,
+               interval_ms=ms, decode_tok_s=round((row['output'] - 1) * 1000 / ms, 3))
+    return row
 
 
 def exercise(mode, guard, *, chunk=32):
@@ -118,7 +140,8 @@ def exercise(mode, guard, *, chunk=32):
                                       lambda text: text.strip('` .') == '221'))
         high = run(lambda: validate(api.chat('What is 9 times 7? Give only the integer.', cap=384, stream=True),
                                     lambda text: text.strip('` .') == '63', high=True))
-        return {'ui_host_origin': True, 'off': direct, 'default': high}
+        return {'ui_host_origin': True, 'off': direct, 'default': high,
+                'sampled_high': run(lambda: high_answer(api))}
     if mode == 'reasoning':
         by_name = {n: (q, a) for n, q, a in tasks()}
         def ask(name):

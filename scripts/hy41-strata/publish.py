@@ -5,7 +5,6 @@ to the worker checkout, selector, model files, service, config or permissions to
 launch. A failure leaves its private staging directory for manual inspection.
 """
 import ctypes
-import json
 import os
 from pathlib import Path
 import stat
@@ -15,22 +14,11 @@ import zipfile
 
 import backoff as b
 import commission as m
-import host_review
+from native_review import PIN
 import seal
 
-PREVIOUS_PIN = '4a784b40b78b488e8ee00b11556e6b5d8f17505d7ca3f313f47160aace31a42a'
-PIN = host_review.PIN
-CARRIER = '63974ebe24e31bfc15fd9157c83806342e9183d099454c0e358b05fbdccd18a8'
-BYTES = 81732743
-
-
-def predecessors():
-    m.c.offline()
-    for root, expected in ((seal.PREVIOUS, PREVIOUS_PIN), (seal.ASYNC, host_review.CONTROL)):
-        files = m.c.manifest(root / 'runtime')
-        m.need(files.pop('offline.json', None) == expected and len(files) == 498 and
-               json.loads((root / 'runtime/offline.json').read_bytes())['files'] == files and
-               m.inventory(m.c.manifest(root / 'deps310')) == m.DEP_PIN, 'unexpected previous release')
+CARRIER = 'b595edc90b42132b15f019727332c4313c55f146496a52b5b3c51675480521d8'
+BYTES = 81737646
 
 
 def tree(verified, dest):
@@ -80,9 +68,9 @@ def stock_for_publication(controller_sha256, *, installed=False):
     """Locked GSQ with a running stock miner. No endpoint or commissioning peer."""
     b.empty()
     proof = b.running()
-    previous = seal.previous_stamp(), seal.async_stamp()
+    previous = seal.retained_stamp(installed=installed)
     disk = os.statvfs('/var/lib')
-    m.need(proof['policies'] == controller_sha256 and all(len(v) == 695 for v in previous) and
+    m.need(proof['policies'] == controller_sha256 and len(previous) == 64 and
            m.S.flight_sheet_current() and
            m.L.present(seal.HOME) == installed and disk.f_bavail * disk.f_frsize >= 129 << 30 and
            b.entry.ADDRESS[1:] not in Path('/proc/net/unix').read_bytes(), 'not an exclusive inactive publication')
@@ -96,16 +84,16 @@ def inactive(archive, controller_sha256):
            archive.parent.parent == Path('/home/user/.local/share') and
            archive.parent.name.startswith(f'hy41-strata-inactive-{PIN[:8]}-') and
            archive.name == f'hy41-strata-{PIN[:8]}.zip' and seal.fixed.TRIAL_ONLY and
-           seal.ASYNC == seal.PREVIOUS.with_name(seal.PREVIOUS.name + '-' + host_review.CONTROL[:8]) and
-           seal.HOME == seal.PREVIOUS.with_name(seal.PREVIOUS.name + '-' + PIN[:8]) and
-           len({seal.PREVIOUS, seal.ASYNC, seal.HOME}) == 3, 'unreviewed publication')
+           all(path == seal.PREVIOUS.with_name(seal.PREVIOUS.name + '-' + digest[:8])
+               for path, digest in (*seal.RETAINED[1:], (seal.HOME, PIN))) and
+           len({seal.HOME, *(path for path, _ in seal.RETAINED)}) == 5, 'unreviewed publication')
     m.Q.require_miner_environment()
     with m.Q.selector_reservation():
         baseline = stock_for_publication(controller_sha256)
         def idle():
             m.need(stock_for_publication(controller_sha256) == baseline,
                    'publication requires the original locked selection and live runner')
-        as_owner('import publish;publish.predecessors()')
+        as_owner('seal.check_retained()')
         idle()
         for ancestor in seal.HOME.parents:
             seal.root_dir(ancestor)
@@ -134,7 +122,7 @@ def inactive(archive, controller_sha256):
             os.chown(base, 0, 1000)
             base.chmod(0o750)
         as_owner('d=Path(sys.argv[2]);seal.check_payload(sys.argv[3],d/"runtime",d/"deps310",seal.CUDA);'
-                 'seal.host_review.compare(seal.ASYNC,d/"runtime")', dest, PIN)
+                 'seal.native_review.compare(seal.ASYNC,seal.TUNED,d/"runtime")', dest, PIN)
         idle()
         private.unlink()  # Only this new administrator-owned copy, not the original transfer.
         (dest / 'runtime/strata-hy4').chmod(0o555)

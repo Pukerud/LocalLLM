@@ -137,7 +137,8 @@ def session(fault):
     """Run the actual authority, monitor and stock policy, without starting a model."""
     release = {'runtime': 123}
     proof = dict(runner=(SCREEN, RUN), boot=hashlib.sha256(m.seal.BOOT.read_bytes()).hexdigest(),
-                 policies='c'*64, release=m.inventory(release), mark=((1, 2, 3), (1, 3, 4)))
+                 policies='c'*64, release=m.inventory(release), mark=((1, 2, 3), (1, 3, 4)),
+                 retained='a'*64, installations=[(1, i) for i in range(15)])
     seen, errors, phases = [], [], []
     address = b'\0fixture.' + os.urandom(16)
     def worker_thread():
@@ -172,8 +173,9 @@ def session(fault):
         def guard(idle):
             policy.checkpoint()
             return dict(vram_free_mib=[5000]*4, ram_mib=55000, temp_c=[56]*4)
-        if fault == 'run':
-            with patch.object(b, 'snapshot', return_value=dict(proof, mark='replaced')):
+        if fault in ('run', 'retained', 'installations'):
+            field = 'mark' if fault == 'run' else fault
+            with patch.object(b, 'snapshot', return_value={**proof, field: 'replaced'}):
                 policy.checkpoint()
         if fault == 'subshell':
             with patch.object(b, 'chain', return_value=(dict(SUB, start_ticks=513), WRAP)):
@@ -261,6 +263,7 @@ if __name__ == '__main__':
     ancestry()
     boundary()
     denial()
-    for fault in (None, 'early', 'run', 'subshell', 'operator', 'rental', 'stop', 'grant', 'hup', 'drain'):
+    for fault in (None, 'early', 'run', 'retained', 'installations', 'subshell', 'operator', 'rental', 'stop',
+                  'grant', 'hup', 'drain'):
         session(fault)
     print('HIVE_LIFETIME_OK: real seqpackets, one-shot permission, restart, expiry, rental, HUP, incomplete drain')

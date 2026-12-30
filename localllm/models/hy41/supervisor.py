@@ -26,14 +26,15 @@ def peer(channel):
     return p
 
 
-# Normal route for this release only. Still require the separate sealed
-# permission and an unclaimed genuine RUN. Never replay a trial grant.
-TRIAL_ONLY = False
+# This controller can only rendezvous with a live, verified stock Hive operator.
+TRIAL_ONLY = True
 BASE = Path('/var/lib/localllm-hy41-strata-trial')
 ASYNC = BASE.with_name(BASE.name + '-1f1905f4')
-REVIEW = BASE.with_name(BASE.name + '-199b3749')
+TUNED = BASE.with_name(BASE.name + '-199b3749')
+COMBINED = BASE.with_name(BASE.name + '-d412d005')
+REVIEW = BASE.with_name(BASE.name + '-da6b2001')
 STRATA_APPROVAL = REVIEW / 'normal-hive.json'
-OTHER_RECORDS = tuple(folder / name for folder in (BASE, ASYNC)
+OTHER_RECORDS = tuple(folder / name for folder in (BASE, ASYNC, TUNED, COMBINED)
                       for name in ('normal-hive.json', 'hive-commissioning.json'))
 TRIAL_RECORD = REVIEW / 'hive-commissioning.json'
 SERVICE = [*ISOLATED, '-c', "import sys;sys.path.insert(0,'/home/user/LocalLLM/scripts/hy41-strata');"

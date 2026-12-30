@@ -175,6 +175,24 @@ def quality():
     print('QUALITY_CLIENT_OK: invalid replies refused, no raw output, synthetic shape and digit PNG checks')
 
 
+def packets():
+    from types import SimpleNamespace
+    def reject(mode, packet):
+        policy = SimpleNamespace(passed=set())
+        a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with a, b:
+            b.sendall(b'report ' + packet)
+            child = SimpleNamespace(wait=lambda timeout: 0)
+            with refused():
+                m.receive(policy, lambda _: {}, mode, child, a, time.monotonic()+3, [])
+            require(not policy.passed, 'malformed mode credited')
+    for mode in m.MODES:
+        reject(mode, b'{"ok":1}')
+    reject('cancel', b'{"disconnect":1,"disconnect":2,"reuse":1}')
+    reject('turn_single', b'{"setup":[]}')
+    print('TRIAL_REPORT_OK: incomplete, duplicate and unrelated packets refused')
+
+
 def timing():
     import hy41_strata_bench as bench
     def reject(call):
@@ -206,6 +224,14 @@ def timing():
                 reject(run)
     reject(lambda: bench.summarize(reply, 47, True))
     reject(lambda: bench.summarize(reply, 47, True, code=bench.CODES[0]))
+    high = lambda: bench.summarize(reply, 47, True, sampled=True, high=True)
+    reject(high)
+    with patch.dict(reply, content='', reasoning='private'), patch.dict(
+            reply['usage']['completion_tokens_details'], reasoning_tokens=128):
+        reject(high)  # High must not suppress EOS
+        with patch.dict(native, ignore_eos=0):
+            require(high()['decode_tok_s'] == 50. and m.numeric_report(high()), 'bad High clock or leaked text')
+            reject(run)
     with patch.object(bench, 'sample', side_effect=[{}, RuntimeError('interrupted')]) as attempts:
         reject(lambda: bench.series('sampled_solo', lambda _: {}))
         require(attempts.call_count == 2, 'retried failed sample')
@@ -217,4 +243,5 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as folder:
         transaction(Path(folder))
     quality()
+    packets()
     timing()

@@ -31,6 +31,8 @@ from localllm.qwen4 import qualify_qwen4_heretic as Q
 from localllm.qwen4.qwen4_release_compare import stock_screen
 from localllm.models.hy41.supervisor import STRATA_APPROVAL, OTHER_RECORDS
 import host_review
+import native_review
+import trial_results
 
 STATE = Path('/home/user/.local/state/hostllm')
 PURPOSE = 'hy41-gsq-strata-commissioning'
@@ -112,6 +114,7 @@ def policy_paths():
     paths = set((c.ROOT / 'localllm').rglob('*.py')) | set(c.HERE.glob('*.py'))
     paths.update(c.HERE / name for name in (*bundle.INPUTS, *bundle.BUILD_TOOLS))
     paths.update(host_review.INPUT_DIR / name for name in host_review.INPUTS)
+    paths.update(native_review.sources())
     paths.update(c.ROOT / n for n in (*llama.POLICIES, 'tests/hy41_strata_bench.py',
                                       'tests/hy41_strata_quality.py', 'tests/hy41_live_client.py',
                                       'tests/nano95_live_client.py', 'tests/llama_balance_client.py'))
@@ -148,7 +151,7 @@ class Prepared:
     """One reviewed binary, one baseline owner and one short transition window."""
     def __init__(self, pin, controller_sha256, chunk=32):
         from publish import PIN
-        need(pin != host_review.PIN, 'No standalone or paused trial for this release')
+        need(not seal.fixed.TRIAL_ONLY and pin != host_review.PIN, 'No standalone or paused trial for this release')
         need(pin == PIN and os.getuid() == os.geteuid() == 0 and threading.active_count() == 1 and
              os.uname().nodename == 'OctaSpace-WorkerFifteen' and c.ROOT == Path('/home/user/LocalLLM') and
              re.fullmatch('[a-f0-9]{64}', pin) and H.inherited_launch_reservation_fd() is None,
@@ -530,7 +533,7 @@ def receive(policy, guard, mode, child, a, deadline, states):
                 raise ProbeFailure(msg[7:])
             if msg is not None and msg.startswith(b'report '):
                 need(len(msg) <= 16384 and child.wait(timeout=4) == 0, 'truncated or failed measurement')
-                report = json.loads(msg[7:])
+                report = trial_results.parse(mode, msg[7:])
                 need(type(report) is dict and report and numeric_report(report), 'non-numeric client evidence')
                 states.append(guard(True))
                 need(time.monotonic() < deadline, 'late trial report')

@@ -25,6 +25,7 @@ import commission as m
 import dependencies as deps
 import handoff as h
 import host_review
+import native_review
 import seal
 import publish
 
@@ -47,7 +48,9 @@ def publication_gate(temp):
     require(old.lstat() == before and source.is_dir(), 'publication replaced a previous release')
     publish.no_replace(source, target)
     require(target.is_dir() and not source.exists(), 'missing isolated publication')
-    require(len({seal.PREVIOUS, seal.ASYNC, seal.HOME}) == 3 and
+    require(len({seal.PREVIOUS, seal.ASYNC, seal.TUNED, seal.COMBINED, seal.HOME}) == 5 and
+            seal.TUNED.name == seal.PREVIOUS.name + '-' + host_review.PIN[:8] and
+            seal.COMBINED.name == seal.PREVIOUS.name + '-d412d005' and
             seal.HOME.name == seal.PREVIOUS.name + '-' + publish.PIN[:8] and
             seal.ASYNC.name == seal.PREVIOUS.name + '-' + host_review.CONTROL[:8],
             'wrong isolated destination')
@@ -55,20 +58,18 @@ def publication_gate(temp):
         mock = lambda *a, **kw: stack.enter_context(patch.object(*a, **kw))
         mock(publish.b, 'empty', return_value=None)
         proof = {'policies': 'test'}
-        prev = dict.fromkeys(range(695))
+        prev = 'a' * 64
         mock(publish.b, 'running', return_value=proof)
-        mock(seal, 'previous_stamp', return_value=prev)
-        prior = dict.fromkeys(range(695), 2)
-        mock(seal, 'async_stamp', return_value=prior)
+        mock(seal, 'retained_stamp', return_value=prev)
         mock(m.S, 'flight_sheet_current', return_value=True)
         mock(m.L, 'present', return_value=False)
         mock(Path, 'read_bytes', return_value=b'')
         disk = SimpleNamespace(f_bavail=129, f_frsize=1 << 30)
         mock(os, 'statvfs', return_value=disk)
         check = lambda: publish.stock_for_publication('test')
-        require(check() == (proof, (prev, prior)), 'unexpected stock publication state')
+        require(check() == (proof, prev), 'unexpected stock publication state')
         for obj, name, value in ((m.L, 'present', True), (m.S, 'flight_sheet_current', False),
-                                 (seal, 'previous_stamp', {}), (seal, 'async_stamp', {}),
+                                 (seal, 'retained_stamp', ''),
                                  (publish.b, 'running', {'policies': 'stale'}),
                                  (Path, 'read_bytes', publish.b.entry.ADDRESS),
                                  (os, 'statvfs', SimpleNamespace(f_bavail=128, f_frsize=1 << 30))):
@@ -80,7 +81,7 @@ def publication_gate(temp):
 
 
 def check_assets(a, temp):
-    host_review.inventory(a.digest, a.package, offline_copy=True)
+    native_review.inventory(a.digest, a.package, offline_copy=True)
     seal.check_payload(a.digest, a.package, a.deps, a.cuda)
     require(a.digest == publish.PIN and m.c.sha(a.archive) == publish.CARRIER and
             a.archive.stat().st_size == publish.BYTES, 'not the pinned transport')
@@ -94,14 +95,22 @@ def check_assets(a, temp):
     print('MOCK_PUBLICATION_OK: copy and byte verification only; no root or installation')
     copy = temp / 'review'
     shutil.copytree(a.package, copy)
-    check = lambda: host_review.inventory(a.digest, copy, offline_copy=True)
-    rejected(lambda: host_review.inventory('0' * 64, copy))
-    rejected(lambda: host_review.inventory(host_review.CONTROL, copy))
-    rejected(lambda: bundle.verify(copy, a.digest))  # ordinary builder must not certify the tuned binary
+    check = lambda: native_review.inventory(a.digest, copy, offline_copy=True)
+    for pin in ['0' * 64, *(digest for _, digest in seal.RETAINED)]:
+        rejected(lambda: native_review.inventory(pin, copy))
+    rejected(lambda: host_review.inventory(a.digest, copy))
+    for pins in (native_review.INPUTS, native_review.TOOLS):
+        for name in pins:
+            with patch.dict(pins, {name: '0' * 64}):
+                rejected(check)
+    for name in ('TREE', 'NATIVE', 'LIBRARIES', 'SIZE'):
+        with patch.object(native_review, name, '1' * 64):
+            rejected(check)
+    rejected(lambda: bundle.verify(copy, a.digest))  # only the pinned native reviewer may certify it
     for name in host_review.INPUTS:
         with patch.dict(host_review.INPUTS, {name: '0' * 64}):
             rejected(check)
-    for name in ('CONTROL_BUILDER', 'HOST_BUILDER', 'NATIVE'):
+    for name in ('CONTROL_BUILDER', 'HOST_BUILDER', 'PIN'):
         with patch.object(host_review, name, '1' * 64):
             rejected(check)
     (copy / 'strata-hy4').chmod(0o500)

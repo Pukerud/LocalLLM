@@ -12,7 +12,7 @@ import lan_http as http
 
 
 def review_boundary():
-    require(len(set(fixed.OTHER_RECORDS)) == 4 and fixed.STRATA_APPROVAL.parent == m.seal.HOME and
+    require(len(set(fixed.OTHER_RECORDS)) == 8 and fixed.STRATA_APPROVAL.parent == m.seal.HOME and
             fixed.TRIAL_RECORD == m.seal.AUTH, 'unexpected authority set')
     with patch.object(os, 'execve', side_effect=no), patch.object(fixed.socket, 'socket', side_effect=no):
         for path in (*fixed.OTHER_RECORDS, fixed.TRIAL_RECORD):
@@ -141,9 +141,16 @@ def authority(root):
 if __name__ == '__main__':
     m.c.offline()
     review_boundary()
-    require(fixed.TRIAL_ONLY is False, 'wrong review stage')
-    route()
-    normal_gates()
-    with tempfile.TemporaryDirectory() as temp:
-        authority(Path(temp))
-    print('NORMAL_HIVE_OK: exclusive routing, sealed permission, admission, restart boundary and replay refusal')
+    require(fixed.TRIAL_ONLY is True, 'wrong review stage')
+    with refused():
+        b.normal_health()
+    with refused():
+        b.running(pregrant=True)
+    with refused():
+        service.coordinate(dict(WORKER, cmd=fixed.SERVICE))
+    with patch.object(fixed, 'TRIAL_ONLY', False):
+        route()
+        normal_gates()
+        with tempfile.TemporaryDirectory() as temp:
+            authority(Path(temp))
+    print('NO_LAN_BEFORE_REVIEW_OK: trial-only, normal guard regressions simulated')

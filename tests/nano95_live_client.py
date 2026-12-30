@@ -67,10 +67,11 @@ class API:
              'Wrong model/context/slots/vision or public mutation enabled')
         return model
 
-    def chat(self, messages, *, cap=128, stream=False, deadline=95, on_content=None, **extra):
-        # Optional local clock observer, never part of the API payload. A visible
-        # SSE delta is not necessarily one token. Do not pass any text to it.
-        need(on_content is None or (stream and callable(on_content)), 'Expected streaming clock observer')
+    def chat(self, messages, *, cap=128, stream=False, deadline=95, on_content=None, on_delta=None, **extra):
+        # Observers receive only timestamps, never text. A model delta can
+        # contain reasoning, whereas a visible content delta cannot.
+        need(all(cb is None or (stream and callable(cb)) for cb in (on_content, on_delta)),
+             'Expected streaming clock observer')
         if isinstance(messages, str):
             messages = [{'role': 'user', 'content': messages}]
         data = {'model': self.model_id, 'messages': messages, 'temperature': 0, 'seed': 921,
@@ -104,8 +105,11 @@ class API:
                     delta = choice['delta']
                     content.append(delta.get('content') or '')
                     reasoning.append(delta.get('reasoning_content') or '')
-                    if (content[-1] or reasoning[-1]) and first is None:
-                        first = time.monotonic() - start
+                    if content[-1] or reasoning[-1]:
+                        if first is None:
+                            first = time.monotonic() - start
+                        if on_delta is not None:
+                            on_delta(time.monotonic())
                     if content[-1] and on_content is not None:
                         on_content(time.monotonic())
                     finish = choice.get('finish_reason') or finish

@@ -44,18 +44,21 @@ def lookup_prompt(code):
             'Copy the pass number for this record on six separate lines. No other text.')
 
 
-def summarize(reply, expected, paired, *, sampled=False, code=None):
+def summarize(reply, expected, paired, *, sampled=False, code=None, high=False):
     t, usage = reply['timings'], reply['usage']
     native = t['gsq']
     lookup = code is not None
     if lookup:
         need(reply['content'].split() == [code] * 6, 'Wrong lookup result')
-    need(reply['finish'] == native['finish'] == ('stop' if lookup else 'length') and reply['content'].strip() and
-         not reply['reasoning'].strip() and usage['completion_tokens_details']['reasoning_tokens'] == 0 and
+    reasoning = usage['completion_tokens_details']['reasoning_tokens']
+    need(type(reasoning) is int and (0 < reasoning <= 128 if high else reasoning == 0) and
+         (reply['reasoning'].strip() and sampled and not lookup if high else
+          reply['content'].strip() and not reply['reasoning'].strip()), 'Wrong reasoning mode')
+    need(reply['finish'] == native['finish'] == ('stop' if lookup else 'length') and
          t['prompt_n'] == usage['prompt_tokens'] == expected and
          t['cache_n'] == usage['prompt_tokens_details']['cached_tokens'] == 0 and
          all(type(native[k]) is int for k in ('slot', 'cold', 'ignore_eos', 'greedy921', 'emissions', 'overlap_steps')) and
-         native['cold'] == 1 and native['ignore_eos'] == int(not lookup) and
+         native['cold'] == 1 and native['ignore_eos'] == int(not (lookup or high)) and
          native['greedy921'] == int(not sampled) and
          t['predicted_n'] == usage['completion_tokens'] == native['emissions'] == (24 if lookup else 128) and
          native['slot'] in (0, 1), 'Mismatched generation, benchmark flags, cache or token counts')
@@ -71,6 +74,7 @@ def summarize(reply, expected, paired, *, sampled=False, code=None):
          abs(t['predicted_ms'] - ms) <= .1, 'Inconsistent decode denominator')
     return {'input': expected, 'output': native['emissions'], 'slot': native['slot'], 'ttft_s': round(ttft, 4),
             'wall_s': round(wall, 4), 'decode_intervals': steps, 'max_gap_ms': gap,
+            'prompt_ms': t['prompt_ms'], 'interval_ms': ms,
             'native_overlap_steps': native['overlap_steps'], 'decode_tok_s': round(steps * 1000 / ms, 3),
             'prefill_tok_s': round(expected * 1000 / t['prompt_ms'], 3)}
 
@@ -88,7 +92,39 @@ def gaps(stamps):
 CODES = ('70000123', '70000456', '70000789')
 
 
-def sample(streams, guard, *, chunk=32, sampled=False, lookup=None):
+def ask_high(api, index, paired):
+    """Cold publisher High. EOS stays enabled; a length run is not a completed answer."""
+    stamps = []
+    start = time.monotonic()
+    reply = api.chat(SPEED[index], stream=True, cap=128, deadline=30, on_delta=stamps.append,
+                     chat_template_kwargs={'reasoning_effort': 'high'}, temperature=.9, top_p=1., top_k=-1)
+    end = time.monotonic()
+    row = summarize(reply, (42, 44, 42)[index], paired, sampled=True, high=True)
+    row.update(gaps(stamps))
+    row['model_events'] = row.pop('content_events')
+    row['reasoning_tokens'] = reply['usage']['completion_tokens_details']['reasoning_tokens']
+    row['prompt_index'] = index
+    return start, stamps, end, row
+
+
+def group(rows, peak, waiting):
+    """Same clocks on the reference and trial. Keep request order, not race order."""
+    streams = len(rows)
+    need(peak == streams and waiting == 0 and len({r[3]['slot'] for r in rows}) == streams,
+         'Wrong occupancy, pending admission or slot count')
+    overlap = min(r[1][-1] for r in rows) - max(r[1][0] for r in rows)
+    if streams == 2 and 'from_join' not in rows[0][3]:
+        need(overlap > 0, 'No client overlap')
+    origin = min(r[0] for r in rows)
+    wall = max(r[2] for r in rows) - origin
+    for start, stamps, end, row in rows:
+        row.update(start_s=start-origin, first_s=stamps[0]-origin, last_s=stamps[-1]-origin, end_s=end-origin)
+    return {'peak': peak, 'max_pending': waiting, 'rows': [r[3] for r in rows], 'elapsed_s': wall,
+            'combined_wall_tok_s': round(sum(r[3]['output'] for r in rows) / wall, 3),
+            'client_overlap_s': round(max(0., overlap), 4) if streams == 2 else None}
+
+
+def sample(streams, guard, *, chunk=32, sampled=False, lookup=None, high_index=None):
     """One sample. guard(idle) must re-prove ownership and return current resources."""
     need(type(streams) is int and streams in (1, 2) and callable(guard) and type(sampled) is bool and
          (lookup is None or (not sampled and lookup in CODES)), 'Expected reviewed trial guard and workload')
@@ -103,6 +139,10 @@ def sample(streams, guard, *, chunk=32, sampled=False, lookup=None):
         handoff.bounds(snapshot['ram_mib'], snapshot['vram_free_mib'], snapshot['temp_c'], snapshot['disk_bytes'])
 
     def ask(i):
+        if high_index is not None:
+            need(sampled and not lookup and high_index in range(3), 'Unexpected High workload')
+            barrier.wait()
+            return ask_high(api, (high_index + i) % 3, streams == 2)
         code = lookup if i == streams - 1 else None
         stamps = []
         def event(stamp):
@@ -143,9 +183,6 @@ def sample(streams, guard, *, chunk=32, sampled=False, lookup=None):
     check(True)
     api.idle()
     check(True)
-    need(peak == streams and waiting == 0 and len({r[3]['slot'] for r in rows}) == streams,
-         'Wrong occupancy, pending admission or slot count')
-    overlap = min(r[1][-1] for r in rows) - max(r[1][0] for r in rows)
     if joining:
         # Request overlap is mandatory. A long read need not decode before the
         # short stream ends; measure its effect, never call that dual decode.
@@ -155,22 +192,22 @@ def sample(streams, guard, *, chunk=32, sampled=False, lookup=None):
         # Include the gap that straddles the arrival; do not include time before
         # the last visible event prior to the request.
         rows[0][3].update(events_before_join=before, from_join=gaps(short[before-1:]))
-    elif streams == 2:
-        need(overlap > 0, 'No client overlap')
-    wall = max(r[2] for r in rows) - min(r[0] for r in rows)
-    return {'peak': peak, 'max_pending': waiting, 'rows': [r[3] for r in rows],
-            'combined_wall_tok_s': round(sum(r[3]['output'] for r in rows) / wall, 3),
-            'client_overlap_s': round(max(0., overlap), 4) if streams == 2 else None}
+    return group(rows, peak, waiting)
 
 
 def series(mode, guard, *, chunk=32):
     """Exactly three complete observations. No replays, dropped outliers or partial scores."""
     need(mode in handoff.BENCH_MODES, 'Unknown timing mode')
-    streams = 2 if mode in ('pair', 'sampled_pair', 'joining') else 1
-    sampled = mode.startswith('sampled_')
+    streams = 2 if mode in ('pair', 'sampled_pair', 'high_pair', 'joining') else 1
+    high = mode in handoff.HIGH_MODES
+    sampled = high or mode.startswith('sampled_')
     has_lookup = mode in ('prefill', 'joining')
-    runs = [sample(streams, guard, chunk=chunk, sampled=sampled, lookup=code if has_lookup else None)
-            for code in CODES]
+    runs = [sample(streams, guard, chunk=chunk, sampled=sampled, lookup=code if has_lookup else None,
+                   high_index=i if high else None) for i, code in enumerate(CODES)]
+    return statistics(mode, runs, streams, sampled, chunk)
+
+
+def statistics(mode, runs, streams, sampled, chunk):
     # Group by request position, not whichever physical slot won the race.
     summaries = []
     for i in range(streams):

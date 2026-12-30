@@ -109,8 +109,9 @@ def running(*, normal=False, pregrant=False):
 
 
 def snapshot(*, pregrant=False):
-    """Every commissioning check includes the installed candidate, never the predecessor."""
-    return dict(running(pregrant=pregrant), release=m.inventory(seal.release_stamp()))
+    """Bind all retained installations as well as the single executable candidate."""
+    return dict(running(pregrant=pregrant), release=m.inventory(seal.release_stamp()),
+                retained=seal.retained_stamp(installed=True), installations=seal.installation_ids(installed=True))
 
 
 def empty(*, pregrant=False):

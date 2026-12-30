@@ -73,6 +73,9 @@ def placement(native, path):
 
 def compile_mock(native, dest):
     import host_review as review
+    if (native / 'gsq_row.inc').exists():
+        from hy41_native import fixture
+        return fixture(native, dest)
     if (native / 'gsq_replay.inc').exists():
         from hy41_combined import compile_combined
         return compile_combined(native, dest)
