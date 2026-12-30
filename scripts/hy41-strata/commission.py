@@ -487,15 +487,18 @@ def measure(policy, guard, mode):
     """One explicit, supervised step. Do not catch a failure inside the trial context."""
     need(mode in MODES and policy.closed_clean is False and mode not in policy.passed,
          'not a fresh reviewed measurement')
-    if mode in BENCH_MODES:
-        need(set(QUALITY_MODES) <= policy.passed, 'qualify before benchmarking')
+    need(seal.fixed.TRIAL_ONLY and policy.passed == set(MODES[:MODES.index(mode)]),
+         'out of order or not the supplemental controller')
     states = [guard(True)]
     env = files.environment(seal.PAYLOAD, TOKEN_KEY, cpu=True)
     env['NVIDIA_VISIBLE_DEVICES'] = 'void'
     env.pop('LD_LIBRARY_PATH')
     code = CLIENT_BOOT + ('from hy41_strata_quality import private_client;'
                           'private_client(fd,sys.argv[3],int(sys.argv[4]))')
-    deadline = min(policy.grant['expires_monotonic'] - 20, time.monotonic() + 280)
+    # One 64,762-token setup and two full reads beyond 65k. Never change
+    # the heartbeat, grant lifetime, drain margin or earlier suite's deadline.
+    duration = 1580 if mode == 'resident_edge' else 280
+    deadline = min(policy.grant['expires_monotonic'] - 20, time.monotonic() + duration)
     need(deadline - time.monotonic() > 30, 'too close to expiry')
     a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
     with a, b:

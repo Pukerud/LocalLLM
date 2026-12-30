@@ -30,7 +30,9 @@ TRIAL_SECONDS = 1800
 QUALITY_MODES = ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', 'cancel',
                  'turn_single', 'turn_pair')
 BENCH_MODES = ('solo', 'pair', 'sampled_solo', 'sampled_pair', 'prefill', 'joining')
-MODES = QUALITY_MODES + BENCH_MODES
+# Supplemental trial only. Neither repeat nor credit the original trial here.
+# Keep its schema definitions available for negative/replay-refusal fixtures.
+MODES = ('carry_edges', 'resident_edge')
 
 
 def bounds(ram_mib, free_mib, temp_c, available_bytes, *, startup=False):

@@ -187,7 +187,7 @@ with socket.socket(fileno=fd) as channel:
         return {}
     policy = SimpleNamespace(closed_clean=False, chunk=32, passed=set(), grant={'expires_monotonic': time.monotonic()+100})
     with patch.object(sp, 'Popen', side_effect=spawn), refused():
-        m.measure(policy, guard, 'controls')
+        m.measure(policy, guard, m.MODES[0])  # actual initial mode for this sealed supplement
     require(len(children) == 1 and children[0].returncode == 125 and not policy.passed, 'measurement survived control loss')
     print('MOCK_CLIENT_HUP_OK: blocked UID1000 client self-exited and was reaped')
 

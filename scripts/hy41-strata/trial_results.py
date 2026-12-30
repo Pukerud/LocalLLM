@@ -133,12 +133,36 @@ def _series(mode, data):
         need(summary == expected and all(_real(v) for v in summary.values()), 'wrong per-request statistics')
 
 
+def _boundary(mode, data):
+    edge = mode == 'resident_edge'
+    _fields(data, 'records')
+    sizes = (64762,) if edge else (2690, 2691)
+    for size, item in zip(sizes, _rows(data['records'], len(sizes))):
+        _fields(item, 'setup warm over cold' if edge else 'setup warm cold')
+        end = 65536 if edge else size + 25
+        for phase, r in item.items():
+            _fields(r, 'total read cached output slot cold ttft_s wall_s')
+            _stream(r)
+            total = size if phase == 'setup' else 65561 if phase == 'over' else end
+            cached = (size - 1) // 32 * 32 if phase == 'warm' else 0
+            need(all(_nat(r[k]) for k in ('total', 'read', 'cached', 'cold')) and
+                 r['total'] == total == r['read'] + r['cached'] and r['cached'] == cached and
+                 r['cold'] == int(phase == 'cold') and 1 < r['output'] <= 768 and
+                 r['wall_s'] < (560 if edge else 90), 'invalid boundary measurement')
+        a, b, d = (item[n] for n in ('setup', 'warm', 'cold'))
+        need(a['slot'] == b['slot'] and size + a['output'] - 1 <= 65536 and b['output'] == d['output'],
+             'missing checkpoint parity')
+
+
 def parse(mode, packet):
     def unique(pairs):
         obj = dict(pairs)
         need(len(obj) == len(pairs), 'duplicate measurement key')
         return obj
     data = json.loads(packet, object_pairs_hook=unique)
+    if mode in ('carry_edges', 'resident_edge'):
+        _boundary(mode, data)
+        return data
     need(mode in QUALITY_MODES + BENCH_MODES, 'unexpected trial mode')
     if mode in BENCH_MODES:
         _series(mode, data)

@@ -225,8 +225,9 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
         def private(conn):
             require((conn.host, conn.port) == handoff.ENDPOINT, 'unexpected endpoint')
             local, remote = socket.socketpair()
-            local.settimeout(6)
-            remote.settimeout(6)
+            # The CPU mock deliberately sleeps 3 ms per 32-token tile.
+            local.settimeout(25)
+            remote.settimeout(25)
             conn.sock = local
             def serve():
                 with remote:
@@ -254,6 +255,7 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
             # Exercise the bidirectional guard/report channel as well. Replace the
             # UID switch with one CPU thread, and leave the real client code intact.
             import commission
+            from hy41_strata_guard import refused
             import hy41_strata_quality as quality
             policy = SimpleNamespace(closed_clean=False, chunk=32, passed=set(),
                                      grant={'expires_monotonic': int(time.monotonic()) + 300})
@@ -276,6 +278,33 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
                 # Exercise all modes through the supervisor, including private
                 # guard exchanges, message size limits and evidence validation.
                 with patch.object(quality, 'secrets', SimpleNamespace(randbelow=lambda _: 123)):
+                    if handoff.MODES == ('carry_edges', 'resident_edge'):
+                        for denied in (*handoff.QUALITY_MODES, 'resident_edge'):
+                            with refused():
+                                commission.measure(policy, resources, denied)
+                        for mode in handoff.MODES:
+                            evidence = commission.measure(policy, resources, mode)
+                            report = evidence['result']
+                            require(mode in policy.passed and commission.numeric_report(report) and
+                                    not any(engine.slot_busy), 'unconfirmed edge report')
+                            for record in report['records']:
+                                print('EDGE_FIXTURE', mode, [(k, r['total'], r['cached'], r['read'])
+                                                            for k, r in record.items()])
+                                for row, key in (('warm', 'slot'), ('warm', 'cached'), ('setup', 'read'),
+                                                 ('cold', 'cold'), ('cold', 'output')):
+                                    item = record[row]
+                                    with patch.dict(item, {key: item[key] ^ 1}), refused():
+                                        commission.trial_results.parse(mode, json.dumps(report))
+                                if 'over' in record:
+                                    with patch.dict(record['over'], {'cached': 32, 'read': 65529}), refused():
+                                        commission.trial_results.parse(mode, json.dumps(report))
+                            with refused():
+                                commission.measure(policy, resources, mode)
+                        for job in jobs:
+                            job.result(timeout=6)
+                        require(policy.passed == set(handoff.MODES), 'incomplete supplement')
+                        print('PRIVATE_EDGE_OK: exact prompt geometry, no repeat, malformed packets refused')
+                        return
                     for mode in handoff.QUALITY_MODES:
                         evidence = commission.measure(policy, resources, mode)
                         require(commission.numeric_report(evidence) and mode in policy.passed,

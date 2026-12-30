@@ -5,6 +5,71 @@ import secrets
 from nano95_live_client import need
 
 
+def boundary(api, run, mode, randbelow):
+    """Private High dialogue, no network outside the existing guarded client."""
+    edge = mode == 'resident_edge'
+    need(edge or mode == 'carry_edges', 'unexpected supplemental mode')
+    records = []
+    for index, size in enumerate((64762,) if edge else (2690, 2691)):
+        scope = secrets.token_hex(24)
+        first = str(10_000_000 + randbelow(10_000_000))
+        second = str(50_000_000 + randbelow(10_000_000))
+        filler = ''.join(f'Archive row {j}: ordinary paper and blue ink.\n' for j in range(5476 if edge else 240))
+        adj = 'assigned ' if index else ''
+        header = (f'{filler}Batch identifier: {first}.\nDispatch code: {second}.\n'
+                  f'What is the {adj}batch identifier? Reply with only its eight digits.')
+        initial = [dict(role='user', content=header)]
+        question = 'What is the dispatch code? Only its eight digits.'
+        pad = (''.join(f'Packing row {j}: ordinary paper and blue ink.\n' for j in range(62)) +
+               'One note: blue.\n') if edge else ''
+        target = 65536 if edge else size + 25
+        offset = (size - 1) // 32 * 32
+
+        def ask(messages, answer, total, cached, *, cold=False):
+            def request():
+                r = api.chat(messages=messages, conversation_id=scope, cap=768, stream=True,
+                             deadline=560 if edge else 90, cache_prompt=not cold,
+                             chat_template_kwargs={'reasoning_effort': 'high'})
+                t, u = r['timings'], r['usage']
+                g = t['gsq']
+                n = t['predicted_n']
+                counts = (n, t['cache_n'], t['prompt_n'], u['completion_tokens'], u['prompt_tokens'],
+                          u['prompt_tokens_details']['cached_tokens'], g['emissions'], g['overlap_steps'],
+                          g['slot'], g['greedy921'], g['ignore_eos'], g['cold'])
+                need(all(type(x) is int and x >= 0 for x in counts) and g['slot'] in (0, 1) and
+                     not g['overlap_steps'] and g['greedy921'] == 1 and g['cold'] == int(cold) and
+                     g['ignore_eos'] == 0 and 1 < n == g['emissions'] == u['completion_tokens'] <= 768 and
+                     t['cache_n'] == u['prompt_tokens_details']['cached_tokens'] == cached and
+                     total == u['prompt_tokens'] == t['prompt_n'] + cached and r['finish'] == g['finish'] == 'stop'
+                     and r['reasoning'].strip() and r['content'].strip() == answer and
+                     all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in
+                         (r['ttft_s'], r['wall_s'], t['prompt_ms'], g['interval_ms'])) and
+                     r['ttft_s'] < r['wall_s'] and g['interval_ms'] <= r['wall_s'] * 1000 + 1,
+                     'incorrect, truncated, overlapping or misaccounted boundary turn')
+                return (dict(total=total, cached=cached, read=t['prompt_n'], output=n, slot=g['slot'],
+                             cold=g['cold'], ttft_s=r['ttft_s'], wall_s=r['wall_s']),
+                        (r['content'], r['reasoning'], n))
+            row, = run(request)['rows']
+            return row
+
+        setup, _ = ask(initial, first, size, 0)
+        need(size + setup['output'] - 1 <= 65536, 'setup crossed the boundary')
+        # Resend only the verified visible eight digits; no hidden history.
+        follow = initial + [dict(role='assistant', content=first), dict(role='user', content=pad + question)]
+        warm, reference = ask(follow, second, target, offset)
+        need(setup['slot'] == warm['slot'], 'wrong checkpoint owner')
+        record = dict(setup=setup, warm=warm)
+        if edge:
+            # Prior prompt ended on the final hot row, and decoding crossed it.
+            # An extension must still work, with no partial reuse on either slot.
+            over = follow + [dict(role='assistant', content=second), dict(role='user', content=question)]
+            record['over'], _ = ask(over, second, 65561, 0)
+        record['cold'], replay = ask(follow, second, target, 0, cold=True)
+        need(replay == reference, 'cold and warm boundary streams differ')
+        records.append(record)
+    return {'records': records}
+
+
 def dialogue(api, run, *, paired, randbelow):
     """Use the foreground trial's existing guard/run function and loopback client.
 

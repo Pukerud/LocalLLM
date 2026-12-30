@@ -108,6 +108,9 @@ def exercise(mode, guard, *, chunk=32):
         return validate(r, lambda text: bool(text), finish='length')
     check(True)
     api.idle()
+    if mode in ('carry_edges', 'resident_edge'):
+        from hy41_combined_turns import boundary
+        return boundary(api, run, mode, secrets.randbelow)
     if mode in ('turn_single', 'turn_pair'):
         from hy41_combined_turns import dialogue
         return dialogue(api, run, paired=mode == 'turn_pair', randbelow=secrets.randbelow)
