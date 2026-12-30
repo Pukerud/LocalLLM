@@ -128,18 +128,18 @@ def placement(st, case):
     used={u.strip() for u,pid,mem in csv.reader(rows.splitlines(),skipinitialspace=True)
           if pid==str(p['pid']) and mem.strip().isdecimal() and int(mem)>1000}
     need(used==set(Q.A.GPUS) and E.same_process(p,E.proc(p['pid'])),'All four physical GPUs not verified on the exact candidate')
-    if case in P.C89.CASES:
+    if case in (*P.C89.CASES, P.C99.CASE):
         expected = [str(engine),'--serve',*cfg['args'],'--vision','--layer-split',cfg['layer_split'],
                     '--batch','4','--conversation-cache-min-tokens','1024']
-        need(argv==expected, 'Qwen4 .89 effective arguments differ from the fixed profile')
+        need(argv==expected, 'Qwen4 effective arguments differ from the fixed profile')
         metrics=Launch.local_get('metrics',st['port'])['engine']
-        need(all(metrics.get(k)==v for k,v in {'model':P.PROFILE,'version':P.C89.VERSION,'expert_slots':10240,
+        need(all(metrics.get(k)==v for k,v in {'model':P.PROFILE,'version':P.case_runtime(case)[0],'expert_slots':10240,
              'experts':10240,'drafting':'off','batch_slots':4,'batch_groups':2,'kv':'int8',
-             'kv_resident':32768,'max_context':P.CONTEXT}.items()), 'Qwen4 .89 live precision, residency or capacity differs')
-    if mapped or proposals or case in P.C89.ENGINE_ONLY:
+             'kv_resident':32768,'max_context':P.CONTEXT}.items()), 'Qwen4 live precision, residency or capacity differs')
+    if mapped or proposals or case in (*P.C89.ENGINE_ONLY, P.C99.CASE):
         engine_log=Path(st['log']); engine_log=engine_log.with_name(engine_log.stem+'-engine.log')
         with engine_log.open('rb') as f:startup=f.read(1024*1024)
-        if case in P.C89.ENGINE_ONLY:
+        if case in (*P.C89.ENGINE_ONLY, P.C99.CASE):
             need(b'expert arena:' in startup and b'experts via mmap' not in startup and
                  b'100% of the experts resident' in startup and b'STRATA_PIPED_CONCURRENT is off' not in startup,
                  'Full expert arena, residency or concurrent read mode not confirmed')

@@ -12,9 +12,9 @@ from localllm.core.engine_safety import SafetyError
 from localllm.qwen4 import fetch_qwen4_heretic_q8 as F
 from localllm.qwen4 import qwen4_heretic_overlay as O
 
-from localllm.qwen4 import cuda74_frontend as FO, qwen4_cuda74 as C74, qwen4_cuda89 as C89
+from localllm.qwen4 import cuda74_frontend as FO, qwen4_cuda74 as C74, qwen4_cuda89 as C89, qwen4_cuda99 as C99
 
-RELEASE_CASES = (*C74.CASES, *C89.CASES)
+RELEASE_CASES = (*C74.CASES, *C89.CASES, C99.CASE)
 
 PROFILE = F.PROFILE
 HIVE_PROFILE = PROFILE
@@ -43,10 +43,12 @@ CUDA89_HOME = STATE_BASE/(PROFILE+'-v0189')
 CUDA89_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0189-qualification')
 ENGINE89_HOME = STATE_BASE/(PROFILE+'-v0189-engine')
 ENGINE89_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0189-engine-qualification')
+CUDA99_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0199-qualification-20261230')
 ALL_STATES = (STATE_HOME, TRIAL_HOME, CUDA74_HOME, CUDA74_TRIAL_HOME, CUDA89_HOME, CUDA89_TRIAL_HOME,
-              ENGINE89_HOME, ENGINE89_TRIAL_HOME)
+              ENGINE89_HOME, ENGINE89_TRIAL_HOME, CUDA99_TRIAL_HOME)
 APPROVAL = Path('/var/lib/localllm-strata/approvals/qwen4-heretic-q8.json')
 TRIAL_APPROVAL = APPROVAL.with_name('qwen4-heretic-q8-qualification-20261204.json')
+CUDA99_PERMISSION = APPROVAL.with_name('qwen4-heretic-v0199-loopback-20261230.json')
 BENCH_PORT = 18080
 SCOPE = 'OPERATOR-APPROVED-QWEN4-HERETIC-Q8-NATIVE1M-20261204'
 POLICIES = ('localllm/qwen4/qwen4_heretic_profile.py', 'qwen4_heretic_profile.py','localllm/qwen4/qwen4_heretic_strata_launcher.py', 'qwen4_heretic_strata_launcher.py','localllm/qwen4/qwen4_heretic_overlay.py',
@@ -90,12 +92,16 @@ for _name,(_slots,_groups,_cuts,_gpu) in QUICK_LAYOUTS.items():
 
 
 def case_recipe(case):
+    if case == C99.CASE:
+        return case_recipe(C74.OVERLAP)
     if case in C89.CASES:
         return C89.recipe(case_recipe(C74.OVERLAP), case)
     return C74.recipe(CASES[C74.BASE],case) if case in C74.CASES else CASES[case]
 
 
 def case_runtime(case):
+    if case == C99.CASE:
+        return C99.VERSION, C99.SOURCE, C99.ENGINE
     if case in RELEASE_CASES:
         release = C89 if case in C89.CASES else C74
         return release.VERSION, release.SOURCE, release.ENGINE
@@ -103,6 +109,9 @@ def case_runtime(case):
 
 
 def case_state(case, isolated):
+    if case == C99.CASE:
+        C99.require(isolated is True, 'no normal state')
+        return CUDA99_TRIAL_HOME
     if case in C89.ENGINE_ONLY:
         return ENGINE89_TRIAL_HOME if isolated else ENGINE89_HOME
     if case == C89.OVERLAP:
@@ -133,6 +142,9 @@ def state_check(state):
 
 
 def configuration(case, *, trial=False):
+    if case == C99.CASE:
+        C99.require(trial is True, 'no LAN profile')
+        return C99.configure(configuration(C74.OVERLAP, trial=True))
     if case in C89.CASES:
         return C89.configure(configuration(C74.OVERLAP,trial=trial),case)
     if case in C74.CASES:
@@ -191,6 +203,8 @@ def serving_environment(state, token=None):
     if state in (CUDA89_HOME, CUDA89_TRIAL_HOME):
         e.update(STRATA_OOMD_PACER='0', STRATA_OOMD_ROOM='0', STRATA_OOMD_TRIM='0',
                  LD_LIBRARY_PATH=str(C89.PAYLOAD))
+    if state == CUDA99_TRIAL_HOME:
+        e.update(STRATA_OOMD_PACER='0', STRATA_OOMD_ROOM='0', STRATA_OOMD_TRIM='0', LD_LIBRARY_PATH=str(C99.PAYLOAD))
     if token is not None:
         e['HIVE_STRATA_LAUNCH_ID'] = token
     return e
@@ -240,6 +254,8 @@ def ready(*, full=False, manifest=None):
 
 
 def contract(case, *, trial=False, lease=None, boot_id=None):
+    if case == C99.CASE:
+        raise SafetyError('The .99 qualification branch has no normal or standalone .99 grant')
     if trial and case not in CASES:
         raise SafetyError('The CUDA12 release is only evaluated through ordinary Hive commissioning')
     cases = list(CASES) if trial else [case]
@@ -260,6 +276,19 @@ def contract(case, *, trial=False, lease=None, boot_id=None):
 
 def commissioning_contract(case,deadline,*,boot_id):
     # Ordinary Hive owns this one bounded launch, but no unverified LAN service or data reuse.
+    if case == C99.CASE:
+        policies = (*POLICIES, 'localllm/qwen4/qwen4_cuda99.py', 'localllm/qwen4/qwen4_release_compare.py',
+                    'localllm/hive/switch_status.py')
+        reference = checked_json(APPROVAL, 0)
+        C99.require(reference.get('phase') == 'normal-hive' and reference.get('case') == C74.OVERLAP and
+                    reference.get('manifest_sha256') == F.digest(MANIFEST) and
+                    reference.get('configurations') == {C74.OVERLAP: configuration(C74.OVERLAP)}, 'reference changed')
+        return dict(scope='QWEN4-HERETIC-Q8-CUDA99-LOOPBACK', phase='hive-commissioning', case=case,
+                    boot=boot_id, deadline_monotonic=deadline, owner_uid=1000, lease_id=None,
+                    reference_sha256=F.digest(APPROVAL), manifest_sha256=F.digest(MANIFEST),
+                    runtime_source=C99.SOURCE, release_component_sha256=C99.MANIFEST_SHA256,
+                    control_tree_sha256=C99.FRONTEND_TREE, configurations={case: configuration(case, trial=True)},
+                    policy=source_hashes(policies, F.digest, repo=REPO))
     c=contract(case)
     c.update(phase='hive-commissioning',boot=boot_id,deadline_monotonic=deadline,
              configurations={case:configuration(case,trial=True)})
@@ -268,12 +297,24 @@ def commissioning_contract(case,deadline,*,boot_id):
 
 def authorize_activation(*, trial=False, lease=None):
     path = TRIAL_APPROVAL if trial else APPROVAL
+    if os.path.lexists(CUDA99_PERMISSION):
+        C99.require(not trial and not os.path.lexists(TRIAL_APPROVAL), 'conflicting trial')
+        path = CUDA99_PERMISSION
     try:
         for parent in path.parents:
             info = parent.lstat()
             if not stat.S_ISDIR(info.st_mode) or info.st_uid or info.st_mode&0o022:
                 raise SafetyError('Unsafe Qwen4 approval parent')
         grant = checked_json(path,0)
+        if path == CUDA99_PERMISSION:
+            until = grant.get('deadline_monotonic')
+            now = time.monotonic()
+            C99.require(type(until) is int and now < until <= now + 1800, 'expired or invalid window')
+            expected = commissioning_contract(C99.CASE, until, boot_id=boot())
+            C99.require(path.read_bytes() == (json.dumps(expected, sort_keys=True)+'\n').encode(), 'noncanonical permission')
+            return expected
+        if grant.get('case') == C99.CASE:
+            raise SafetyError('Separate loopback permission required')
         if (not trial and grant.get('case') not in (*CASES,*RELEASE_CASES)) or (trial and (not lease or grant.get('boot')!=boot())):
             raise SafetyError('Qwen4 approval scope differs')
         if not trial and grant.get('phase')=='hive-commissioning':
@@ -292,7 +333,9 @@ def authorize_activation(*, trial=False, lease=None):
 
 def case_ready(case, *, full=False):
     ready(full=full)
-    if case in C89.CASES:
+    if case == C99.CASE:
+        C99.checked_payload(full=full)
+    elif case in C89.CASES:
         C89.checked_payload(full=full)
         if case in C89.ENGINE_ONLY:
             FO.verify(SOURCE,C74.FRONTEND)

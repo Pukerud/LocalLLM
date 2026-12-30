@@ -41,11 +41,13 @@ def normalized_health(port, slots, headers=None, *, version=P.VERSION):
     return status
 
 
-def capacity(pre_spawn):
+def capacity(pre_spawn, *, qualification=False):
     nvidia=E.command_output(['nvidia-smi','--query-gpu=memory.free,temperature.gpu','--format=csv,noheader,nounits'])
     rows=[tuple(int(s.strip()) for s in l.split(',')) for l in nvidia.splitlines()]
     with open('/proc/meminfo') as f:
         available=next(int(l.split()[1])//1024 for l in f if l.startswith('MemAvailable:'))
+    if qualification and (any(not 0 < temp < 79 for _, temp in rows) or (pre_spawn and available < 112*1024)):
+        raise E.SafetyError('Qwen4 .99 trial temperature or startup RAM guard refused')
     if len(rows)!=4 or any(mem < (23700 if pre_spawn else 768) or temp>=80 for mem,temp in rows) or available < (96*1024 if pre_spawn else 12*1024):
         raise E.SafetyError('Qwen4 memory/temperature headroom guard refused; no hardware settings changed')
 
@@ -250,6 +252,8 @@ def start(args, state_root, lock):
         lease_id=None
         claim=await_stock_hive_authorization(P.BENCH_PORT if commissioning else 8080,cancelled=lambda:args.interrupted)
         token=claim['launch_id']
+        if case == P.C99.CASE:
+            P.C99.attempt(grant, hashlib.sha256(token.encode()).hexdigest())
         if os.readlink('/hive/miners/custom/llm-hosting/current')!='profiles/'+P.HIVE_PROFILE:
             raise E.SafetyError('Current Hive pointer is not Qwen4')
     isolated=bool(args.trial or commissioning)
@@ -290,7 +294,10 @@ def start(args, state_root, lock):
                 raise E.SafetyError('Normal Hive launch authorization changed')
         if E.active_engine()!='none':
             raise E.SafetyError('An LLM appeared during preparation; no spawn')
-        capacity(True);E.launch_gate(port)
+        if case == P.C99.CASE:
+            P.C99.attempt(grant, hashlib.sha256(token.encode()).hexdigest())
+            E.launch_gate(8080)
+        capacity(True, qualification=case == P.C99.CASE);E.launch_gate(port)
         if args.interrupted:
             raise E.SafetyError('Cancelled before Qwen4 frontend spawn')
         cfg['log']=str(log.with_name(log.stem+'-engine.log'))
@@ -350,13 +357,19 @@ def start(args, state_root, lock):
                     if token:
                         L.require_hive_launch_identity(current)
                         L.require_q4ks_candidate_authorization(port)
+                        if case == P.C99.CASE:
+                            P.C99.attempt(grant, current['hive_launch_id_sha256'])
+                            from localllm.hive import switch_status as status
+                            if (H.service_state() != 'active' or os.path.lexists(status.JOURNAL) or
+                                    os.readlink(status.CURRENT) != 'profiles/' + P.PROFILE):
+                                raise E.SafetyError('Qwen4 .99 lost active admission or coordination')
                         if commissioning and P.authorize_activation()!=grant:
                             raise E.SafetyError('Ordinary Hive commissioning grant changed or expired')
                     else:
                         P.authorize_activation(trial=True,lease=lease_id)
                         require_trial_coordination(port,lease_id)
                     L.runtime_gate(current)
-                    capacity(False)
+                    capacity(False, qualification=case == P.C99.CASE)
                 next_guard=time.monotonic()+3
             if not ready:
                 try:
@@ -399,9 +412,12 @@ def main():
     if a.check_ready:
         if os.environ.get('CUDA_VISIBLE_DEVICES')!='':raise E.SafetyError('Readiness requires GPUs hidden')
         P.case_ready(a.case_ready,full=a.full_readiness)
-        P.state_check(P.case_state(a.case_ready,False))
+        if a.case_ready != P.C99.CASE:
+            P.state_check(P.case_state(a.case_ready,False))
         P.state_check(P.case_state(a.case_ready,True))
-        if a.case_ready in P.C89.CASES:
+        if a.case_ready == P.C99.CASE:
+            P.C99.cpu_probe(P.cpu_environment())
+        elif a.case_ready in P.C89.CASES:
             P.C89.cpu_probe(P.cpu_environment(),case=a.case_ready)
         elif a.case_ready in P.C74.CASES:
             P.C74.cpu_probe({**P.cpu_environment(),'LD_LIBRARY_PATH':str(P.TOOLKIT/'lib64')})
@@ -419,7 +435,7 @@ def main():
     with (state/'lifecycle.lock').open('a') as lock:
         current=L.acquire_action_lock(lock,stopping=a.stop)
         if a.stop:
-            variant(current,a.stop_trial,state in (P.TRIAL_HOME,P.CUDA74_TRIAL_HOME,P.CUDA89_TRIAL_HOME,P.ENGINE89_TRIAL_HOME) and not a.stop_trial)
+            variant(current,a.stop_trial,state in (P.TRIAL_HOME,P.CUDA74_TRIAL_HOME,P.CUDA89_TRIAL_HOME,P.ENGINE89_TRIAL_HOME,P.CUDA99_TRIAL_HOME) and not a.stop_trial)
             L.stop(expected=current)
         else:
             start(a,state,lock)

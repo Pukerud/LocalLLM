@@ -43,6 +43,16 @@ def coordinate():
         pending=True
     for s in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(s,signal_request)
     if not pending and not H.STOP.exists():
+        if case == P.C99.CASE:
+            from localllm.qwen4.qwen4_release_compare import stock_screen
+            until = time.monotonic() + 15
+            while not os.path.lexists(S.CUR_MINER) and time.monotonic() < until and not pending:
+                time.sleep(.15)
+            wrappers = S.inspect_owned_workload()
+            if (pending or not commissioning or P.authorize_activation() != grant or not stock_screen(wrappers)
+                    or not S.belongs_to_wrapper(E.proc(os.getpid()), wrappers)):
+                raise E.SafetyError('Missing stock Qwen4 commissioning owner')
+            P.C99.attempt(grant, signed, create=True)
         job=subprocess.Popen(base+['--start'],env=env)
     else:
         return 0

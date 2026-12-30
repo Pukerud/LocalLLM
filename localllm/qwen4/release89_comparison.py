@@ -1,4 +1,4 @@
-"""Decision rules for fixed four-slot 0.1.74 vs 0.1.89, with no lifecycle privileges."""
+"""Matched four-slot .74 vs .89 or explicitly selected .99. No lifecycle privileges."""
 import math
 from statistics import median
 
@@ -43,10 +43,11 @@ def evidence(row, mode, version):
     return hashes
 
 
-def reasoning(reference, candidate):
+def reasoning(reference, candidate, *, version='0.1.89'):
     """Keep answer format and numeric accuracy separate; never grade a private reasoning trace."""
     a, b = reference['scores'], candidate['scores']
-    require(reference['version']=='0.1.74' and candidate['version']=='0.1.89' and len(a)==len(b)==8,
+    require(version in ('0.1.89','0.1.99') and reference['version']=='0.1.74' and
+            candidate['version']==version and len(a)==len(b)==8,
             'wrong high effort holdout')
     require(len({q['request'] for q in a})==8, 'duplicate high effort question')
     for left, right in zip(a, b):
@@ -59,10 +60,11 @@ def reasoning(reference, candidate):
             'same_final':sum(x['final_sha256']==y['final_sha256'] for x,y in zip(a,b))}
 
 
-def compare(base, arm, *, lan=False):
+def compare(base, arm, *, lan=False, version='0.1.89'):
     """Equal log weights, paired rounds. A small win must repeat, never buy a lost answer."""
     ah=evidence(base,'baseline','0.1.74')
-    bh=evidence(arm,'lan' if lan else 'candidate','0.1.89')
+    require(version in ('0.1.89','0.1.99'), 'unexpected candidate version')
+    bh=evidence(arm,'lan' if lan else 'candidate',version)
     require(('warm_round' in base)==('warm_round' in arm) and ah[:len(bh)]==bh,'requests do not match')
     # Archived pairs have only the grades. Never mix them with a new capture.
     if any('holdout_work' in row['quality'] for row in (base, arm)):
@@ -89,18 +91,18 @@ def compare(base, arm, *, lan=False):
             'median_speedup_pct':100*(effect-1),'by_workload_pct':{k:100*(median(v)-1) for k,v in ratios.items()}}
 
 
-def decision(base, arm, base_high, arm_high, *, lan=False):
-    result=compare(base,arm,lan=lan)
-    result.update(reasoning(base_high,arm_high))
+def decision(base, arm, base_high, arm_high, *, lan=False, version='0.1.89'):
+    result=compare(base,arm,lan=lan,version=version)
+    result.update(reasoning(base_high,arm_high,version=version))
     if result['lost_high'] or result['lost_numeric']:
         result['eligible']=False
         result['reasons'].append('lost high effort answer')
     return result
 
 
-def tuning_decision(base, arm, *, lan=False):
+def tuning_decision(base, arm, *, lan=False, version='0.1.89'):
     """The paired test plus independent controls for tuning several candidates."""
-    result = decision(base, arm, base['high'], arm['high'], lan=lan)
+    result = decision(base, arm, base['high'], arm['high'], lan=lan, version=version)
     for row in (base, arm):
         require('warm_round' in row and len(row['copies']) == 3, 'missing tuning controls')
         require(len({c['body_sha256'] for c in row['copies']}) == 3, 'duplicate copy probe')
