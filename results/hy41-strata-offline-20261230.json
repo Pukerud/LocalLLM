@@ -1,0 +1,98 @@
+{
+  "parent": "a32d9b620b1dcac0d9dae4775e2639760d211e46",
+  "offline_commits": {
+    "recovery": "e92b0876d985b4b3020a2212f83602f8e9fcd134",
+    "stop": "c94ea9893c7e525cdb6118749f703e8f88ad617b",
+    "order": "48e345425c508ab9424f5d814283df89ebad0f63"
+  },
+  "recovery_policy_sha256": "aecd6ce51c3cd1d0323b53f8ba0e510e8b0728591dff07a2c595c11f2abbcfb6",
+  "unchanged_main_policy_sha256": "37aa8e17af281242e64e7f6fa2caa02c7c04aa2104e5b9d1a28a53848cc4525e",
+  "snapshot_utc_20261230_130011": {
+    "admission_active": true,
+    "containers": 1,
+    "gpu_jobs": null,
+    "api_listeners": 0,
+    "tuned_grant": false,
+    "run_utc_093038_consumed": true,
+    "full_ownership_check": false
+  },
+  "historical_sampled_pair": {
+    "worst_visible_ms": [
+      145.519,
+      199.04
+    ],
+    "allowed_increase_pct": 10,
+    "within_limit": false
+  },
+  "offline_only": {
+    "worker_changes": false,
+    "model_inference": false,
+    "each_final_regression": {
+      "python_tests": 732,
+      "skips": 6,
+      "excluded_worker_modules": 5,
+      "shell_suites": 8
+    },
+    "recovery": {
+      "inventories": 4,
+      "unique_directory_ids_required": 12,
+      "permission_schema": 2,
+      "policy_files": 126,
+      "prior_fixture_failure_count": 1,
+      "live_pregrant_tested": false
+    },
+    "synthetic_stop": {
+      "cap": 768,
+      "control_both_stop_at_cap": {
+        "eos": true,
+        "eot": false,
+        "no_end": false
+      },
+      "aligned_both_stop_at_cap": {
+        "eos": true,
+        "eot": true,
+        "no_end": false
+      },
+      "aligned_both_stop_at_55": {
+        "eos": true,
+        "eot": true
+      },
+      "both_length_without_end_at_cap": true,
+      "consumer_interruptions": 2,
+      "invalid_settings_rejected": 11,
+      "scripted_quality_groups": 7,
+      "timing_modes": 6,
+      "repetitions": 3,
+      "live_cause_known": false
+    },
+    "synthetic_order": {
+      "cases": 16,
+      "arms": 3,
+      "changed_cases": 2,
+      "size_controls": 8,
+      "calls_per_pair": 258,
+      "emissions_per_slot": 128,
+      "decode_intervals_per_slot": 127,
+      "baseline_disagreements": 0,
+      "gpu_latency_measured": false,
+      "observations": [
+        [[45, 47], 0, 0, [3, 4], [[15], []], [3, 4], [[15], []]],
+        [[45, 47], 0, 1, [2, 5], [[32, 15], []], [3, 4], [[15], []]],
+        [[45, 47], 0, 2, [2, 6], [[32, 15], []], [2, 6], [[32, 15], []]],
+        [[45, 47], 0, 9, [2, 13], [[32, 15], []], [2, 13], [[32, 15], []]],
+        [[45, 47], 1, 0, [3, 4], [[15], []], [3, 4], [[15], []]],
+        [[45, 47], 1, 1, [4, 3], [[], [13]], [4, 3], [[], [13]]],
+        [[45, 47], 1, 2, [5, 2], [[], [32, 13]], [5, 2], [[], [32, 13]]],
+        [[45, 47], 1, 9, [12, 2], [[], [32, 13]], [12, 2], [[], [32, 13]]],
+        [[47, 45], 0, 0, [3, 4], [[13], []], [3, 4], [[13], []]],
+        [[47, 45], 0, 1, [2, 5], [[32, 13], []], [3, 4], [[13], []]],
+        [[47, 45], 0, 2, [2, 6], [[32, 13], []], [2, 6], [[32, 13], []]],
+        [[47, 45], 0, 9, [2, 13], [[32, 13], []], [2, 13], [[32, 13], []]],
+        [[47, 45], 1, 0, [3, 4], [[13], []], [3, 4], [[13], []]],
+        [[47, 45], 1, 1, [4, 3], [[], [15]], [4, 3], [[], [15]]],
+        [[47, 45], 1, 2, [5, 2], [[], [32, 15]], [5, 2], [[], [32, 15]]],
+        [[47, 45], 1, 9, [12, 2], [[], [32, 15]], [12, 2], [[], [32, 15]]]
+      ]
+    }
+  }
+}

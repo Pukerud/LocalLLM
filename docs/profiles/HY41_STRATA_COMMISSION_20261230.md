@@ -1,6 +1,8 @@
 # HY4.1-Flash · combined GPU trial and boundary hold · 30 December 2026
 
-**Installed, not serving.** At 11:21:19 UTC both endpoints were empty, all four GPUs were free and OctaSpace admission was active. The combined runtime `d412d005` passed the primary loopback suite. Both supplemental trials stopped before 65,536 tokens. The [latest diagnostic evidence](../../results/hy41-strata-boundary-20261230.json) identifies a finish check on a new High prompt, not a failed checkpoint restore. No launch permission remains.
+**Chat offline.** At 13:00:11 UTC, OctaSpace admission was active, one Docker container was running, neither API port had a listener, and the tuned permission was absent. The 09:30:38 Hive RUN had already been used. GPU jobs were **not queried** with Docker active. This limited snapshot does not repeat the 11:21:19 ownership and cleanup checks. Leave the workload alone. [Restoring the previously qualified tuned build](#handoff) is separate from promoting the combined build.
+
+The installed combined runtime `d412d005` passed the primary loopback suite. Both supplemental trials stopped before 65,536 tokens. The [diagnostic evidence](../../results/hy41-strata-boundary-20261230.json) identifies a finish check on a new High prompt, not a failed checkpoint restore. No launch permission remains.
 
 [Primary and first supplemental measurements](../../results/hy41-strata-commission-20261230.json) · [Earlier tuned measurements](../../results/hy41-strata-matched-20261230.json) · [Build and memory accounting](HY41_STRATA_COMBINED_20261230.md)
 
@@ -80,6 +82,36 @@ Using the packaged HTTP handler, tokenizer, sealed client and synthetic forward 
 
 A separate injected `length / length` below the cap maps to 24. The new code still requires both stops, retains the same seven-byte refusal packet and does not reveal text or raw finish values. It rejected all 212 injected faults and ten malformed refusals. Both synthetic groups passed; 732 regression tests ran with six skips and five worker-specific modules excluded, and eight shell suites passed. **The changed diagnostics are not installed.** The controls show why the live failure is ambiguous, not which token was generated. No cap, EOS policy or runtime was changed.
 
+## Separate CPU experiments
+
+[Sanitized results, including all 16 admission cases](../../results/hy41-strata-offline-20261230.json). The two experiments and the recovery controller below each start from `a32d9b6`. None includes the other changes, is installed or authorizes service.
+
+**End markers.** The [stop-policy experiment](https://github.com/Pukerud/LocalLLM/tree/c94ea9893c7e525cdb6118749f703e8f88ad617b/scripts/hy41-stops) used the packaged handler, native option parser and host sampler with synthetic logits. In a disposable copy, both the scheduler and parallel result reader recognized the same two endings as the API. With an alternate ending at emission 768 the result changed from `stop / length` to `stop / stop`. Ordinary EOS still passed at 768. Both endings also passed at 55 in the modified copy. Without an ending, both versions still reported `length / length` at 768. No finish fields were rewritten.
+
+The fixture checked ignored endings, two ways to interrupt a consumer, a separate socket disconnect, peer completion, cache accounting and all seven scripted quality groups and 18 timing cases. This corrects the synthetic disagreement, **not** genuine output exhaustion. It does not identify the live failure. The argument check only accepts fixture paths. A production change would need a separately reviewed release and qualification.
+
+**Short prompts.** The [order experiment](https://github.com/Pukerud/LocalLLM/tree/48e345425c508ab9424f5d814283df89ebad0f63/scripts/hy41-order) compared both controls and a modified combined scheduler. The controls agreed in all 16 cases. Only two changed: slot 0 was exactly one pass ahead when slot 1 joined, with either prompt assignment. Running slot 1 first through paired decode moved its 32-token read ahead of slot 0’s first emission. The 13- or 15-token tail still interrupted the stream.
+
+| Forward call, counted from first request work | Controls | Modified |
+|---|---:|---:|
+| First emission, slot 0 | 2 | 3 |
+| First emission, slot 1 | 5 | 4 |
+| Total, 128 emissions per slot | 258 | 258 |
+
+Slot 0 therefore waits for one extra full read before it emits. Later arrivals did not benefit. The test verified each slot’s turns and overlap, eight additional size cases, cancellation, replacement and cached-prefix behavior. A separate asynchronous queue test covered long reads and checkpoint faults. No GPU time was measured. The **199.040 ms** sampled pause still exceeds the **160.071 ms** review limit (rounded). A future comparison must match actual admission phases and measure both clients’ first delta, first visible content, pauses, wall time and new-token rates.
+
+In the JSON, `worst_visible_ms` is ordered tuned then combined. Each `observations` row is `[prompt lengths, first admitted slot, delay in passes, control first calls, control peer reads, modified first calls, modified peer reads]`. Pairs are in slot order. Peer reads are token counts strictly between that slot’s first and last emissions. These are work positions, not timings.
+
 ## Handoff
 
-Worker HEAD is detached at `369daba`, trial-only; worker `main` remains `50c0fee`. Keep all four releases and unrelated approvals. Do not merge trial authority, reuse partial results, recreate the old approval, force a restart or alter a claim. There is no scheduled retry. A new supervised test requires separate approval and a fresh full audit. Resolve both the boundary hold and the sampled-pair pauses before normal promotion. LAN service requires a separate reviewed controller, exact permission, a genuine unclaimed RUN and independent LAN text, vision and telemetry checks. The old RUN is consumed; a restart alone cannot authorize this build.
+**Restore tuned service first, subject to separate approval.** The worker was left detached at trial-only `369daba`; its `main` remained `50c0fee`. The [offline recovery controller](https://github.com/Pukerud/LocalLLM/tree/e92b0876d985b4b3020a2212f83602f8e9fcd134) targets only `199b3749`. It rejects commissioning, fallback, conflicting permissions and the retired grant format. CPU checks used copies of all four inventories and required 12 distinct installation directories. The new schema binds the other three installations as well as the serving release. The reviewed controller is not on this repository’s main branch.
+
+A future supervised recovery needs all of the following:
+
+1. Independent operational review and explicit authorization. Confirm current-boot hardware and faults, active admission, empty Docker and GPUs, no clients or listeners, trusted package and source, all four installations, and a genuine new root-owned RUN with no claim. Use only an inactive stock backoff for a source transition. Never pull over serving code.
+2. Compare identical pregrant snapshots and verify the RUN is unclaimed before and after a fresh, complete GPU-hidden UID1000 audit. Repeat the final checks under lifecycle and selector locks, including strict Docker and GPU emptiness and no competing permissions. Only a fresh schema-2 boot-bound grant could qualify. `check_unclaimed()` is read-only; the grant transaction has **not** been demonstrated.
+3. Only the genuine Hive child can claim that RUN and perform its own full verification. Independently verify LAN ownership, Host/Origin, Off and High, simultaneous image/text, dashboard and filtered telemetry before declaring service restored.
+
+Each final offline tree ran 732 Python tests (six skips; five worker-specific modules excluded) and passed eight shell suites. An earlier recovery development run failed an unrelated Orca process-identity fixture; the unchanged test passed on the final tree. Static reviews covered offline publication only.
+
+No retry or activation is scheduled. Keep every release and unrelated approval. Do not merge trial authority, reuse partial checks, recreate the withdrawn grant, change a marker or claim, pause admission or force a restart. A restart alone cannot authorize chat. **Combined promotion remains blocked** by the unfinished boundary tests and paired sampled regression. A further GPU test requires its own explicit approval and fresh full audit.
