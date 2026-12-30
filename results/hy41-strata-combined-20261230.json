@@ -1,0 +1,213 @@
+{
+  "live": {
+    "utc": "2026-12-30T08:40:53Z/08:41:00Z",
+    "generating": 1,
+    "controller": "50c0fee8b770cd7c77bd13744567444de7763912",
+    "release": "199b3749",
+    "expert_slots": 20992,
+    "routed_payload_mib_logical": [
+      3987,
+      18252,
+      18171,
+      18171
+    ],
+    "routed_bytes": 61426630656,
+    "vram_used_bytes": 79298035712,
+    "vram_total_bytes": 103079215104,
+    "vram_by_card_bytes": [
+      18457952256,
+      20334903296,
+      20251017216,
+      20254162944
+    ],
+    "vram_minus_routed_bytes": 17871405056,
+    "ram_display_bytes": 21669675008,
+    "ram_total_bytes": 134862589952,
+    "linux_kib": {
+      "MemTotal": 131701748,
+      "MemAvailable": 110540220,
+      "MemFree": 791636,
+      "Cached": 122154732,
+      "Shmem": 11702324,
+      "SwapTotal": 0
+    },
+    "native_rss_kib": 82506696,
+    "page_size_bytes": 4096,
+    "files": {
+      "engram": {
+        "file_bytes": 126721232160,
+        "cached_pages": 21261941,
+        "file_pages": 30937801,
+        "mapping_rss_kib": 62043860,
+        "locked_kib": 0
+      },
+      "vision": {
+        "file_bytes": 784523840,
+        "cached_pages": 61868,
+        "file_pages": 191535,
+        "mapping_rss_kib": 0,
+        "locked_kib": 0
+      },
+      "trunk": {
+        "file_bytes": 70848011200,
+        "cached_pages": 6189615,
+        "file_pages": 17296878,
+        "mapping_rss_kib": 4366296,
+        "locked_kib": 0
+      }
+    }
+  },
+  "derived": {
+    "slots": 2,
+    "max_positions_per_slot": 1048576,
+    "hot_per_slot": 65536,
+    "sparse_layers": 12,
+    "sparse_row_bytes": 416,
+    "host_sparse_bytes": 10468982784,
+    "hot_sparse_bytes": 654311424,
+    "candidate_swa_copy_bytes": 13708800
+  },
+  "candidate": {
+    "source": "0b7146cc0bf1410625a4a169a10e6a83355da8af",
+    "inventory_sha256": "d412d005ccf03717a6cd0d4d2e56b4946897ac390d717ea91b0a8c14e181092e",
+    "native_sha256": "879dee85f618aba421ff7844e243cff3173d3d787ad218c35adf79a98e1fab49",
+    "native_bytes": 135437920,
+    "tree_sha256": "4fe1350af1d4a4d943ae25180bc9d79bf29c1b74dbd0360924464a2a888c5a89",
+    "tree_files": 5202,
+    "carrier_bytes": 81740027,
+    "carrier_sha256": "45cbeef59a490587b40f930168ed07025bdc78d9fad558bf86050bebc9a9c1ae",
+    "build_steps": 207,
+    "sm86_cubins": 61,
+    "ptx": false,
+    "registers_per_thread": {
+      "half1": 40,
+      "half4": 40,
+      "width8192": 26,
+      "width4096": 26,
+      "width768": 26
+    },
+    "trial_source": "ce531b7e723b3a2da1d8cbd85c2692fd46eb7db6",
+    "trial_policy_files": 137,
+    "trial_policy_sha256": "8f82889d283963b7a300dfa4d3405c3fa6f15153198a3b97fae97932fce9edbd",
+    "trial_only": true,
+    "gpu_trial": false,
+    "installed": false,
+    "serving": false
+  },
+  "offline": {
+    "synthetic_only": true,
+    "quality": [
+      "controls",
+      "reasoning",
+      "vision",
+      "mixed",
+      "retrieval",
+      "competing",
+      "cancel",
+      "turn_single",
+      "turn_pair"
+    ],
+    "timing_modes": [
+      "solo",
+      "pair",
+      "sampled_solo",
+      "sampled_pair",
+      "prefill",
+      "joining"
+    ],
+    "repetitions": 3,
+    "high": {
+      "turn_single": {
+        "setup": [
+          {
+            "total": 8677,
+            "cached": 0,
+            "read": 8677
+          }
+        ],
+        "warm": [
+          {
+            "total": 8702,
+            "cached": 8672,
+            "read": 30
+          }
+        ],
+        "cold": [
+          {
+            "total": 8702,
+            "cached": 0,
+            "read": 8702
+          }
+        ]
+      },
+      "turn_pair": {
+        "setup": [
+          {
+            "total": 2693,
+            "cached": 0,
+            "read": 2693
+          },
+          {
+            "total": 2693,
+            "cached": 0,
+            "read": 2693
+          }
+        ],
+        "warm": [
+          {
+            "total": 2718,
+            "cached": 2688,
+            "read": 30
+          },
+          {
+            "total": 2715,
+            "cached": 2688,
+            "read": 27
+          }
+        ],
+        "edited": [
+          {
+            "total": 2725,
+            "cached": 0,
+            "read": 2725
+          },
+          {
+            "total": 2722,
+            "cached": 0,
+            "read": 2722
+          }
+        ],
+        "cold": [
+          {
+            "total": 2718,
+            "cached": 0,
+            "read": 2718
+          },
+          {
+            "total": 2715,
+            "cached": 0,
+            "read": 2715
+          }
+        ]
+      }
+    },
+    "regression_each_tree": {
+      "python_run": 732,
+      "skipped": 6,
+      "shell_pass": 8,
+      "worker_modules_excluded": 5
+    }
+  },
+  "staging": {
+    "utc": "2026-12-30T09:21:15Z/09:21:55Z",
+    "non_executable_archive_only": true,
+    "readback_verified": true,
+    "identical_serving_proofs": true,
+    "docker_empty_at_boundaries": true,
+    "filtered_http_verified": true,
+    "controller_changed": false,
+    "permission_changed": false,
+    "launch_attempt_consumed": true,
+    "action_queued": false
+  }
+}

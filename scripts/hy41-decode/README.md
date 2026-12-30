@@ -1,6 +1,6 @@
 # HY4.1 single-token F16 experiment · 30 December 2026
 
-**Offline only.** The [width specialization](widths.patch) compiled in temporary storage and passed a CPU arithmetic comparison. It has **no GPU timing**, has not been linked into a server and is not part of the [qualified worker](../../docs/profiles/HY41_STRATA_RECOVERY_20261230.md). [Upstream license](../hy41-strata/LICENSE.strata).
+**Not deployed.** The [width specialization](widths.patch) passed a CPU arithmetic comparison and was subsequently linked into the [combined candidate](../hy41-combined/README.md). It has **no GPU timing** and is not part of the [qualified worker](../../docs/profiles/HY41_STRATA_RECOVERY_20261230.md). [Upstream license](../hy41-strata/LICENSE.strata).
 
 ## Can the current design reach 812.6 tokens/s?
 
