@@ -6,6 +6,7 @@ own a fresh Popen, the selection reservation and the live permission lifecycle.
 """
 from contextlib import ExitStack
 import csv
+from enum import IntEnum
 import hashlib
 import json
 import os
@@ -31,6 +32,26 @@ QUALITY_MODES = ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'compe
 HIGH_MODES = ('high_solo', 'high_pair')
 BENCH_MODES = (*HIGH_MODES, 'solo', 'pair', 'sampled_solo', 'sampled_pair', 'prefill', 'joining')
 MODES = QUALITY_MODES + BENCH_MODES
+
+
+class Digits(IntEnum):
+    EXACT = 0
+    MISSING = 1
+    PEER = 2  # equals the other label; does not establish cross-talk
+    OTHER_FIVE = 3
+    OTHER_LENGTH = 4
+    SPLIT = 5
+    EXTRA = 6
+    MULTIPLE = 7
+
+
+def labels_match(verdicts):
+    """Two ordered [slot, color present, shape present, digit class] records, never text."""
+    need(type(verdicts) is list and len(verdicts) == 2 and
+         all(type(row) is list and len(row) == 4 and type(row[0]) is int and row[0] in (0, 1) and
+             type(row[1]) is type(row[2]) is bool and type(row[3]) is int and row[3] in set(Digits)
+             for row in verdicts) and verdicts[0][0] != verdicts[1][0], 'invalid paired label verdict')
+    return all(color and shape and digits == Digits.EXACT for _, color, shape, digits in verdicts)
 
 
 def bounds(ram_mib, free_mib, temp_c, available_bytes, *, startup=False):

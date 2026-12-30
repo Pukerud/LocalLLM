@@ -133,7 +133,9 @@ def refusal(exc):
     if type(exc) is SchedulerError:
         detail.update(idle=exc.idle, scheduler=exc.counters)
     if type(exc) is m.ProbeFailure:
-        detail.update(probe=exc.lines, label=exc.label)
+        detail.update(probe=exc.lines)
+        if exc.ocr:
+            detail.update(ocr=exc.ocr)
     need(m.numeric_report(detail), 'invalid refusal')
     return ['hold', detail]
 

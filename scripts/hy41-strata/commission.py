@@ -22,7 +22,7 @@ import time
 
 import candidate as c
 from dependencies import DEP_PIN, inventory
-from handoff import BENCH_MODES, MODES, QUALITY_MODES
+from handoff import BENCH_MODES, MODES, QUALITY_MODES, labels_match
 from handoff import E, H, L, ENDPOINT, TOKEN_KEY, TRIAL_SECONDS, TrialPair, check_trial, bounds, llama, need, residency
 import seal
 from localllm.hive import hive_profile_switch as S, llama_files as files, install_ple_q8_profiles as package
@@ -514,13 +514,14 @@ def measure(policy, guard, mode):
 
 
 class ProbeFailure(E.SafetyError):
-    def __init__(self, payload):
-        lines, label = json.loads(payload)
+    def __init__(self, payload, mode):
+        data = json.loads(payload)
+        need(type(data) is list and len(data) == 2 and mode in MODES, 'invalid refusal packet')
+        lines, ocr = data
         need(type(lines) is list and 0 < len(lines) <= 6 and all(type(n) is int and 0 < n < 100000 for n in lines)
-             and type(label) is list and len(label) in (0, 3) and all(type(v) is bool for v in label),
-             'invalid refusal details')
+             and (ocr == [] or (mode == 'vision' and not labels_match(ocr))), 'invalid refusal details')
         super().__init__('trial probe failed')
-        self.lines, self.label = lines, label
+        self.lines, self.ocr = lines, ocr
 
 
 def receive(policy, guard, mode, child, a, deadline, states):
@@ -530,7 +531,7 @@ def receive(policy, guard, mode, child, a, deadline, states):
             need(time.monotonic() < deadline, 'trial measurement timeout')
             msg = a.recv(16385) if select.select([a], [], [], 1)[0] else None
             if msg is not None and msg.startswith(b'failed ') and len(msg) < 128:
-                raise ProbeFailure(msg[7:])
+                raise ProbeFailure(msg[7:], mode)
             if msg is not None and msg.startswith(b'report '):
                 need(len(msg) <= 16384 and child.wait(timeout=4) == 0, 'truncated or failed measurement')
                 report = trial_results.parse(mode, msg[7:])

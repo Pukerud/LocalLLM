@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from hy41_strata_dual import KIT, compile_mock, require
 from nano95_live_client import png
@@ -269,10 +269,38 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
                 require(kw['user'] == kw['group'] == 1000 and kw['env']['CUDA_VISIBLE_DEVICES'] == '' and
                         kw['env']['NVIDIA_VISIBLE_DEVICES'] == 'void' and kw['pass_fds'] == (int(fd),) and
                         'LD_LIBRARY_PATH' not in kw['env'] and 'PYTHONPATH' not in kw['env'], 'unsafe client')
-                job = pool.submit(quality.private_client, os.dup(int(fd)), mode, int(chunk))
+                def child(channel):
+                    try:
+                        quality.private_client(channel, mode, int(chunk))
+                    except quality.LabelMismatch:
+                        return 1  # mimic the failed child exit after its refusal packet
+                job = pool.submit(child, os.dup(int(fd)))
                 return SimpleNamespace(poll=lambda: 0 if job.done() else None,
                                        wait=lambda timeout: job.result(timeout=timeout) or 0)
             with patch.object(sp, 'Popen', mock_client), patch.object(commission, 'parent_link', return_value=None):
+                # The fixture returns the scripted labels for a draw of 123 in
+                # each arm. Change only the synthetic input to force failures.
+                for draws in ((124, 123), (123, 124), (124, 124)):
+                    probe = SimpleNamespace(closed_clean=False, chunk=32, passed=set(), grant=policy.grant)
+                    random_label = Mock(side_effect=draws)
+                    with patch.object(quality, 'secrets', SimpleNamespace(randbelow=random_label)):
+                        try:
+                            commission.measure(probe, resources, 'vision')
+                        except commission.ProbeFailure as exc:
+                            require(len(exc.ocr) == 2 and {v[0] for v in exc.ocr} == {0, 1} and
+                                    [v[1:] for v in exc.ocr] == [[True, True, 3 if n == 124 else 0] for n in draws],
+                                    'lost ordered label results')
+                        else:
+                            raise RuntimeError('incorrect OCR credited')
+                        require(random_label.call_count == 2 and not probe.passed and not any(engine.slot_busy) and
+                                not list(pics.glob('*.dsi')), 'retried or retained failed vision')
+                        try:
+                            commission.measure(probe, resources, 'high_solo')
+                        except handoff.E.SafetyError:
+                            pass
+                        else:
+                            raise RuntimeError('benchmark after failed vision')
+                print('OCR_HANDLER_OK: left, right, both refused via private client; no retry or timing credit')
                 with patch.object(quality, 'secrets', SimpleNamespace(randbelow=lambda _: 123)):
                     for mode in handoff.QUALITY_MODES:
                         evidence = commission.measure(policy, resources, mode)

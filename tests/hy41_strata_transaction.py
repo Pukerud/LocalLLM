@@ -159,20 +159,54 @@ def quality():
         with Image.open(BytesIO(base64.b64decode(url.split(',')[1])), formats=('PNG',)) as image:
             image.load()
             require(image.size == (448, 336) and image.getpixel((224, 120))[0] == (240 if circle else 5), 'bad OCR input')
-    import hive_trial
-    require(tests.check_label('green triangle 01234', ('green', 'triangle'), '01234'), 'expected exact OCR')
-    try:
-        tests.check_label('private red triangle 99999', ('green', 'triangle'), '01234')
-    except tests.LabelMismatch as exc:
-        tag, detail = hive_trial.refusal(m.ProbeFailure(json.dumps([[20], exc.flags])))
-        require(tag == 'hold' and detail == {'lines': [], 'probe': [20], 'label': [False, True, False]},
-                'unexpected client detail')
-    else:
-        raise RuntimeError('wrong label accepted')
-    for bad in (([0], []), ([False], []), ([1], ['secret', 1, True])):
-        with refused():
-            m.ProbeFailure(json.dumps(bad))
     print('QUALITY_CLIENT_OK: invalid replies refused, no raw output, synthetic shape and digit PNG checks')
+
+
+def ocr():
+    from itertools import product
+    import hive_trial
+    words = ('green', 'triangle'), ('red', 'circle')
+    codes = ('10123', '60123')
+    def verdict(i, slot, color, shape, kind):
+        code, peer = codes[i], codes[1-i]
+        value = [code, '', peer, '98765', '1234', code[:2] + ',' + code[2:], code + ' 8', '99 00'][kind]
+        first, second = words[i]
+        text = 'private ' + (first if color else '') + ' ' + (second if shape else '') + ' ' + value
+        row = tests.label_verdict(text, words[i], code, peer, slot)
+        require(row == [slot, color, shape, kind], 'wrong digit class')
+        return row
+    cases = list(product((False, True), (False, True), range(8)))
+    passed = refused_count = 0
+    for slot, a, b in product(range(2), cases, cases):
+        rows = [verdict(0, slot, *a), verdict(1, 1-slot, *b)]
+        approved = a == b == (True, True, 0)
+        try:
+            result = tests.check_labels({'rows': [{'ocr': row} for row in rows]})
+        except tests.LabelMismatch as exc:
+            require(not approved and exc.verdicts == rows, 'wrong OCR rejection')
+            packet = json.dumps([[99999]*6, exc.verdicts], separators=(',', ':'))
+            require(len(packet) + 7 < 128 and all(x not in packet for x in (*codes, 'private')), 'leaked content')
+            tag, detail = hive_trial.refusal(m.ProbeFailure(packet, 'vision'))
+            require(tag == 'hold' and detail == {'lines': [], 'probe': [99999]*6, 'ocr': rows}, 'wrong refusal')
+            refused_count += 1
+        else:
+            require(approved and result == {'rows': [{}, {}]}, 'changed exact OCR predicate')
+            passed += 1
+    require((passed, refused_count) == (2, 2046), 'incomplete matrix')
+    ok = [0, True, True, 0]
+    bad = [1, True, True, 3]
+    for payload in (([0], []), ([False], []), ([1], ['secret', 1, True]), ([1], [ok, ok]), ([1], [ok]),
+                    ([1], [ok, [1, True, True, 0]]), ([1], [ok, [1, True, True, -1]]), ([1], [ok, [1, True, True, 8]]),
+                    ([1], [ok, [True, True, True, 3]]), ([1], [ok, [1, True, True, False]]), ([1], [ok, bad, ok]),
+                    ([1], [ok, [1, 'private', True, 3]]), ([1], [ok, [1, True, 1, 3]]), ([1], [ok, bad + ['secret']]),
+                    ([1], [ok, [0, True, True, 4]]), ([1], {}), ([1], None), [], {'a': 1, 'b': 2}):
+        with refused():
+            m.ProbeFailure(json.dumps(payload), 'vision')
+    with refused():
+        m.ProbeFailure(json.dumps([[1], [ok, bad]]), 'reasoning')
+    require(hive_trial.refusal(m.ProbeFailure('[[1],[]]', 'reasoning')) ==
+            ['hold', {'lines': [], 'probe': [1]}], 'wrong non-image refusal')
+    print('OCR_MATRIX_OK: both slot orders, 2046 rejections, two exact passes, no challenge or reply bytes')
 
 
 def packets():
@@ -243,5 +277,6 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as folder:
         transaction(Path(folder))
     quality()
+    ocr()
     packets()
     timing()

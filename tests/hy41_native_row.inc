@@ -7,7 +7,7 @@ using Actual = strata::hy4_flash::Sampler;
 constexpr int vocab = 120832, cudaHostAllocDefault = 0, cudaMemcpyDeviceToHost = 2;
 static std::vector<float> device;
 static void* pinned;
-static bool pending;
+static bool pending, picture_row;
 static int copies, draws, allocations;
 static const auto owner = std::this_thread::get_id();
 static void check(bool ok) { if (!ok || owner != std::this_thread::get_id()) std::abort(); }
@@ -46,6 +46,8 @@ struct Sampler : Actual {
     }
     std::int64_t pick_draw(const float* scores, std::int64_t n, const std::vector<int32_t>& history) {
         check(!pending && scores == pinned && copies == ++draws && n == vocab);
+        if (picture_row && std::getenv("MOCK_SCRIPT"))
+            check(cfg_.temperature == 0 && cfg_.seed == 921 && cfg_.excluded_token == -1);
         auto id = Actual::pick_draw(scores, n, history);
         const auto control = reference.pick(device.data(), n, history);
         check(id == control && state_ == reference.state_);

@@ -41,16 +41,40 @@ def label(code, circle):
 
 
 class LabelMismatch(RuntimeError):
-    def __init__(self, flags):
+    def __init__(self, verdicts):
         super().__init__('Image answer mismatch')
-        self.flags = flags
+        self.verdicts = verdicts
 
 
-def check_label(text, expected, code):
-    flags = [word in text.lower() for word in expected] + [re.findall(r'\d+', text) == [code]]
-    if not all(flags):
-        raise LabelMismatch(flags)
-    return True
+def label_verdict(text, expected, code, peer, slot):
+    """Keep the original exact, single digit run rule. All other classes fail."""
+    digits = re.findall(r'\d+', text)
+    kind = handoff.Digits
+    if digits == [code]:
+        status = kind.EXACT
+    elif not digits:
+        status = kind.MISSING
+    elif digits == [peer]:
+        status = kind.PEER
+    elif len(digits) == 1:
+        status = kind.OTHER_FIVE if len(digits[0]) == 5 else kind.OTHER_LENGTH
+    elif ''.join(digits) == code:
+        status = kind.SPLIT
+    elif code in digits:
+        status = kind.EXTRA
+    else:
+        status = kind.MULTIPLE
+    return [slot, *(word in text.lower() for word in expected), int(status)]
+
+
+def check_labels(result):
+    # Only reach here after both requests finished, including checks of actual
+    # stop, sampler, cold accounting, occupancy and distinct slots. Preserve
+    # request order (triangle, circle) regardless of completion or slot order.
+    verdicts = [row.pop('ocr') for row in result['rows']]
+    if not handoff.labels_match(verdicts):
+        raise LabelMismatch(verdicts)
+    return result
 
 
 def image(url, question):
@@ -151,14 +175,21 @@ def exercise(mode, guard, *, chunk=32):
             return validate(r, lambda text: correct(text, expected), high=True)
         return {n: run(lambda: ask(n)) for n in ('transfer', 'python_alias', 'sql_null')}
     if mode == 'vision':
+        codes = [str(start + secrets.randbelow(30000)) for start in (10000, 60000)]
         def test(circle):
-            code = str((60000 if circle else 10000) + secrets.randbelow(30000))
+            code = codes[int(circle)]
             expected = ('red', 'circle') if circle else ('green', 'triangle')
             question = 'Identify the filled shape, its color and the digits printed below it. Output only the color, shape and number in English.'
-            return off(image(label(code, circle), question), lambda text: check_label(text, expected, code), 100)
+            prompt = image(label(code, circle), question)
+            def read_label():
+                reply = api.fast(prompt, stream=True, deadline=210, cap=128)
+                row = validate(reply, bool, minimum=100)
+                row['ocr'] = label_verdict(reply['content'].strip(), expected, code, codes[int(not circle)], row['slot'])
+                return row
+            return read_label
         result = run(test(False), test(True))
         need(result['peak'] == 2, 'Missing simultaneous vision activity')
-        return result
+        return check_labels(result)
     if mode == 'mixed':
         q = 'Name the two solid colors from left to right. Return only two English color words.'
         return run(essay, off(image(png('blue', 'red'), q), lambda t: re.findall(r'\b(blue|red)\b', t.lower()) == ['blue', 'red']))
@@ -214,7 +245,7 @@ def private_client(fd, mode, chunk):
         except Exception as exc:
             # No exception messages, filenames, prompt text, codes or replies cross this boundary.
             detail = [f.lineno for f in traceback.extract_tb(exc.__traceback__)[-6:]]
-            flags = exc.flags if type(exc) is LabelMismatch else []
-            channel.sendall(b'failed ' + json.dumps([detail, flags]).encode('ascii'))
+            verdicts = exc.verdicts if type(exc) is LabelMismatch else []
+            channel.sendall(b'failed ' + json.dumps([detail, verdicts], separators=(',', ':')).encode('ascii'))
             raise
         channel.sendall(b'report ' + json.dumps(data, allow_nan=False).encode('ascii'))

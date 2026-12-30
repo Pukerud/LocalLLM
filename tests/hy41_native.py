@@ -27,6 +27,7 @@ bool forward_prefill(int a, int b, int c, const std::vector<int32_t>& ids,
     check(!pending && host.empty() && (opt.device_logits_out != nullptr) == opt.want_logits);
     if (!synthetic(a, b, c, ids, device, error, opt)) return false;
     if (!opt.want_logits) return true;
+    picture_row = opt.picture != nullptr;
     const auto winner = static_cast<int>(device.front());
     if (copies >= 8 && std::getenv("DENSE_ROWS")) {
         // The entire row depends on the last emitted ID, prompt and position.

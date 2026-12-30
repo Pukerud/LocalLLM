@@ -53,7 +53,7 @@ static void init() {
 }
 
 static Rows project(int id, const std::atomic<bool>* stop = nullptr) {
-#ifdef GSQ_LABEL_SHAPE
+#if defined(GSQ_LABEL_SHAPE) || defined(GSQ_LABEL_RGB)
     // Actual post-resize CPU input from the printed-label fixture. The
     // generated pixels and weights remain synthetic: no learned OCR here.
     const int w = 448, h = 320;
@@ -63,7 +63,12 @@ static Rows project(int id, const std::atomic<bool>* stop = nullptr) {
     const int w = id ? 96 : 64, h = 64;
 #endif
     std::vector<unsigned char> rgb(w*h*3);
+#ifdef GSQ_LABEL_RGB
+    std::ifstream file(id ? "second.rgb" : "first.rgb", std::ios::binary);
+    check(file.read(reinterpret_cast<char*>(rgb.data()), rgb.size()) && file.peek() == EOF);
+#else
     for (size_t i=0; i<rgb.size(); ++i) rgb[i] = (i*13 + id*97 + 42) % 251;
+#endif
     std::vector<CpuPictureInput> images{{w, h, rgb.data()}};
     std::string error;
     Rows rows;
@@ -87,7 +92,11 @@ int main() {
     init();
     return 0;
 #endif
-#ifdef ASYNC_GSQ
+#if defined(GSQ_LABEL_RGB) && defined(GSQ_SERIAL)
+    init();
+    std::atomic<bool> keep{false};
+    auto x = project(0, &keep), y = project(1, &keep);
+#elif defined(ASYNC_GSQ)
     std::atomic<bool> keep{false}, cancel{false};
     auto a = std::async(std::launch::async, project, 0, &keep);
     auto b = std::async(std::launch::async, project, 1, &keep);
@@ -100,6 +109,11 @@ int main() {
     init();
     auto x = project(0), y = project(1);
 #endif
+#ifdef GSQ_LABEL_RGB
+    // Both top left patches can be white. Check the rows containing the print.
+    check(!std::equal(x.begin() + 7*15*3072, x.end(), y.begin() + 7*15*3072));
+#else
     check(!std::equal(x.begin(), x.begin()+3072, y.begin()));
+#endif
     for (auto* r : {&x, &y}) check(std::fwrite(r->data(), sizeof(float), r->size(), stdout) == r->size());
 }
