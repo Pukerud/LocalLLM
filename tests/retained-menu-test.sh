@@ -291,6 +291,25 @@ grep -Fq 'switch models? [y/N]' "$scratch/hive-confirm-yes.log"
 [[ "$(wc -l < "$confirmation_trace")" -eq 2 ]]
 grep -Fxq "/usr/bin/python3 $root/hive_profile_switch.py --profile qwen4-35b-a3b-heretic-q8" "$confirmation_trace"
 grep -Fxq "/usr/bin/python3 $root/hive_profile_switch.py --profile muse-glimmer-1.5-30b-uncensored" "$confirmation_trace"
+# Reproduce the [28] -> [25] prompt with the grant hint redirected to a private fixture.
+(
+  hy41_strata_selected() { [[ "$1" == profiles/hy4.1-flash-gsq-rco-q3_k_s-gcsa ]]; }
+  hy41_strata_running() { hy41_strata_selected "$1"; }
+  HIVE_PROFILE_ROOT="$scratch/confirmation/profiles"
+  ln -sfn profiles/hy4.1-flash-gsq-rco-q3_k_s-gcsa "$scratch/confirmation/current"
+  model_storage() { [[ $1 == --route ]]; echo switch; }
+  hive_switch_status() { echo "$*" >> "$scratch/gsq.trace"; }
+  run_as_root() { echo "$*" >> "$scratch/gsq.trace"; }
+  set_next_hive_profile qwen4-35b-a3b-heretic-q8 <<<n > /dev/null
+  if set_next_hive_profile unsloth-v31-iq4xs-q8-cvec-2slot-v0166 <<<y 2>/dev/null; then exit 1; fi
+  [[ ! -e "$scratch/gsq.trace" ]]
+  set_next_hive_profile qwen4-35b-a3b-heretic-q8 <<<y > /dev/null
+  diff -u - "$scratch/gsq.trace" <<GSQ
+--wait-idle hy4.1-flash-gsq-rco-q3_k_s-gcsa
+/usr/bin/python3.10 -ISB -X pycache_prefix=/dev/null $root/scripts/hy41_to_qwen4.py --switch
+--wait-ready qwen4-35b-a3b-heretic-q8
+GSQ
+)
 # Exercise the inner package/pointer stage with inert installed files. The
 # transaction's owned-stop/OctaSpace ordering has dedicated Python tests.
 hive_menu_trace="$scratch/hive-menu.trace"

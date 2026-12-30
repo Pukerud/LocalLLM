@@ -50,6 +50,10 @@ Only the [normal HY4 guard](../localllm/models/hy41/audio.py) and its pre-grant 
 
 Selecting the same profile checks the API without stopping or reloading anything. **API LIVE** on the dashboard means the API responds with the expected configuration; it does not prove ownership or idleness. If an operator left Hive stopped, a selection does not start it. If the run changes or readiness times out (15 minutes), check the Hive miner log and refresh the menu. There is no background retry. Cancelling the readiness display does not cancel a completed selection or stop the new miner.
 
+**HY4.1 Strata [28] → Qwen4 [25] on the five-release worker:** Use a new `hostllm` session. The [wait check](../localllm/hive/switch_status.py) reads Strata JSON, not llama.cpp counters. The [foreground handoff](../scripts/hy41_to_qwen4.py) requires the verified tuned service, the current boot and claimed RUN, exact live process family, empty slots and admission queue, no clients, and independent normal Qwen4 .74 approval. The approval file used for menu routing is not proof. Only a confirmed operator switch can request a stock stop. The existing inactive selector performs native readiness after drain; the live HY4 watchdog treats another `strata` executable or a normal switch journal as a competing operation.
+
+This is a **one-way handoff**. Returning to Strata [28] requires separate review: the old selector expects a llama.cpp permission. Do not create one. If Hive restarts independently, work arrives or a handoff is interrupted, inspect the actual worker before any recovery. `/run/hostllm-hy41-to-qwen4.pending` is an interruption guard, not authorization to retry. Do not change grants, claims or miner markers. Never copy a menu update over the approved controller.
+
 For a read-only view without entering the menu:
 
 ```bash

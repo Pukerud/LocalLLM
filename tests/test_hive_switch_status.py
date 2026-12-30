@@ -71,6 +71,13 @@ class Contracts(unittest.TestCase):
         self.assertIsNone(W.counts('llamacpp:requests_processing 0'))
 
 
+def gsq_metrics(**overrides):
+    live = dict(running=0, queued=0, parallel=2, state='idle', waiting=0, admitting=0, outside_slots=0,
+                slots=[dict(slot=i, state='idle') for i in range(2)])
+    return json.dumps(dict(engine=dict(model=W.Hy41.PROFILE, version='0.1.97', max_context=1048576),
+                           live={**live, **overrides}))
+
+
 class Watch(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()
@@ -123,6 +130,41 @@ class Watch(unittest.TestCase):
         report = self.output.getvalue()
         self.assertLess(report.index('LOADING'), report.index('API READY'))
         self.assertIn('4 slots / 1,048,576', report)
+
+    def test_real_hy41_routing_for_wait_idle_and_wait_ready(self):
+        hy = W.Hy41.PROFILE
+        approval = W.CURRENT.parent / 'normal-hive.json'
+        W.CURRENT.unlink()
+        W.CURRENT.symlink_to('profiles/' + hy)
+        loaded = dict(LOADED, model=hy, engine='0.1.97', concurrency={'serving': 2})
+        with patch.object(W.hy41_guard, 'STRATA_APPROVAL', approval):
+            self.assertFalse(W.target(hy).version)
+            approval.touch()
+            self.assertEqual(W.target(hy), W.Target(hy, hy, 2, 1048576, '0.1.97', W.Hy41.LAN))
+            self.assertIsNone(W.counts(gsq_metrics()))  # legacy parser reproduced the refusal
+            with patch.object(W, 'get', side_effect=[loaded, gsq_metrics(running=1), loaded,
+                                                    gsq_metrics(queued=1), loaded, gsq_metrics(), loaded]) as get:
+                W.watch(hy, draining=True)
+                W.watch(hy)
+            self.assertEqual(self.now, 4)
+            self.assertEqual([call.args for call in get.call_args_list], [(W.Hy41.LAN, path) for path in
+                             ['/v1/status', '/metrics'] * 3 + ['/v1/status']])
+            self.assertIn('API READY', self.output.getvalue())
+            approval.unlink()
+            approval.symlink_to(W.H.RUN)
+            self.assertFalse(W.target(hy).version)
+
+    def test_strata_hy41_never_trusts_missing_inconsistent_or_ambiguous_idle(self):
+        want = W.hy41_target()
+        for raw in (None, gsq_metrics(running=False), gsq_metrics(admitting=1), gsq_metrics(waiting=1),
+                    gsq_metrics(outside_slots=None), gsq_metrics(state='generating'), gsq_metrics(slots=[]),
+                    gsq_metrics(slots=[dict(slot=0, state='idle')] * 2),
+                    gsq_metrics().replace('"state": "idle"', '"state": "reading"'),
+                    gsq_metrics().replace('0.1.97', '0.1.96'), gsq_metrics().replace(want.model, QWEN),
+                    gsq_metrics().replace('"queued": 0', '"queued": 1, "queued": 0')):
+            with self.subTest(raw=raw), patch.object(W, 'ready', return_value=True), \
+                    patch.object(W, 'get', return_value=raw), self.assertRaises(SafetyError):
+                W.drained(want)
 
     def test_socket_then_deferred_then_naturally_idle(self):
         self.sockets.side_effect = ['client', '', '', '']

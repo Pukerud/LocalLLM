@@ -9,6 +9,7 @@ import time
 
 from localllm.core import engine_safety as E, hosting_lifecycle as H
 from localllm.hive.hive_profile_switch import CURRENT, JOURNAL, LLAMA_PROFILES
+from localllm.models.hy41 import profile as Hy41, supervisor as hy41_guard
 from localllm.models.sc117 import sc117_q8_2slot_profile as SC117
 from localllm.models.swift import swift15_assets as swift
 from localllm.models.unsloth import unsloth_v31_v0166_profile as Unsloth
@@ -29,7 +30,19 @@ class Target:
     endpoint: tuple = LOCAL
 
 
+def hy41_strata():
+    # An endpoint hint only. The privileged handoff must prove the actual grant and owner.
+    path = hy41_guard.STRATA_APPROVAL
+    return path.is_file() and not path.is_symlink()
+
+
+def hy41_target():
+    return Target(Hy41.PROFILE, Hy41.PROFILE, Hy41.SLOTS, Hy41.CTX, '0.1.97', Hy41.LAN)
+
+
 def target(profile):
+    if profile == Hy41.PROFILE and hy41_strata():
+        return hy41_target()
     if profile == Qwen4.HIVE_PROFILE:
         grant = Qwen4.authorize_activation()
         if grant['phase'] != 'normal-hive':
@@ -94,17 +107,39 @@ def ready(want):
     return True
 
 
+def _unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise E.SafetyError('Ambiguous API metrics')
+    return result
+
+
+def hy41_idle(metrics):
+    """Don't accept a zero headline counter while either slot or admission is active."""
+    engine, live = metrics['engine'], metrics['live']
+    slots = live.get('slots')
+    return (engine.get('version') == '0.1.97' and engine.get('max_context') == Hy41.CTX and
+            live.get('state') == 'idle' and live.get('parallel') == Hy41.SLOTS and
+            all(type(live.get(k)) is int and live[k] == 0 for k in ('waiting', 'admitting', 'outside_slots')) and
+            type(slots) is list and len(slots) == Hy41.SLOTS and
+            all(type(s) is dict and type(s.get('slot')) is int and s.get('state') == 'idle' for s in slots) and
+            {s['slot'] for s in slots} == set(range(Hy41.SLOTS)))
+
+
 def counts(raw, *, strata_model=None):
     if raw is None:
         return None
     if strata_model is not None:
-        metrics = json.loads(raw)
+        metrics = json.loads(raw, object_pairs_hook=_unique_fields)
         if metrics['engine']['model'] != strata_model:
             return None
         live = metrics['live']
         numbers = live.get('running'), live.get('queued')
-        if numbers == (0, 0) and (live.get('state', 'idle') != 'idle' or live.get('phase') is not None):
-            return None
+        if numbers == (0, 0):
+            if live.get('state', 'idle') != 'idle' or live.get('phase') is not None:
+                return None
+            if strata_model == Hy41.PROFILE and not hy41_idle(metrics):
+                return None
         return numbers if all(type(n) is int and n >= 0 for n in numbers) else None
     values = [re.findall(rf'^llamacpp:requests_{key}[ \t]+([0-9]+)[ \t]*$', raw, re.M)
               for key in ('processing', 'deferred')]

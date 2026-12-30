@@ -18,7 +18,7 @@ from localllm.core import hosting_lifecycle as H
 from localllm.hive import model_library as library, switch_status as status
 from localllm.qwen4 import qwen4_heretic_profile as Qwen4
 from localllm.models.glimmer import profile as Glimmer
-from localllm.models.hy41 import profile as Hy41, supervisor as hy41_guard
+from localllm.models.hy41 import profile as Hy41
 from localllm.models.nano95 import profile as Nano95
 
 BASE = owner_home() / '.local/state/locallm-strata'
@@ -182,7 +182,7 @@ def api_activity(llama_live, *, endpoint=Nano95.LAN, strata_model=None):
 def hy41_strata():
     # Routing hint only. The boot-bound Strata contract is NOT a llama.cpp grant.
     try:
-        return hy41_guard.STRATA_APPROVAL.is_file() and not hy41_guard.STRATA_APPROVAL.is_symlink()
+        return status.hy41_strata()
     except OSError:
         return False
 
@@ -206,8 +206,7 @@ def snapshot(active):
     endpoint, llama_live, strata_model = status.LOCAL, False, None
     if profile in status.CHOICES and containers == '':
         try:
-            want = (status.Target(HY41, HY41, Hy41.SLOTS, Hy41.CTX, '0.1.97', Hy41.LAN)
-                    if profile == HY41 and strata_route else status.target(profile))
+            want = status.hy41_target() if profile == HY41 and strata_route else status.target(profile)
             if status.ready(want):
                 api_state = 'API LIVE'
                 endpoint = want.endpoint
@@ -228,7 +227,7 @@ def snapshot(active):
                 H.RUN.is_file() and not H.STOP.exists()):
             api_state, running = 'WAITING', 'Hive run marked; waiting for the model API'
     api = api_activity(llama_live, endpoint=endpoint, strata_model=strata_model)
-    if llama_live and api['requests'] is None:
+    if (llama_live or strata_model == HY41) and api['requests'] is None:
         api_state = 'CHECK'
     glimmer = glimmer_authorized()
     return {

@@ -56,8 +56,17 @@ model_storage() {
     CUDA_VISIBLE_DEVICES='' NVIDIA_VISIBLE_DEVICES=void /usr/bin/nice -n 15 \
         /usr/bin/python3 -ISB "$SCRIPT_DIR/scripts/model_storage.py" "$@"
 }
+hy41_strata_selected() {
+    # Routing hint only: the handoff re-proves the grant, claim and process family.
+    [[ "$1" == profiles/hy4.1-flash-gsq-rco-q3_k_s-gcsa &&
+       -f /var/lib/localllm-hy41-strata-trial-199b3749/normal-hive.json ]]
+}
+hy41_strata_running() {
+    hy41_strata_selected "$1" && [[ -f /run/hive/MINER_RUN ]]
+}
 set_next_hive_profile() {
     local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py" answer current route
+    local handoff="$SCRIPT_DIR/scripts/hy41_to_qwen4.py" gsq=0
     # Refresh before offering a switch. Missing or suspect data cannot reach the
     # privileged switch, even after a successful interactive download.
     route="$(model_storage --route "$profile")" || return 1
@@ -77,6 +86,22 @@ set_next_hive_profile() {
     if [[ "$current" == "profiles/$profile" ]]; then
         echo 'Already selected. Checking the API without restarting the miner.'
     else
+        if hy41_strata_selected "profiles/$profile"; then
+            echo 'The legacy selector cannot authorize a return to HY4.1 Strata. No switch requested.' >&2
+            return 1
+        fi
+        if hy41_strata_running "$current"; then
+            if [[ "$profile" != qwen4-35b-a3b-heretic-q8 ]]; then
+                echo 'Only [25] has a live handoff from HY4.1 Strata. No switch requested.' >&2
+                return 1
+            fi
+            gsq=1
+            if [[ ! -f "$handoff" || -L "$handoff" ]]; then
+                echo 'Missing trusted HY4.1 Strata handoff; no switch requested.' >&2
+                return 1
+            fi
+            echo 'HY4.1 Strata -> Qwen4. Returning to HY4.1 requires a separate approved handoff.'
+        fi
         printf 'Stop the current miner (if running) and switch models? [y/N] '
         if ! read -r answer || [[ "${answer,,}" != y && "${answer,,}" != yes ]]; then
             echo 'Switch cancelled; no miner was stopped.'
@@ -85,7 +110,11 @@ set_next_hive_profile() {
         # Both waits are read-only and outside the helper's lifecycle reservation.
         # Never retry a switch: a refusal or a partially completed transaction needs review.
         hive_switch_status --wait-idle "${current#profiles/}" || return $?
-        run_as_root /usr/bin/python3 "$helper" --profile "$profile" || return $?
+        if (( gsq )); then
+            run_as_root /usr/bin/python3.10 -ISB -X pycache_prefix=/dev/null "$handoff" --switch || return $?
+        else
+            run_as_root /usr/bin/python3 "$helper" --profile "$profile" || return $?
+        fi
     fi
     hive_switch_status --wait-ready "$profile"
 }
