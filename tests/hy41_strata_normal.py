@@ -113,8 +113,8 @@ def authority(root):
 if __name__ == '__main__':
     m.c.offline()
     review_boundary()
-    with patch.object(fixed, 'TRIAL_ONLY', False):
-        route()
-        with tempfile.TemporaryDirectory() as temp:
-            authority(Path(temp))
+    require(fixed.TRIAL_ONLY is False, 'wrong review stage')
+    route()
+    with tempfile.TemporaryDirectory() as temp:
+        authority(Path(temp))
     print('NORMAL_HIVE_OK: exclusive routing, sealed permission, admission, restart boundary and replay refusal')

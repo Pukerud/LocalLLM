@@ -26,9 +26,9 @@ def peer(channel):
     return p
 
 
-# This revision can commission one release on loopback. Only a subsequent
-# reviewed source revision and a new exact normal grant can enable LAN.
-TRIAL_ONLY = True
+# Normal route for this release only. Still require the separate sealed
+# permission and an unclaimed genuine RUN. Never replay a trial grant.
+TRIAL_ONLY = False
 BASE = Path('/var/lib/localllm-hy41-strata-trial')
 ASYNC = BASE.with_name(BASE.name + '-1f1905f4')
 REVIEW = BASE.with_name(BASE.name + '-199b3749')
