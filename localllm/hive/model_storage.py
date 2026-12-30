@@ -238,13 +238,16 @@ def prepare_locks(paths):
         yield
 
 
-def execute(item, action, selected):
+def execute(item, action, selected, *, reviewed=None):
     check_owner()
     download = action == 'download'
     targets = item.missing if download else item.deletable
-    need(action in ('download', 'delete') and not item.model.manual and not item.invalid and targets,
-         'No eligible files.')
+    need(action in ('download', 'delete') and not item.invalid and targets, 'No eligible files.')
     need(selected and (download or selected != item.model.key), 'Unknown selection or selected model protected.')
+    if download:
+        need(not item.model.manual, 'No automatic download for this model.')
+    else:
+        need(reviewed == lib.deletion_records(item.model), 'Approval or review changed. Review the deletion again.')
     with directory(lib.SHARE) as fd:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with worker_guard(item.model, action, selected) as guard, \
@@ -264,6 +267,8 @@ def execute(item, action, selected):
                  fresh.missing == (tuple(checked) if download else item.missing), 'Files changed before commit.')
             if download:
                 need((lib.free_space() or 0) >= lib.FLOOR, 'Insufficient disk reserve.')
+            else:
+                need(lib.deletion_records(item.model) == reviewed, 'Approval changed during verification.')
             commit(checked, download, guard)
     for asset, _ in checked:
         print('  ' + ('Published ' if download else 'Deleted ') + asset.path.name)

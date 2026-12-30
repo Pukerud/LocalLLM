@@ -15,27 +15,39 @@ from localllm.core.engine_safety import SafetyError
 from localllm.hive import hostllm_menu as menu, model_library as lib, model_storage as storage
 
 
+def delete_column(row, selected):
+    if row.model.key == selected:
+        return 'selected'
+    if row.invalid:
+        return 'check'
+    if not row.downloaded:
+        return '-'
+    if not row.deletable:
+        if any(part for _, part in row.missing):
+            return 'partial'
+        return 'review' if any(a.removable for a, _ in row.present) else 'shared'
+    return 'review' if removal_block(row, selected) else lib.size(row.delete_size)
+
+
 def summary(rows, selected, free):
     available = None if free is None else max(0, free - lib.FLOOR)
     print(f'\n  MODEL STORAGE    {lib.size(free)} free    {lib.size(available)} for downloads')
     print('  128 GiB reserve + 1 GiB staging margin. Sizes include partial downloads.\n')
     print(f'  {"MODEL":<40} {"ON DISK":>10}  {"TO FETCH":>10}  {"DELETE":>10}')
     for row in lib.ordered(rows):
-        remove = 'protected'
+        remove = delete_column(row, selected)
         fetch = '-' if not row.missing else lib.size(row.remaining)
         if row.invalid:
             fetch = 'check'
         elif row.missing and row.model.manual:
             fetch = 'retired' if row.model.manual == 'RETIRED' else 'build'
-        elif selected and not row.model.manual and not removal_block(row, selected):
-            remove = lib.size(sum(a.length for a, _ in row.deletable))
-        if row.model.key == selected:
-            remove = 'selected'
         name = f'[{row.model.number}] {row.model.title}'
         if len(name) > 40:
             name = name.replace('220B ', '')
         print(f'  {name:<40} {lib.size(row.downloaded):>10}  {fetch:>10}  {remove:>10}')
-    print('\n  Delete estimates exclude shared files, runtimes, packs and caches.')
+    print('\n  DELETE shows removable weights, not shared files, runtimes, packs or caches.')
+    if os.path.lexists(menu.H.RUN):
+        print('  Hive RUN present. Preview only. Changes require inactive, rental-free Hive.')
 
 
 def preview(item):
@@ -54,18 +66,18 @@ def preview(item):
 
 
 def removal_block(item, selected):
+    if not selected:
+        return 'Cannot verify the Hive selection.'
     if selected == item.model.key:
-        return 'Selected in Hive.'
+        return 'Selected in Hive. Select another model first.'
+    if item.invalid:
+        return 'Check unexpected files first.'
     if not item.deletable:
         return 'No dedicated, owner-held weights to delete.'
-    for path in item.model.approvals:
-        try:
-            path.lstat()
-        except FileNotFoundError:
-            continue
-        except OSError:
-            return 'Cannot verify approval state.'
-        return 'Existing approval or qualification depends on these weights.'
+    try:
+        lib.deletion_records(item.model)
+    except SafetyError as exc:
+        return str(exc)
     return ''
 
 
@@ -74,11 +86,15 @@ def choose(item, selected, free, *, manage):
     if item.invalid:
         print('  Unexpected type, link, size or access. Review the indicated paths; no automatic repair.')
         return
-    if item.model.manual:
-        print('  Storage protected. No automated changes for this model.')
-        return
     options = {}
-    if item.missing:
+    if item.model.manual:
+        if not manage:
+            if item.deletable:
+                print('  Use [s] Storage / delete to review removable files.')
+            return
+        if item.missing:
+            print('  No automatic download for this model.')
+    elif item.missing:
         print(f'\n  Download remaining: {lib.size(item.remaining)}   Free now: {lib.size(free)}')
         if free is None:
             print('  Cannot verify disk capacity.')
@@ -96,8 +112,7 @@ def choose(item, selected, free, *, manage):
         if reason:
             print('  Delete unavailable: ' + reason)
         else:
-            count = sum(a.length for a, _ in item.deletable)
-            print(f'  Delete eligible weights: {lib.size(count)}. Shared files, runtime and state stay.')
+            print(f'  Removable: {lib.size(item.delete_size)}. Shared files, runtime and state stay.')
             options['x'] = 'delete'
     if not options:
         if not manage and not item.missing and not item.setup:
@@ -106,20 +121,35 @@ def choose(item, selected, free, *, manage):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print('  Confirmation requires an interactive terminal. Nothing changed.')
         return
-    print('  Requires inactive Hive, no clients or rentals and an administrator safety check.')
+    preview_only = os.path.lexists(menu.H.RUN)
+    if preview_only:
+        print('  Hive RUN present. Preview only until Hive is inactive and rental-free.')
+    else:
+        print('  Requires inactive Hive, no clients or rentals and an administrator safety check.')
     print('  No automatic stop, switch, setup, approval or launch.')
     if manage:
-        labels = {'g': 'Download' if item.remaining else 'Verify', 'x': 'Delete'}
+        labels = {'g': 'Download' if item.remaining else 'Verify', 'x': 'Delete preview' if preview_only else 'Delete'}
         prompt = '  '.join(f'[{key}] {labels[key]}' for key in options)
         action = options.get(input(f'  {prompt}  [Enter] Back: ').strip().lower())
         if not action:
             return
     else:
         action = 'download'
+    records = None
     if action == 'delete':
-        print('\n  Permanently remove these exact files only (re-preparation may be required):')
+        records = lib.deletion_records(item.model)
+        print(f'\n  Permanent deletion preview ({lib.size(item.delete_size)}). Only these files:')
         for asset, _ in item.deletable:
             print(f'    {asset.path}  ({lib.size(asset.length)})')
+        print('  This model will no longer be usable until its files are restored and verified.')
+        if records:
+            print('  Approval records stay on disk. Restored files may require new approval.')
+        if item.model.manual:
+            print('  HostLLM cannot re-download this build.')
+    if preview_only or os.path.lexists(menu.H.RUN):
+        print('  Return during inactive maintenance. Nothing changed or queued.')
+        return
+    if action == 'delete':
         phrase = f'DELETE {item.model.number}'
         confirmed = input(f'  Type {phrase} to confirm: ') == phrase
     else:
@@ -128,7 +158,7 @@ def choose(item, selected, free, *, manage):
     if not confirmed:
         print('  Cancelled. Nothing changed.')
         return
-    storage.execute(item, action, selected)
+    storage.execute(item, action, selected, reviewed=records)
     print(f'  Completed. {lib.size(lib.free_space())} free. Hive selection unchanged.')
     if action == 'download':
         print('  ' + item.model.guidance)

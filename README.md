@@ -33,10 +33,12 @@ Use key-free access only on a **trusted, firewalled LAN**. Never expose the endp
 |---|---|
 | Download or resume | Select **12**, **18**, **24** or **25** when files are missing. Review the files and free space, then confirm with `y`. Enter cancels. |
 | Inspect a model | Press `s`, then enter its **HostLLM** number. See missing files, remaining bytes, protected inputs and what can be removed. |
-| Delete weights | In `s`, choose the model, press `x` and review the exact paths. Type `DELETE 12` for model 12, for example. The operation is permanent. |
+| Delete weights | Press `s`, enter a non-selected model number, then press `x` to preview the exact paths. Type `DELETE 28` for model 28, for example. Deletion is permanent. |
 | List storage without changing anything | Run `./HostLLM.sh --storage`. |
 
-Storage changes require an **inactive, rental-free worker**. HostLLM never stops a service to make room. It protects selected and approved models from deletion, keeps shared dependencies and checks the full SHA-256 of every file it publishes or deletes. Downloads preserve 128 GiB free plus 1 GiB for staging. **LOW SPACE** shows the transfer size; select the row to see the shortfall.
+While Hive runs you can preview, not delete. Changes require an **inactive, rental-free worker**. HostLLM never stops a service to make room. Approval alone does not prevent removing unused weights. The selected model, shared dependencies and approval records stay. **[28]** can free 184.7 GiB, but HostLLM cannot download or rebuild it automatically. **[24]** removes the weights used by all Unsloth versions.
+
+HostLLM checks the full SHA-256 of every file it publishes or deletes. Downloads preserve 128 GiB free plus 1 GiB for staging. **LOW SPACE** shows the transfer size; select the row to see the shortfall.
 
 Downloading does not build a runtime, grant permission or switch models. **NEEDS SETUP** means a local dependency or preparation step is missing. **LOCKED** means the required approval is unavailable. See [storage safety and preparation](hive-llm-miner/README.md#managing-model-files) before changing files.
 

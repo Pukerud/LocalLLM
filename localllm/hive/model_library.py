@@ -1,10 +1,12 @@
 """The HostLLM disk catalogue. Metadata only: no imports of launchers to fetch or build data."""
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import shutil
 import stat
 
+from localllm.core.engine_safety import SafetyError
 from localllm.hive import hive_profile_switch as switch, switch_status as status
 from localllm.models.sc117 import iq3_s_sc117_abliterated_assets as sc, ple_q8_assets as ple
 from localllm.models.unsloth import unsloth_v31_assets as unsloth
@@ -46,10 +48,11 @@ class Model:
     title: str
     assets: tuple
     setup: tuple = ()  # non-empty local files; these are never downloaded or removed
-    approvals: tuple = ()
+    approvals: tuple = ()  # retained receipts, never deletion targets
     guidance: str = ''
-    manual: str = ''
+    manual: str = ''  # no automatic download; deletion is a separate per-file decision
     download_locks: tuple = ()
+    interlocks: tuple = ()  # commissioning or conflicting authority, not ordinary receipts
 
 
 def catalog(glimmer_case=None):
@@ -62,8 +65,10 @@ def catalog(glimmer_case=None):
     def remote(repo, revision, name):
         return f'https://huggingface.co/{repo}/resolve/{revision}/{name}'
 
-    def local(folder, pins):
-        return tuple(Asset(folder / name, *pin) for name, pin in pins.items())
+    def local(folder, pins, removable):
+        return tuple(Asset(folder / name, *pin, removable=name in removable) for name, pin in pins.items())
+
+    guard = status.hy41_guard
 
     # The projector, runtime MTP and original-Qwen PLE table are shared. The tiny
     # dense.txt Git blob has no SHA-256 pin here; leave it to the SC117 preparer.
@@ -92,24 +97,31 @@ def catalog(glimmer_case=None):
               (uq / 'downloaded.json', uq / 'prepared.json', uq / 'native-pack/native_experts.txt',
                uq / 'native-pack/dense.bin', uq / unsloth.VECTOR_NAME, *support),
               (switch.v3159.APPROVAL, switch.v3159_tuned.APPROVAL, switch.v3166.APPROVAL),
-              'Shared across Unsloth releases. Requires data receipt, pack, vector, vision, MTP and .66 approval.',
+              'Deleting these files affects Unsloth .59, .59 tuned and .66. Shared SC117 vision and MTP stay.',
               download_locks=(uq / 'prepare.lock',)),
         Model(25, q.HIVE_PROFILE, 'Qwen4 Heretic Q8_0',
               tuple(Asset(q4.FOLDER / name, *pin, remote(q4.PUBLISHER, q4.REVISION, name), True)
                     for name, pin in q4.ASSETS.items()),
               (q.MANIFEST, q.TRUNK, q.PACK / 'dense.bin', q.MTP / 'dense.bin'),
-              (q.APPROVAL, q.TRIAL_APPROVAL),
+              (q.APPROVAL,),
               'Publisher files only. The derived trunk, pack, runtime and approval are separate.',
               download_locks=(q.DATA / 'prepare.lock', q4.FOLDER / 'fetch-attachments.lock',
-                              q4.FOLDER / 'fetch-model.lock')),
-        Model(26, nano.PROFILE, 'NemoChonk Nano 95B Heretic', local(nano.WEIGHTS, nano.ASSETS),
+                              q4.FOLDER / 'fetch-model.lock'), interlocks=(q.TRIAL_APPROVAL,)),
+        Model(26, nano.PROFILE, 'NemoChonk Nano 95B Heretic',
+              local(nano.WEIGHTS, nano.ASSETS, (nano.STEM + '00001-of-00002.gguf', nano.STEM + '00002-of-00002.gguf',
+                                               'mmproj-NemoChonk-Nano-95B-A7B-Heretic-BF16.gguf')),
+              approvals=(nano.APPROVAL,), interlocks=(nano.TRIAL_APPROVAL,),
               manual='RETIRED', guidance='Retired on the reference host. No automatic restoration.'),
         Model(27, glimmer.PROFILE, 'Muse Glimmer 1.5 30B Uncensored',
-              local(glimmer.WEIGHTS, glimmer.assets(glimmer_case or 'q8-p7')),
-              manual='RETIRED', guidance='Retired local conversion. Do not substitute a stock GGUF.'),
-        Model(28, hy.PROFILE, 'Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA', local(hy.A.WEIGHTS, hy.A.PINS),
-              manual='OFFLINE BUILD', guidance='Protected merged trunk, BF16 Engram and Q8 vision.\n'
-              '  Requires reviewed offline intake: docs/profiles/HY41_GSQ_GCSA_20261229.md.'),
+              local(glimmer.WEIGHTS, glimmer.assets(glimmer_case or 'q8-p7'), ('glimmer-Q4_K_M.gguf', 'glimmer-Q8_0.gguf')),
+              approvals=(glimmer.APPROVAL,), interlocks=(glimmer.TRIAL_APPROVAL,),
+              manual='RETIRED', guidance='Retired local conversion. Shared projector and draft stay.'),
+        Model(28, hy.PROFILE, 'Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA',
+              local(hy.A.WEIGHTS, hy.A.PINS, (hy.A.FIRST, hy.A.ENGRAM, hy.A.VISION)),
+              approvals=(hy.APPROVAL, guard.STRATA_APPROVAL),
+              interlocks=(hy.TRIAL_APPROVAL, guard.TRIAL_RECORD, *guard.OTHER_RECORDS),
+              manual='OFFLINE BUILD', guidance='Merged trunk, BF16 Engram and Q8 vision. Original backbone and adapter stay.\n'
+              '  Restoring requires offline intake, a new merge and approval review. No automatic download.'),
     )
 
 
@@ -130,6 +142,37 @@ def metadata(path):
 
 def identity(st):
     return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_uid, st.st_mode
+
+
+def deletion_records(model):
+    """Remember ordinary receipts for the preview; never grant, revoke or delete them."""
+    records = []
+    for path in (*model.interlocks, *model.approvals):
+        try:
+            st = path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            raise SafetyError('Cannot inspect approval state.') from exc
+        if path in model.interlocks:
+            raise SafetyError('Commissioning or conflicting approval present.')
+        if (not stat.S_ISREG(st.st_mode) or st.st_uid != 0 or st.st_nlink != 1 or st.st_mode & 0o022):
+            raise SafetyError('Untrusted approval record.')
+        # Normal and temporary Qwen4 commissioning use the same filename. Check
+        # the phase here so the owner preview and privileged recheck agree.
+        if path == switch.q4h.APPROVAL:
+            try:
+                if path.resolve(strict=True) != path or st.st_size >= 65536:
+                    raise SafetyError('Untrusted Qwen4 approval record.')
+                grant = json.loads(path.read_bytes(), object_pairs_hook=status._unique_fields)
+            except (OSError, ValueError, RecursionError, SafetyError) as exc:
+                raise SafetyError('Cannot verify Qwen4 approval phase.') from exc
+            if not isinstance(grant, dict) or grant.get('phase') != 'normal-hive':
+                raise SafetyError('Qwen4 approval is not a normal serving receipt.')
+        records.append((path, identity(st)))
+    if model.key == switch.hy41.PROFILE and len(records) > 1:
+        raise SafetyError('Conflicting HY4.1 approvals.')
+    return tuple(records)
 
 
 @dataclass(frozen=True)
@@ -159,6 +202,10 @@ class Inventory:
     @property
     def deletable(self):
         return tuple((a, stamp) for a, stamp in self.present if a.removable and stamp[5] == 1000)
+
+    @property
+    def delete_size(self):
+        return sum(a.length for a, _ in self.deletable)
 
 
 def scan(model):

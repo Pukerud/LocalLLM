@@ -28,10 +28,11 @@ class Catalog(unittest.TestCase):
                 self.assertNotIn('..', a.path.parts)
                 self.assertRegex(a.sha256, '^[0-9a-f]{64}$')
                 if m.manual:
-                    self.assertFalse(a.removable or a.source)
+                    self.assertFalse(a.source)  # no automatic restoration, independent of deletion
                 else:
                     self.assertRegex(a.source, r'^https://huggingface\.co/[^/]+/[^/]+/resolve/[a-f0-9]{40}/')
-        swift, sc, uq, qwen, _, glimmer, hy = rows
+        swift, sc, uq, qwen, nano, glimmer, hy = rows
+        self.assertEqual({a.path.name for a in nano.assets if a.removable}, set(lib.switch.nano95.ASSETS))
         self.assertEqual([a.path.name for a in swift.assets if a.removable], [lib.status.swift.MODEL])
         self.assertEqual({a.path for a in sc.assets if a.removable},
                          {lib.sc.shard1_path(lib.STRATA), lib.sc.shard2_path(lib.STRATA)})
@@ -41,9 +42,37 @@ class Catalog(unittest.TestCase):
         self.assertEqual(len(uq.approvals), 3)
         self.assertEqual(len(qwen.assets), 3)
         self.assertIn(lib.switch.q4h.TRUNK, qwen.setup)
-        self.assertEqual(sum(a.length for a in hy.assets), 198353767200)
+        self.assertEqual(sum(a.length for a in hy.assets if a.removable), 198353767200)
+        self.assertEqual({a.path.name for a in hy.assets if a.removable}, set(lib.switch.hy41.A.PINS))
+        self.assertIn(lib.status.hy41_guard.STRATA_APPROVAL, hy.approvals)
+        self.assertIn(lib.status.hy41_guard.TRIAL_RECORD, hy.interlocks)
+        self.assertIn(lib.switch.q4h.TRIAL_APPROVAL, qwen.interlocks)
+        self.assertEqual([a.path.name for a in glimmer.assets if a.removable], ['glimmer-Q8_0.gguf'])
+        for m in rows:
+            shared = {p for other in rows if other != m for p in (*other.setup, *(a.path for a in other.assets))}
+            self.assertFalse(shared.intersection(a.path for a in m.assets if a.removable))
         self.assertEqual({a.path.name for a in glimmer.assets}, set(lib.switch.glimmer.assets('q8-p7')))
         self.assertEqual({a.path.name for a in lib.catalog('q4')[-2].assets}, set(lib.switch.glimmer.assets('q4')))
+
+    def test_operator_storage_listing_with_qwen_selected(self):
+        rows = []
+        for model in lib.catalog():
+            paths = {a.path: a for a in model.assets
+                     if model.number in (24, 25, 28) or (model.number == 18 and not a.removable)}
+            def meta(path):
+                if path in paths:
+                    return os.stat_result((0o100600, 2, 1, 1, 1000, 1000, paths[path].length, 1, 1, 1))
+            with patch.object(lib, 'metadata', side_effect=meta):
+                rows.append(lib.scan(model))
+        with patch.object(lib, 'deletion_records', return_value=('receipt',)), redirect_stdout(io.StringIO()) as out:
+            ui.summary(rows, ui.menu.QWEN4, 222 * lib.GIB)
+            self.assertEqual(ui.delete_column(rows[-1], None), 'review')
+        listing = out.getvalue()
+        for number, label in ((24, '137.9 GiB'), (25, 'selected'), (28, '184.7 GiB'), (12, '-'),
+                              (18, 'shared'), (26, '-'), (27, '-')):
+            line, = [line for line in listing.splitlines() if f'[{number}]' in line]
+            self.assertTrue(line.endswith(label), line)
+        self.assertNotIn('protected', listing)
 
     def test_missing_setup_is_not_a_second_download(self):
         for m in lib.catalog():
@@ -108,6 +137,7 @@ class Operations(unittest.TestCase):
         self.base = Path(tmp.name)
         self.start(patch.object(lib, 'SHARE', self.base))
         self.start(patch.object(lib, 'FLOOR', 1024))
+        self.start(patch.object(ui.menu.H, 'RUN', self.base / 'RUN'))
         self.start(patch.object(files, 'check_owner'))
         self.guard = Mock()
         self.start(patch.object(files, 'worker_guard', side_effect=lambda *args: nullcontext(self.guard)))
@@ -133,7 +163,7 @@ class Operations(unittest.TestCase):
         return lib.scan(self.model)
 
     def run_action(self, action='download', item=None):
-        files.execute(item or self.scan(), action, self.selected)
+        files.execute(item or self.scan(), action, self.selected, reviewed=() if action == 'delete' else None)
 
     def test_confirmed_download_and_delete_real_files_keep_shared_and_unrelated_data(self):
         other = self.asset.path.with_name('other.gguf')
@@ -181,6 +211,130 @@ class Operations(unittest.TestCase):
         self.assertIn(f'Need {2 * len(self.payload)} B more free', self.out.getvalue())
         self.assertIn('[s] Storage / delete', self.out.getvalue())
         files.worker_guard.assert_not_called()
+
+    def approved_model(self, number):
+        source, = [m for m in lib.catalog() if m.number == number]
+        assets = tuple(replace(self.asset, path=self.base / 'weights' / a.path.name, source=a.source,
+                               removable=a.removable) for a in source.assets)
+        receipts = tuple(self.base / f'approval{i}' for i in range(len(source.approvals)))
+        self.model = replace(source, assets=assets, setup=(), approvals=receipts, interlocks=(self.base / 'trial',))
+        for a in assets:
+            self.write(a.path)
+        for path in (receipts[-1:] if number == 28 else receipts):
+            self.write(path, b'retained')
+        real = Path.lstat
+        def owner(path):
+            info = real(path)
+            if path not in receipts:
+                return info
+            fields = list(info)
+            fields[4] = 0  # root receipt, unprivileged fixture files
+            return os.stat_result(fields)
+        self.start(patch.object(Path, 'lstat', owner))
+        self.selected = ui.menu.QWEN4 if number != 25 else ui.menu.NATIVE66
+
+    def choose(self, *answers, manage=True):
+        with patch.object(sys.stdin, 'isatty', return_value=True), patch.object(self.out, 'isatty', return_value=True), \
+                patch('builtins.input', side_effect=answers) as prompt:
+            ui.choose(self.scan(), self.selected, 20000, manage=manage)
+            return [call.args[0] for call in prompt.call_args_list]
+
+    def test_hy41_explicit_removal_keeps_original_adapter_and_all_receipts(self):
+        self.approved_model(28)
+        extras = [self.base / 'weights' / name for name in ('original.gguf', 'adapter.safetensors', 'merge.json')]
+        for path in extras:
+            self.write(path)
+        self.assertEqual(self.choose(manage=False), [])
+        for answer in ('y', 'DELETE 25', 'delete 28', 'DELETE 28 '):
+            self.choose('x', answer)
+        files.worker_guard.assert_not_called()
+        self.assertTrue(all(a.path.exists() for a in self.model.assets))
+        prompts = self.choose('x', 'DELETE 28')
+        self.assertIn('[x] Delete', prompts[0])
+        self.assertNotIn('[g]', prompts[0])
+        self.assertIn('DELETE 28', prompts[1])
+        self.assertIn('cannot re-download', self.out.getvalue())
+        self.assertIn('Approval records stay', self.out.getvalue())
+        for a in self.model.assets:
+            self.assertIn(str(a.path), self.out.getvalue())
+            self.assertFalse(a.path.exists())
+        self.assertEqual([p.read_bytes() for p in extras], [self.payload] * len(extras))
+        self.assertFalse(self.model.approvals[0].exists())
+        self.assertEqual(self.model.approvals[1].read_bytes(), b'retained')
+        self.assertEqual(self.scan().group, 'UNAVAILABLE')
+        self.assertEqual(ui.route(self.scan(), self.selected, None), 'inspect')
+        self.assertEqual(self.choose(), [])
+        with self.assertRaises(SafetyError):
+            self.run_action('download')
+        files.response.assert_not_called()
+
+    def test_approved_unsloth_can_be_removed_without_revoking_other_releases(self):
+        self.approved_model(24)
+        with self.assertRaisesRegex(SafetyError, 'review changed'):
+            self.run_action('delete')
+        self.choose('x', 'DELETE 24')
+        self.assertEqual(len(self.scan().missing), 5)
+        self.assertTrue(all(p.read_bytes() == b'retained' for p in self.model.approvals))
+        self.assertIn('.59 tuned', self.out.getvalue())
+        files.response.assert_not_called()
+
+    def test_live_worker_can_preview_but_never_confirm_or_queue(self):
+        self.approved_model(28)
+        ui.menu.H.RUN.touch()
+        prompts = self.choose('x')
+        self.assertEqual(len(prompts), 1)
+        self.assertIn('Nothing changed or queued', self.out.getvalue())
+        self.assertIn(str(self.model.assets[0].path), self.out.getvalue())
+        self.assertTrue(all(a.path.exists() for a in self.model.assets))
+        files.worker_guard.assert_not_called()
+
+    def test_approved_qwen_cannot_delete_selected_or_during_commissioning(self):
+        self.approved_model(25)
+        self.selected = self.model.key
+        self.assertEqual(self.choose(), [])
+        self.selected = ui.menu.NATIVE66
+        self.write(self.model.interlocks[0])
+        self.assertEqual(self.choose(), [])
+        self.assertIn('Commissioning', self.out.getvalue())
+        files.worker_guard.assert_not_called()
+        self.model.interlocks[0].unlink()
+        self.choose('x', 'DELETE 25')
+        self.assertFalse(self.scan().present)
+        self.assertTrue(self.model.approvals[0].is_file())
+
+    def test_qwen_commissioning_at_ordinary_path_is_not_a_retained_receipt(self):
+        self.approved_model(25)
+        receipt, = self.model.approvals
+        with patch.object(lib.switch.q4h, 'APPROVAL', receipt):
+            for value in (b'[]', b'{', b'{"phase":"hive-commissioning"}',
+                          b'{"phase":"qualification","phase":"normal-hive"}'):
+                self.write(receipt, value)
+                self.assertEqual(self.choose(), [])
+            files.worker_guard.assert_not_called()
+            self.write(receipt, b'{"phase":"normal-hive"}')
+            self.assertEqual(ui.removal_block(self.scan(), self.selected), '')
+
+    def test_hy41_conflicting_approvals_or_trial_refuse_deletion(self):
+        self.approved_model(28)
+        for other in (self.model.approvals[0], self.model.interlocks[0]):
+            self.write(other)
+            self.assertEqual(self.choose(), [])
+            other.unlink()
+        files.worker_guard.assert_not_called()
+        self.assertTrue(all(a.path.exists() for a in self.model.assets))
+
+    def test_receipt_changes_after_preview_or_during_hash_abort_deletion(self):
+        self.approved_model(28)
+        records = lib.deletion_records(self.model)
+        self.model.approvals[1].unlink()
+        with self.assertRaisesRegex(SafetyError, 'review changed'):
+            files.execute(self.scan(), 'delete', self.selected, reviewed=records)
+        files.worker_guard.assert_not_called()
+        self.write(self.model.approvals[1], b'retained')
+        self.guard.ask.side_effect = lambda *_: self.model.approvals[1].unlink()
+        with self.assertRaisesRegex(SafetyError, 'Approval changed'):
+            self.choose('x', 'DELETE 28')
+        self.assertTrue(all(a.path.exists() for a in self.model.assets))
 
     def test_selected_protected_no_network_or_guard(self):
         self.write(self.asset.path)
@@ -313,7 +467,25 @@ class Operations(unittest.TestCase):
 
 
 class Inspection(unittest.TestCase):
-    def test_selection_and_approval_block_before_expensive_checks(self):
+    def test_guard_supports_reviewed_offline_build_only_for_inactive_delete(self):
+        hy = lib.catalog()[-1]
+        current = Mock()
+        current.lstat.return_value.st_uid = 0
+        selected = ui.menu.QWEN4
+        with patch.object(admin.package, 'trusted_layout'), patch.object(admin.switch, 'CURRENT', current), \
+                patch.object(admin.os, 'readlink', return_value='profiles/' + selected), \
+                patch.object(admin, 'hardware'), patch.object(admin.switch, 'package_current', return_value=True), \
+                patch.object(admin.package, 'active_snapshot', return_value={}), patch.object(admin, 'inactive_markers'), \
+                patch.object(admin, 'idle') as idle, patch.object(lib, 'deletion_records', return_value=('approval',)):
+            with self.assertRaises(SafetyError):
+                admin.baseline(hy, 'download', selected)
+            idle.assert_not_called()
+            self.assertEqual(admin.baseline(hy, 'delete', selected)[-1], ('approval',))
+            idle.side_effect = SafetyError('rental')
+            with self.assertRaisesRegex(SafetyError, 'rental'):
+                admin.baseline(hy, 'delete', selected)
+
+    def test_selection_and_unknown_profiles_block_before_expensive_checks(self):
         model = lib.catalog()[0]
         current = Mock()
         current.lstat.return_value.st_uid = 0
@@ -355,6 +527,13 @@ class Inspection(unittest.TestCase):
             admin.lifecycle.STOP.symlink_to(Path(d) / 'missing')
             with self.assertRaises(SafetyError):
                 admin.inactive_markers()
+
+    def test_pending_model_handoff_blocks_storage_even_without_run(self):
+        with patch.object(admin.safety, 'docker_empty'), patch.object(admin.lifecycle, 'service_state', return_value='active'), \
+                patch.object(admin, 'absent', side_effect=lambda p: p.name != 'hostllm-hy41-to-qwen4.pending'), \
+                patch.object(admin.lifecycle, 'gpu_jobs', side_effect=AssertionError):
+            with self.assertRaisesRegex(SafetyError, 'switch in progress'):
+                admin.idle()
 
     def test_changed_lock_blocks_commit(self):
         locked = Path(__file__)

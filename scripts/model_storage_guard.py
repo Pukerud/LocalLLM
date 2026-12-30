@@ -49,7 +49,8 @@ def inactive_markers():
 def idle():
     safety.docker_empty()
     need(lifecycle.service_state() == 'active', 'OctaSpace admission must stay active.')
-    need(absent(lifecycle.ROOT / 'pause.json') and absent(switch.JOURNAL), 'Lease or switch in progress.')
+    need(absent(lifecycle.ROOT / 'pause.json') and absent(switch.JOURNAL) and
+         absent(Path('/run/hostllm-hy41-to-qwen4.pending')), 'Lease or switch in progress.')
     inactive_markers()
     need(not lifecycle.gpu_jobs(), 'GPU work present.')
     need(not safety.command_output(['ss', '-Htan', '( sport = :8080 or sport = :18080 )']).strip(),
@@ -66,21 +67,24 @@ def idle():
 
 
 def baseline(model, action, selected):
-    need(selected in status.CHOICES and action in ('download', 'delete') and not model.manual,
-         'Unrecognized selection or protected model.')
+    need(selected in status.CHOICES and model.key in status.CHOICES and action in ('download', 'delete'),
+         'Unrecognized selection or storage action.')
+    need(action != 'download' or not model.manual, 'No automatic download for this model.')
     package.trusted_layout()
     need(switch.CURRENT.lstat().st_uid == 0 and os.readlink(switch.CURRENT) == 'profiles/' + selected,
          'Hive selection changed.')
+    records = ()
     if action == 'delete':
-        need(selected != model.key and all(absent(path) for path in model.approvals),
-             'Selected or approved model protected.')
+        need(selected != model.key and any(a.removable for a in model.assets),
+             'Selected model or no dedicated files.')
+        records = library.deletion_records(model)
     idle()
     hardware()
     need(switch.package_current(selected), 'Hive package or flight sheet needs review.')
     stop = inactive_markers()
     active = package.active_snapshot()
     need(stop == inactive_markers(), 'Hive state changed during the package check.')
-    return (active, status.stamp(switch.CURRENT.lstat()), stop, Path('/proc/sys/kernel/random/boot_id').read_bytes())
+    return (active, status.stamp(switch.CURRENT.lstat()), stop, Path('/proc/sys/kernel/random/boot_id').read_bytes(), records)
 
 
 @contextmanager
