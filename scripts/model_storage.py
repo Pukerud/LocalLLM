@@ -128,7 +128,9 @@ def choose(item, selected, free, *, manage):
         print('  Requires inactive Hive, no clients or rentals and an administrator safety check.')
     print('  No automatic stop, switch, setup, approval or launch.')
     if manage:
-        labels = {'g': 'Download' if item.remaining else 'Verify', 'x': 'Delete preview' if preview_only else 'Delete'}
+        labels = {'g': 'Download' if item.remaining else 'Verify', 'x': 'Delete'}
+        if preview_only:
+            labels = {'g': 'Preview download', 'x': 'Preview files (no deletion)'}
         prompt = '  '.join(f'[{key}] {labels[key]}' for key in options)
         action = options.get(input(f'  {prompt}  [Enter] Back: ').strip().lower())
         if not action:
@@ -138,15 +140,17 @@ def choose(item, selected, free, *, manage):
     records = None
     if action == 'delete':
         records = lib.deletion_records(item.model)
-        print(f'\n  Permanent deletion preview ({lib.size(item.delete_size)}). Only these files:')
+        print(f'\n  Files eligible for removal during maintenance ({lib.size(item.delete_size)}):')
         for asset, _ in item.deletable:
             print(f'    {asset.path}  ({lib.size(asset.length)})')
-        print('  This model will no longer be usable until its files are restored and verified.')
+        print('  Deletion is permanent. Using this model again requires restoring its files.')
         if records:
             print('  Approval records stay on disk. Restored files may require new approval.')
         if item.model.manual:
             print('  HostLLM cannot re-download this build.')
     if preview_only or os.path.lexists(menu.H.RUN):
+        if action == 'delete':
+            print(f'\n  [{item.model.number}] NOT DELETED. Hive RUN blocked deletion. No files were removed.')
         print('  Return during inactive maintenance. Nothing changed or queued.')
         return
     if action == 'delete':
@@ -159,6 +163,13 @@ def choose(item, selected, free, *, manage):
         print('  Cancelled. Nothing changed.')
         return
     storage.execute(item, action, selected, reviewed=records)
+    if action == 'delete':
+        fresh = lib.scan(item.model)
+        missing = {asset for asset, _ in fresh.missing}
+        if fresh.invalid or any(asset not in missing for asset, _ in item.deletable):
+            raise SafetyError('Cannot confirm removal of every listed file. Inspect storage before retrying.')
+        method = f' / {item.model.manual}' if item.model.manual else ''
+        print(f'  [{item.model.number}] {fresh.group}{method}. Listed files on disk: {lib.size(fresh.downloaded)}.')
     print(f'  Completed. {lib.size(lib.free_space())} free. Hive selection unchanged.')
     if action == 'download':
         print('  ' + item.model.guidance)

@@ -261,7 +261,8 @@ class Operations(unittest.TestCase):
         self.assertEqual([p.read_bytes() for p in extras], [self.payload] * len(extras))
         self.assertFalse(self.model.approvals[0].exists())
         self.assertEqual(self.model.approvals[1].read_bytes(), b'retained')
-        self.assertEqual(self.scan().group, 'UNAVAILABLE')
+        self.assertEqual(self.scan().group, 'NEEDS DOWNLOAD')
+        self.assertIn('[28] NEEDS DOWNLOAD / OFFLINE BUILD', self.out.getvalue())
         self.assertEqual(ui.route(self.scan(), self.selected, None), 'inspect')
         self.assertEqual(self.choose(), [])
         with self.assertRaises(SafetyError):
@@ -283,10 +284,27 @@ class Operations(unittest.TestCase):
         ui.menu.H.RUN.touch()
         prompts = self.choose('x')
         self.assertEqual(len(prompts), 1)
+        self.assertIn('[x] Preview files (no deletion)', prompts[0])
+        self.assertIn('[28] NOT DELETED', self.out.getvalue())
         self.assertIn('Nothing changed or queued', self.out.getvalue())
+        self.assertNotIn('Completed.', self.out.getvalue())
+        self.assertEqual(self.scan().group, 'ON DISK')
         self.assertIn(str(self.model.assets[0].path), self.out.getvalue())
         self.assertTrue(all(a.path.exists() for a in self.model.assets))
         files.worker_guard.assert_not_called()
+
+    def test_delete_readback_catches_one_reappearing_file(self):
+        self.approved_model(28)
+        execute = files.execute
+        def restore_one(*args, **kwargs):
+            execute(*args, **kwargs)
+            self.write(self.model.assets[-1].path)
+        with patch.object(files, 'execute', side_effect=restore_one), self.assertRaisesRegex(SafetyError, 'Cannot confirm'):
+            self.choose('x', 'DELETE 28')
+        self.assertNotIn('Completed.', self.out.getvalue())
+        self.assertEqual(len(self.scan().present), 1)
+        self.assertEqual(self.scan().group, 'NEEDS DOWNLOAD')
+        self.assertEqual(ui.route(self.scan(), self.selected, None), 'inspect')
 
     def test_approved_qwen_cannot_delete_selected_or_during_commissioning(self):
         self.approved_model(25)

@@ -195,9 +195,25 @@ class Menu(unittest.TestCase):
     def test_approvals_cannot_hide_missing_and_no_fake_download_for_a_merged_model(self):
         text = M.render_menu({**DATA, 'inventory': fixture_inventory(set()), 'hy41_case': M.Hy41.CASE})
         self.assertNotIn('ON DISK', text)
-        self.assertIn('NEEDS DOWNLOAD (4)', text)
+        self.assertIn('NEEDS DOWNLOAD (5)', text)
         self.assertIn('MISSING / OFFLINE BUILD', text)
         self.assertNotIn('Q4 KV', text)
+
+    def test_missing_hy41_changes_section_despite_retained_strata_approval(self):
+        data = dict(DATA, inventory=fixture_inventory({24, 25}), selected=M.QWEN4,
+                    qwen4_case='quad-4-cuda74-overlap', hy41_strata=True)
+        for width, height in ((80, 24), (92, 32)):
+            text = M.render_menu(data, width=width, height=height, unicode=False)
+            disk, missing = text.split('NEEDS DOWNLOAD (3)')
+            missing, retired = missing.split('UNAVAILABLE (2)')
+            self.assertIn('ON DISK (2)', disk)
+            self.assertNotIn('[28]', disk)
+            self.assertNotIn('2x1M / Strata', text)
+            self.assertIn('enter number for options', missing)
+            self.assertRegex(missing, r'\[28\].*MISSING / OFFLINE BUILD')
+            self.assertIn('[26]', retired)
+            self.assertIn('[27]', retired)
+            self.assertNotIn('[28]', retired)
 
     def test_strata_route_is_not_the_legacy_llama_permission(self):
         metrics = json.dumps({'engine': {'model': M.HY41}, 'live': {'running': 1, 'queued': 0}})

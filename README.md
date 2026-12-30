@@ -16,7 +16,7 @@ On a [prepared worker](hive-llm-miner/README.md#install-or-refresh-the-package),
 ./HostLLM.sh
 ```
 
-1. Pick a number under **ON DISK** to use an existing model, or under **NEEDS DOWNLOAD** to preview a download. Press `r` to refresh, `d` for details or `q` to exit without stopping the miner.
+1. Pick a number under **ON DISK** to use an existing model, or under **NEEDS DOWNLOAD** to see how to restore missing files. Press `r` to refresh, `d` for details or `q` to exit without stopping the miner.
 2. To switch models, let requests finish, close clients and confirm with `y`. Selecting the same profile checks readiness without restarting it.
 3. Wait for **API READY**. **SELECTED** only identifies the Hive profile. Verification and loading can take several minutes. If Hive is stopped, choosing a profile does not start it.
 
@@ -36,7 +36,9 @@ Use key-free access only on a **trusted, firewalled LAN**. Never expose the endp
 | Delete weights | Press `s`, enter a non-selected model number, then press `x` to preview the exact paths. Type `DELETE 28` for model 28, for example. Deletion is permanent. |
 | List storage without changing anything | Run `./HostLLM.sh --storage`. |
 
-While Hive runs you can preview, not delete. Changes require an **inactive, rental-free worker**. HostLLM never stops a service to make room. Approval alone does not prevent removing unused weights. The selected model, shared dependencies and approval records stay. **[28]** can free 184.7 GiB, but HostLLM cannot download or rebuild it automatically. **[24]** removes the weights used by all Unsloth versions.
+While Hive runs, `x` only previews files. **NOT DELETED** means nothing was removed or queued. After a confirmed deletion HostLLM rescans the files. Missing **[28]** appears under **NEEDS DOWNLOAD** as **MISSING / OFFLINE BUILD**, not as a one-click download.
+
+Changes require an **inactive, rental-free worker**. HostLLM never stops a service to make room. Approval alone does not prevent removing unused weights. The selected model, shared dependencies and approval records stay. **[28]** can free 184.7 GiB, but HostLLM cannot download or rebuild it automatically. **[24]** removes the weights used by all Unsloth versions.
 
 HostLLM checks the full SHA-256 of every file it publishes or deletes. Downloads preserve 128 GiB free plus 1 GiB for staging. **LOW SPACE** shows the transfer size; select the row to see the shortfall.
 

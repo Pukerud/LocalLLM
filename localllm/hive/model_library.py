@@ -188,7 +188,9 @@ class Inventory:
         if self.invalid:
             return 'CHECK FILES'
         if self.missing:
-            return 'UNAVAILABLE' if self.model.manual else 'NEEDS DOWNLOAD'
+            # An offline build still needs its inputs restored. Only retired
+            # profiles belong under UNAVAILABLE; neither gets a download URL.
+            return 'UNAVAILABLE' if self.model.manual == 'RETIRED' else 'NEEDS DOWNLOAD'
         return 'ON DISK'
 
     @property

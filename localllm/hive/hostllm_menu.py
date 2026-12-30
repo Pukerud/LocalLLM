@@ -369,10 +369,12 @@ def model_rows(p, data, *, compact):
     for item in items:
         if group != item.group:
             group = item.group
-            count = sum(i.group == group for i in items)
+            rows = [i for i in items if i.group == group]
             hint = {'ON DISK': 'select to switch', 'CHECK FILES': 'review in storage',
                     'NEEDS DOWNLOAD': 'enter number to download', 'UNAVAILABLE': 'manual review'}[group]
-            p.columns(p.ink(f'{group} ({count})', 'ok' if group == 'ON DISK' else 'warn'),
+            if group == 'NEEDS DOWNLOAD' and any(row.model.manual for row in rows):
+                hint = 'enter number for options'
+            p.columns(p.ink(f'{group} ({len(rows)})', 'ok' if group == 'ON DISK' else 'warn'),
                       p.ink(hint if p.width >= 50 else '', 'muted'))
         note, tone = model_note(item, data)
         suffix = ''
