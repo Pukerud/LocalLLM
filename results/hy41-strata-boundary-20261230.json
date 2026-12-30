@@ -1,0 +1,131 @@
+{
+  "runtime_inventory_sha256": "d412d005ccf03717a6cd0d4d2e56b4946897ac390d717ea91b0a8c14e181092e",
+  "controller": "369dabae29454c5cd97b10f3d3b013826a4ddbb2",
+  "seal_sha256": "ba828198f0b61450bc46a1765e3d09babfed216508bf578741b28d731c2706d8",
+  "offline_controller": "ed07224ce5911ea30648ea68af0eeff707c99278",
+  "offline_seal_sha256": "79d0fd082cb0415b4b72457624c185b5c41ca438807dc26b19e515883547c50b",
+  "audit_s": 220.412,
+  "ready": {
+    "ram_mib": 109324,
+    "vram_free_mib": [
+      6958,
+      5184,
+      5264,
+      5261
+    ],
+    "temp_c": [
+      62,
+      61,
+      59,
+      63
+    ],
+    "disk_bytes": 237618925568,
+    "grant_to_loopback_s": 64.759
+  },
+  "carry_edges": {
+    "passed": false,
+    "edge_step": 4,
+    "edge_check": 12,
+    "setup": true,
+    "cache_enabled": true,
+    "prompt_tokens": 2691,
+    "read": 2691,
+    "cached": 0,
+    "output_cap": 768,
+    "observed_output_tokens": null,
+    "at_cap": null,
+    "answer_checked": false,
+    "parity_checked_for_this_step": false
+  },
+  "resident_edge_started": false,
+  "clean_success": false,
+  "independent_empty": true,
+  "state_utc_20261230_112119": {
+    "admission_active": true,
+    "normal_run_consumed": true,
+    "release_count": 4,
+    "authority_present": false,
+    "lan_serving": false,
+    "api_listeners": 0,
+    "gpu_jobs": 0,
+    "pending_retry": false
+  },
+  "earlier_pairs": [
+    {
+      "sampled": false,
+      "combined": false,
+      "shorter_ttft_slot": 0,
+      "over_100ms_each_run": 2,
+      "worst_sse_ms_by_run": [
+        194.032,
+        196.454,
+        196.612
+      ]
+    },
+    {
+      "sampled": false,
+      "combined": true,
+      "shorter_ttft_slot": 1,
+      "over_100ms_each_run": 1,
+      "worst_sse_ms_by_run": [
+        131.829,
+        131.827,
+        140.312
+      ]
+    },
+    {
+      "sampled": true,
+      "combined": false,
+      "shorter_ttft_slot": 1,
+      "over_100ms_each_run": 1,
+      "worst_sse_ms_by_run": [
+        137.19,
+        145.519,
+        145.238
+      ]
+    },
+    {
+      "sampled": true,
+      "combined": true,
+      "shorter_ttft_slot": 0,
+      "over_100ms_each_run": 2,
+      "worst_sse_ms_by_run": [
+        199.04,
+        198.978,
+        198.999
+      ]
+    }
+  ],
+  "offline_only": {
+    "installed": false,
+    "failures_rejected": 212,
+    "malformed_refusals_rejected": 10,
+    "python_tests": 732,
+    "skips": 6,
+    "shell_suites": 8,
+    "synthetic_at_cap": {
+      "emissions": 768,
+      "normal_eos_passed": true,
+      "no_stop_checks": [
+        12,
+        23
+      ],
+      "alternate_eot_checks": [
+        12,
+        25
+      ]
+    },
+    "synthetic_faults": {
+      "early_length_checks": [
+        12,
+        24
+      ],
+      "finish_mismatch_checks": [
+        12,
+        25
+      ]
+    },
+    "cpu_scheduler_traces": 8,
+    "forward_calls_per_trace": 258
+  }
+}
