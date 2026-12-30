@@ -1,0 +1,28 @@
+--- a/gsq_dual.inc
++++ b/gsq_dual.inc
+@@ -15,2 +15,3 @@
+     int prompt = 0, count = 0, limit = 0;
++    bool fresh_pair_read = false;
+     bool ignore_eos = false, keep_text = false, cold = false, greedy921 = false;
+@@ -137,3 +138,4 @@
+     std::fflush(stdout);
++    int first = 0;
+     for (;;) {
+         const bool idle = !slots[0].sampler && !slots[1].sampler;
+@@ -206,3 +208,11 @@
+             q.prompt = static_cast<int>(q.history.size());
++            // If one of two fresh two-tile reads is one tile ahead, run the
++            // lagging tile before the first emission. This moves a whole tile
++            // from the leader's stream to its initial wait. Keep that order
++            // through paired decode; recompute it at every new admission.
++            q.fresh_pair_read = !image && !resume && q.prompt > chunk && q.prompt <= 2 * chunk;
++            const auto& leader = slots[0];
++            first = b == 1 && q.fresh_pair_read && leader.sampler && leader.fresh_pair_read &&
++                    !leader.count && leader.kv->len == chunk ? 1 : 0;
+             q.sampler = std::make_unique<Sampler>(config);
+             q.start = began;
+@@ -234,3 +244,3 @@
+-        for (int b : {0, 1}) {
++        for (int b : {first, 1 - first}) {
+             auto& q = slots[b];
+             if (!q.sampler || !width[b]) continue;

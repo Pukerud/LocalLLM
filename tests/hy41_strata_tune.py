@@ -23,7 +23,7 @@ def variant(native, dest, files, change):
         sp.run(args + options, cwd=dest, check=True, timeout=10)
 
 
-def observe(exe, chunk, short, *, both=False, skew=0, join_stride=None):
+def observe(exe, chunk, short, *, both=False, skew=0, join_stride=None, replay=False):
     joining = join_stride is not None
     require(not joining or (not both and chunk == 32 and join_stride in (1, 4)), 'unexpected mid-stream fixture')
     admitted_at = None
@@ -64,7 +64,17 @@ def observe(exe, chunk, short, *, both=False, skew=0, join_stride=None):
                     done.add(slot)
             require(got == caps, 'incomplete output')
         trace.seek(0)
-        steps = [tuple(map(int, s.split())) for s in trace][8:]  # two passes x two slots x two primer phases
+        steps = [tuple(map(int, s.split())) for s in trace]
+    prime = [(b, phase * chunk, 1 if phase else chunk, 1) for _ in range(2) for phase in (0, 1) for b in (0, 1)]
+    if replay:
+        require(chunk == 32, 'wrong replay geometry')
+        tails = [(0, 2048, 1, 1), (1, 2048, 32, 1)]
+        for b, pos, size, emit in tails:
+            prime.extend((b, at, 32, 0) for at in range(0, pos, 32))
+            prime.extend([(b, pos, size, emit), (b, pos+size, 32, 0), (b, pos+size+32, 32, 0)])
+        prime.extend(tails)
+    require(steps[:len(prime)] == prime, 'unexpected pre-READY calls')
+    steps = steps[len(prime):]
     seen, emitted, reads = [0, 0], [0, 0], [0, 0]
     interruptions = []
     between = longest = 0
