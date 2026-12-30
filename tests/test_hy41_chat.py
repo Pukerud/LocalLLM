@@ -89,6 +89,13 @@ class ChatTests(unittest.TestCase):
                 connection.assert_called_once()
                 self.assertEqual(len(c._request('two')['messages']), 1)
 
+    def test_live_scorer_rejects_partial_prefix(self):
+        # Synthetic turn checkpoints have their own fixture, not the live rule.
+        pair = dict(setup=dict(total=14361, output=7), warm=dict(cached=14336))
+        with patch.object(doc, '_triplet', return_value=pair):
+            with self.assertRaises(ValueError):
+                doc.dialogue('high_exact', None)
+
     def test_pair_same_new_question_and_retained_misses(self):
         pairs = []
         for i, mode in enumerate(doc.MODES + doc.EXACT):

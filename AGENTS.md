@@ -1,6 +1,6 @@
 # LocalLLM maintenance rules
 
-**Normal review · 30 December 2026.** The source switch is not a launch permission. Only the exact reviewed `199b3749` host build can receive separate normal Strata authority after all real tests pass. Require an unconsumed genuine Hive RUN, a fresh complete audit and independent ownership, admission, hardware and client checks. No miner commands or marker manipulation. The trial controller at `0befb8b` cannot serve the LAN. Preserve all three releases. Never pull into a serving checkout, switch by editing a flag or replay an attempt. Earlier observations below are historical.
+**Normal service · 30 December 2026.** [Tuned HY4 on the LAN](docs/profiles/HY41_STRATA_RECOVERY_20261230.md) was verified under stock Hive. Worker controller `50c0fee` (126 files), runtime `199b3749`. The boot-bound approval is installed; do not reissue it. One attempt per genuine RUN, full verification every time. Do not pull into a serving checkout, force a restart, edit markers, create a pause lease or replay an attempt. Preserve all three releases. The trial controller at `0befb8b` cannot serve the LAN.
 
 Use the [repository layout](docs/repository-layout.md), [HiveOS operating guide](hive-llm-miner/README.md), and [current profile documentation](docs/README.md). The [former maintenance journal](archive/reports/operator-notes-2026-12-04.md) is preserved as history, not live operating authority.
 
@@ -12,7 +12,13 @@ Use the [repository layout](docs/repository-layout.md), [HiveOS operating guide]
 - Do not change driver, clock, GPU limits, flight sheet, wallet, or cloud settings for a repository task. No reset, reboot, hardware-failure retry, admission stop, or stale configuration restore. Operator/HiveOS owns power settings. Hold on faults or missing inventory instead of bypassing a gate.
 - Serve without a required key only on the trusted, firewalled LAN. Preserve Host/Origin checks, deliberately configured optional authentication, client-side tool validation, and existing token-fitting behavior. For any runtime upgrade, use an isolated, version-pinned build and verify real key-free LAN text, vision if supported, and verified lifecycle behavior; a CPU fixture or readiness is not inference.
 
-## Reference worker snapshot · 30 December 2026, 01:11 UTC
+## Reference worker snapshot · 30 December 2026, 03:20 UTC
+
+**Verified live and idle on both slots.** Fresh full approval at 01:50:26; LAN confirmed at 01:55:08. OctaSpace independently cycled Hive at 02:44:51 / 02:45:02. New stock service confirmed at 02:49:21, existing approval, empty Docker. Leave admission active and Hive free to stop or restart. No miner commands. The [normal-only exception](localllm/models/hy41/audio.py) was for one exact GPU-visible audio runner that is now gone. Another instance, restart, extra container or unverified inventory is not exempt. Keep independent GPU ownership and all resource checks. Switching, commissioning, publication and other profiles still require empty Docker.
+
+The [client](scripts/hy41_chat.py) is for a separate trusted-LAN machine. No worker update. [Prompt checkpoints](scripts/hy41-followup/README.md) and [fixed-width decode](scripts/hy41-decode/README.md) are offline experiments, not qualified runtime changes. Never infer a decode speedup from a cache hit or mock trace.
+
+## Historical snapshot · 30 December 2026, 01:11 UTC
 
 **HOLD — active Docker workload, chat offline.** A new genuine RUN began at 00:56:19 UTC. Independent unused-RUN and source checks passed. The fresh audit stopped at 01:02:04 when Docker work appeared, before any grant or launch. No retry or automatic action. Leave admission and workloads alone. Recheck everything before a new normal decision; never reuse the partial audit. The [follow-up experiment](scripts/hy41-followup/README.md) is CPU-tested only, outside the 125-file controller seal and **not** a deployment candidate. The exact installed `199b3749` is still the only reviewed normal runtime.
 

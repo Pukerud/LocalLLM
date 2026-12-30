@@ -26,6 +26,15 @@ def ledger(a, b, salt):
 
 
 def dialogue(mode, call):
+    """Real benchmark: accept only a miss or a complete committed-prefix hit."""
+    pair = _triplet(mode, call)
+    initial, warm = pair['setup'], pair['warm']
+    require(warm['cached'] in (0, initial['total'] + initial['output'] - 1))
+    return pair
+
+
+def _triplet(mode, call):
+    """Common checks. The CPU fixture validates its own exact synthetic rewind offset."""
     require(mode in MODES + EXACT)
     high, exact = mode != 'off', mode == 'high_exact'
     session = Chat(effort='high' if high else 'off', preserve=high, exact_history=exact)
@@ -45,8 +54,7 @@ def dialogue(mode, call):
     require(response['content'].strip() == control['content'].strip() == b)
     require(cold['cold'] == 1 and cold['cached'] == 0 and warm['cold'] == initial['cold'] == 0 and
             initial['total'] < warm['total'] == cold['total'] and
-            (not warm['cached'] or (warm['slot'] == initial['slot'] and
-                                    warm['cached'] == initial['total'] + initial['output'] - 1)))
+            (not warm['cached'] or warm['slot'] == initial['slot']))
     for row in (initial, warm, cold):
         require(12_000 <= row['total'] <= 16_000 and row['slot'] in (0, 1) and
                 row['greedy921'] == 1 and row['ignore_eos'] == row['overlap'] == 0 and

@@ -1,0 +1,865 @@
+{
+  "schema": 1,
+  "date_utc": "2026-12-30",
+  "model": "hy4.1-flash-gsq-rco-q3_k_s-gcsa",
+  "controller": "50c0fee8b770cd7c77bd13744567444de7763912",
+  "controller_files": 126,
+  "controller_sha256": "37aa8e17af281242e64e7f6fa2caa02c7c04aa2104e5b9d1a28a53848cc4525e",
+  "inventory_sha256": "199b374985e5bd2ea91ed61ec635853c0a68548499561b0d956d37d8484c7b22",
+  "context_limits": [
+    1048576,
+    1048576
+  ],
+  "chunk": 32,
+  "expert_slots": 20992,
+  "normal": {
+    "pregrant_audit_s": 202.447,
+    "grant_utc": "01:50:26",
+    "octaspace_stop_utc": "02:44:51",
+    "octaspace_start_utc": "02:45:02",
+    "runs": [
+      {
+        "docker": "only_reviewed_audio",
+        "ready": {
+          "utc": "01:55:08",
+          "since_claim_s": 279.11,
+          "ram_mib": 108240,
+          "vram_free_mib": [
+            6974,
+            5184,
+            5264,
+            5261
+          ],
+          "temp_c": [
+            61,
+            61,
+            56,
+            65
+          ],
+          "disk_bytes": 237876396032
+        },
+        "smoke": {
+          "off": {
+            "input": 37,
+            "output": 2,
+            "slot": 0,
+            "high": false,
+            "ttft_s": 0.3791,
+            "wall_s": 0.4018,
+            "gap_ms": 22.614,
+            "overlap_steps": 0
+          },
+          "high": {
+            "input": 34,
+            "output": 80,
+            "slot": 1,
+            "high": true,
+            "ttft_s": 0.2042,
+            "wall_s": 2.0385,
+            "gap_ms": 29.07,
+            "overlap_steps": 0
+          },
+          "concurrent_vision_then_text": {
+            "peak": 2,
+            "pending": 0,
+            "rows": [
+              {
+                "input": 75,
+                "output": 3,
+                "slot": 1,
+                "high": false,
+                "ttft_s": 2.1369,
+                "wall_s": 2.232,
+                "gap_ms": 47.419,
+                "overlap_steps": 2
+              },
+              {
+                "input": 44,
+                "output": 239,
+                "slot": 0,
+                "high": false,
+                "ttft_s": 0.3191,
+                "wall_s": 6.461,
+                "gap_ms": 207.338,
+                "overlap_steps": 2
+              }
+            ]
+          },
+          "filtered_telemetry": true,
+          "foreign_host_and_origin_rejected": true
+        },
+        "browser": {
+          "polls": 16,
+          "failures": 0,
+          "monitor_rows": 4,
+          "cards": 4,
+          "about": true,
+          "active_and_idle": true,
+          "management_disabled": true
+        },
+        "client_sha256": "02ef7eaec8a2620944ea084d5ab98e582be2db1817b1f8c9ad9d086cd29e888a",
+        "scorer_sha256": "a3af1a3c381f62de4dee8c7c8bd8e22a586c04410171b46ad75f2baee0268b52"
+      },
+      {
+        "docker": "empty",
+        "ready": {
+          "utc": "02:49:21",
+          "since_claim_s": 257.33,
+          "ram_mib": 109302,
+          "vram_free_mib": [
+            6974,
+            5184,
+            5264,
+            5261
+          ],
+          "temp_c": [
+            59,
+            58,
+            57,
+            59
+          ],
+          "disk_bytes": 237876383744
+        },
+        "smoke": {
+          "off": {
+            "input": 37,
+            "output": 2,
+            "slot": 0,
+            "high": false,
+            "ttft_s": 0.389,
+            "wall_s": 0.4116,
+            "gap_ms": 23.017,
+            "overlap_steps": 0
+          },
+          "high": {
+            "input": 34,
+            "output": 80,
+            "slot": 1,
+            "high": true,
+            "ttft_s": 0.2027,
+            "wall_s": 2.031,
+            "gap_ms": 29.107,
+            "overlap_steps": 0
+          },
+          "concurrent_vision_then_text": {
+            "peak": 2,
+            "pending": 0,
+            "rows": [
+              {
+                "input": 75,
+                "output": 3,
+                "slot": 1,
+                "high": false,
+                "ttft_s": 1.6557,
+                "wall_s": 1.7484,
+                "gap_ms": 46.98,
+                "overlap_steps": 2
+              },
+              {
+                "input": 44,
+                "output": 239,
+                "slot": 0,
+                "high": false,
+                "ttft_s": 0.3016,
+                "wall_s": 6.3147,
+                "gap_ms": 209.07,
+                "overlap_steps": 2
+              }
+            ]
+          },
+          "filtered_telemetry": true,
+          "foreign_host_and_origin_rejected": true
+        },
+        "browser": null,
+        "client_sha256": "8ca6cdb35bdea98280a4021e2053afdafd22bf4fd229f4c4d14c996fe657eb07",
+        "scorer_sha256": "d1304c45ed7d771d474c6d458b11a8bf3ac08185eaa5e7935f164c58b05f142c"
+      }
+    ],
+    "observed_idle": {
+      "utc": "03:20:11",
+      "since_claim_s": 2107.66,
+      "ram_mib": 108626,
+      "vram_free_mib": [
+        6972,
+        5184,
+        5264,
+        5261
+      ],
+      "temp_c": [
+        53,
+        55,
+        51,
+        56
+      ],
+      "disk_bytes": 237876379648
+    }
+  },
+  "method": {
+    "temperature": 0,
+    "seed": 921,
+    "max_tokens": 768,
+    "rows_per_document": 1100,
+    "order": [
+      "setup",
+      "warm",
+      "cold"
+    ],
+    "run_numbering": "1-based in normal.runs; null browser means not repeated",
+    "warm": "new question, cache eligible; misses retained",
+    "cold": "same follow-up, cache_prompt false",
+    "high": "High with server preservation requested",
+    "high_exact": "High with explicit streamed history and preservation requested; separate series",
+    "ttft_s": "first nonempty model delta, including reasoning",
+    "visible_s": "first nonempty content",
+    "wall_s": "request through complete stream",
+    "interval_ms": "native elapsed across output minus one decode intervals",
+    "median_paired_ratio": "median(cold / warm) within mode",
+    "both_turns_wall_ratio": "median((setup + cold) / (setup + warm)) within mode"
+  },
+  "observations": [
+    {
+      "mode": "off",
+      "run": 1,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 76.577,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 89619.6,
+        "read": 14364,
+        "reasoning": 0,
+        "slot": 1,
+        "total": 14364,
+        "ttft_s": 89.68092817702563,
+        "visible_s": 89.68092817702563,
+        "wall_s": 89.7576114750118
+      },
+      "warm": {
+        "cached": 14367,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 76.205,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 154.4,
+        "read": 22,
+        "reasoning": 0,
+        "slot": 1,
+        "total": 14389,
+        "ttft_s": 0.16051756998058408,
+        "visible_s": 0.16051756998058408,
+        "wall_s": 0.23747855599503964
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 67.813,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 80667.3,
+        "read": 14389,
+        "reasoning": 0,
+        "slot": 0,
+        "total": 14389,
+        "ttft_s": 80.7331493209931,
+        "visible_s": 80.7331493209931,
+        "wall_s": 80.80177525398904
+      },
+      "guards": {
+        "samples": 101,
+        "peak_c": 71,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 107467,
+        "stock_idle_before_utc": "02:18:38",
+        "stock_idle_after_utc": "02:21:34"
+      }
+    },
+    {
+      "mode": "high",
+      "run": 1,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 6089.097,
+        "output": 258,
+        "overlap": 0,
+        "prompt_ms": 80377.6,
+        "read": 14361,
+        "reasoning": 254,
+        "slot": 1,
+        "total": 14361,
+        "ttft_s": 80.45220348800649,
+        "visible_s": 86.4806632840191,
+        "wall_s": 86.55100602001767
+      },
+      "warm": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3610.647,
+        "output": 153,
+        "overlap": 0,
+        "prompt_ms": 81860.7,
+        "read": 14638,
+        "reasoning": 149,
+        "slot": 0,
+        "total": 14638,
+        "ttft_s": 81.91972641900065,
+        "visible_s": 85.46368026200798,
+        "wall_s": 85.53552252799273
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3469.019,
+        "output": 153,
+        "overlap": 0,
+        "prompt_ms": 81843.0,
+        "read": 14638,
+        "reasoning": 149,
+        "slot": 1,
+        "total": 14638,
+        "ttft_s": 81.90049567600363,
+        "visible_s": 85.30494746100157,
+        "wall_s": 85.374026659003
+      },
+      "guards": {
+        "samples": 150,
+        "peak_c": 68,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 107450,
+        "stock_idle_before_utc": "02:21:44",
+        "stock_idle_after_utc": "02:26:07"
+      }
+    },
+    {
+      "mode": "high",
+      "run": 1,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 5443.661,
+        "output": 234,
+        "overlap": 0,
+        "prompt_ms": 80578.3,
+        "read": 14361,
+        "reasoning": 230,
+        "slot": 0,
+        "total": 14361,
+        "ttft_s": 80.66304507901077,
+        "visible_s": 86.02606593898963,
+        "wall_s": 86.10314631299116
+      },
+      "warm": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3739.038,
+        "output": 160,
+        "overlap": 0,
+        "prompt_ms": 81777.6,
+        "read": 14614,
+        "reasoning": 156,
+        "slot": 1,
+        "total": 14614,
+        "ttft_s": 81.84028987199417,
+        "visible_s": 85.51505818599253,
+        "wall_s": 85.58553533800296
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3622.03,
+        "output": 160,
+        "overlap": 0,
+        "prompt_ms": 81762.9,
+        "read": 14614,
+        "reasoning": 156,
+        "slot": 0,
+        "total": 14614,
+        "ttft_s": 81.8122918829904,
+        "visible_s": 85.37196572398534,
+        "wall_s": 85.44023625997943
+      },
+      "guards": {
+        "samples": 149,
+        "peak_c": 68,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 107444,
+        "stock_idle_before_utc": "02:26:21",
+        "stock_idle_after_utc": "02:30:45"
+      }
+    },
+    {
+      "mode": "off",
+      "run": 1,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 76.605,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 80743.3,
+        "read": 14364,
+        "reasoning": 0,
+        "slot": 1,
+        "total": 14364,
+        "ttft_s": 80.81784724601312,
+        "visible_s": 80.81784724601312,
+        "wall_s": 80.89481520501431
+      },
+      "warm": {
+        "cached": 14367,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 76.083,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 150.2,
+        "read": 22,
+        "reasoning": 0,
+        "slot": 1,
+        "total": 14389,
+        "ttft_s": 0.1559958129946608,
+        "visible_s": 0.1559958129946608,
+        "wall_s": 0.23221610399195924
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 68.032,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 80807.3,
+        "read": 14389,
+        "reasoning": 0,
+        "slot": 0,
+        "total": 14389,
+        "ttft_s": 80.87593928998103,
+        "visible_s": 80.87593928998103,
+        "wall_s": 80.94427146299859
+      },
+      "guards": {
+        "samples": 96,
+        "peak_c": 69,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 107460,
+        "stock_idle_before_utc": "02:31:01",
+        "stock_idle_after_utc": "02:33:49"
+      }
+    },
+    {
+      "mode": "off",
+      "run": 1,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 76.091,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 80789.9,
+        "read": 14364,
+        "reasoning": 0,
+        "slot": 1,
+        "total": 14364,
+        "ttft_s": 80.85223043599399,
+        "visible_s": 80.85223043599399,
+        "wall_s": 80.92917151100119
+      },
+      "warm": {
+        "cached": 14367,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 75.764,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 150.7,
+        "read": 22,
+        "reasoning": 0,
+        "slot": 1,
+        "total": 14389,
+        "ttft_s": 0.1570035829790868,
+        "visible_s": 0.1570035829790868,
+        "wall_s": 0.2333574379736092
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 67.69,
+        "output": 4,
+        "overlap": 0,
+        "prompt_ms": 80837.5,
+        "read": 14389,
+        "reasoning": 0,
+        "slot": 0,
+        "total": 14389,
+        "ttft_s": 80.89820608499576,
+        "visible_s": 80.89820608499576,
+        "wall_s": 80.96597448701505
+      },
+      "guards": {
+        "samples": 96,
+        "peak_c": 69,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 107447,
+        "stock_idle_before_utc": "02:34:05",
+        "stock_idle_after_utc": "02:36:54"
+      }
+    },
+    {
+      "mode": "high",
+      "run": 1,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 5072.412,
+        "output": 219,
+        "overlap": 0,
+        "prompt_ms": 80541.7,
+        "read": 14361,
+        "reasoning": 215,
+        "slot": 1,
+        "total": 14361,
+        "ttft_s": 80.61296487197978,
+        "visible_s": 85.61944640000002,
+        "wall_s": 85.69132784099202
+      },
+      "warm": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3203.611,
+        "output": 138,
+        "overlap": 0,
+        "prompt_ms": 81728.8,
+        "read": 14597,
+        "reasoning": 134,
+        "slot": 0,
+        "total": 14597,
+        "ttft_s": 81.78035691098194,
+        "visible_s": 84.90770876497845,
+        "wall_s": 84.98624767098227
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3134.676,
+        "output": 138,
+        "overlap": 0,
+        "prompt_ms": 81719.7,
+        "read": 14597,
+        "reasoning": 134,
+        "slot": 1,
+        "total": 14597,
+        "ttft_s": 81.781966362003,
+        "visible_s": 84.84765199499088,
+        "wall_s": 84.91750875199796
+      },
+      "guards": {
+        "samples": 148,
+        "peak_c": 69,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 107452,
+        "stock_idle_before_utc": "02:37:07",
+        "stock_idle_after_utc": "02:41:30"
+      }
+    },
+    {
+      "mode": "high_exact",
+      "run": 2,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 5496.909,
+        "output": 235,
+        "overlap": 0,
+        "prompt_ms": 85963.3,
+        "read": 14361,
+        "reasoning": 231,
+        "slot": 1,
+        "total": 14361,
+        "ttft_s": 86.01259612801368,
+        "visible_s": 91.4249690810102,
+        "wall_s": 91.4963828130276
+      },
+      "warm": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 1989.6,
+        "output": 86,
+        "overlap": 0,
+        "prompt_ms": 81757.6,
+        "read": 14615,
+        "reasoning": 82,
+        "slot": 0,
+        "total": 14615,
+        "ttft_s": 81.89382579299854,
+        "visible_s": 83.81098298900179,
+        "wall_s": 83.88226884798496
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 1929.882,
+        "output": 86,
+        "overlap": 0,
+        "prompt_ms": 81710.2,
+        "read": 14615,
+        "reasoning": 82,
+        "slot": 1,
+        "total": 14615,
+        "ttft_s": 81.81544430399663,
+        "visible_s": 83.68036247600685,
+        "wall_s": 83.7492304359912
+      },
+      "guards": {
+        "samples": 150,
+        "peak_c": 68,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 108923,
+        "stock_idle_before_utc": "02:50:54",
+        "stock_idle_after_utc": "02:55:17"
+      }
+    },
+    {
+      "mode": "high_exact",
+      "run": 2,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 5034.065,
+        "output": 218,
+        "overlap": 0,
+        "prompt_ms": 80480.9,
+        "read": 14361,
+        "reasoning": 214,
+        "slot": 0,
+        "total": 14361,
+        "ttft_s": 80.57393526099622,
+        "visible_s": 85.5443726759986,
+        "wall_s": 85.6160117140098
+      },
+      "warm": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3266.739,
+        "output": 141,
+        "overlap": 0,
+        "prompt_ms": 81639.8,
+        "read": 14597,
+        "reasoning": 137,
+        "slot": 1,
+        "total": 14597,
+        "ttft_s": 81.72288965500775,
+        "visible_s": 84.92265977998613,
+        "wall_s": 84.99354629500885
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3195.776,
+        "output": 141,
+        "overlap": 0,
+        "prompt_ms": 81636.2,
+        "read": 14597,
+        "reasoning": 137,
+        "slot": 0,
+        "total": 14597,
+        "ttft_s": 81.72669856299763,
+        "visible_s": 84.85461930200108,
+        "wall_s": 84.92316370501067
+      },
+      "guards": {
+        "samples": 149,
+        "peak_c": 68,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 108842,
+        "stock_idle_before_utc": "02:55:35",
+        "stock_idle_after_utc": "02:59:55"
+      }
+    },
+    {
+      "mode": "high_exact",
+      "run": 2,
+      "correct": 3,
+      "setup": {
+        "cached": 0,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 4585.968,
+        "output": 199,
+        "overlap": 0,
+        "prompt_ms": 80508.1,
+        "read": 14361,
+        "reasoning": 195,
+        "slot": 1,
+        "total": 14361,
+        "ttft_s": 80.60557935899124,
+        "visible_s": 85.1274395409855,
+        "wall_s": 85.20002354797907
+      },
+      "warm": {
+        "cached": 14559,
+        "cold": 0,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3048.665,
+        "output": 132,
+        "overlap": 0,
+        "prompt_ms": 145.4,
+        "read": 21,
+        "reasoning": 128,
+        "slot": 1,
+        "total": 14580,
+        "ttft_s": 0.1528271299903281,
+        "visible_s": 3.1288472739979625,
+        "wall_s": 3.2076196580019314
+      },
+      "cold": {
+        "cached": 0,
+        "cold": 1,
+        "greedy921": 1,
+        "ignore_eos": 0,
+        "interval_ms": 3145.578,
+        "output": 138,
+        "overlap": 0,
+        "prompt_ms": 81610.1,
+        "read": 14580,
+        "reasoning": 134,
+        "slot": 0,
+        "total": 14580,
+        "ttft_s": 81.68589270897792,
+        "visible_s": 84.76869646899286,
+        "wall_s": 84.83719209299306
+      },
+      "guards": {
+        "samples": 103,
+        "peak_c": 68,
+        "min_vram_free_mib": 5183,
+        "min_available_ram_mib": 108725,
+        "stock_idle_before_utc": "03:00:06",
+        "stock_idle_after_utc": "03:03:05"
+      }
+    }
+  ],
+  "summary": {
+    "off": {
+      "hits": 3,
+      "ttft_s": {
+        "setup": 80.85223043599399,
+        "cold": 80.87593928998103,
+        "warm": 0.1570035829790868,
+        "median_paired_ratio": 515.2634388972612
+      },
+      "visible_s": {
+        "setup": 80.85223043599399,
+        "cold": 80.87593928998103,
+        "warm": 0.1570035829790868,
+        "median_paired_ratio": 515.2634388972612
+      },
+      "wall_s": {
+        "setup": 80.92917151100119,
+        "cold": 80.94427146299859,
+        "warm": 0.2333574379736092,
+        "median_paired_ratio": 346.9611904814092
+      },
+      "both_turns_wall_ratio": 1.9947030741217584
+    },
+    "high": {
+      "hits": 0,
+      "ttft_s": {
+        "setup": 80.61296487197978,
+        "cold": 81.8122918829904,
+        "warm": 81.84028987199417,
+        "median_paired_ratio": 0.9997652489352972
+      },
+      "visible_s": {
+        "setup": 86.02606593898963,
+        "cold": 85.30494746100157,
+        "warm": 85.46368026200798,
+        "median_paired_ratio": 0.9983266986535171
+      },
+      "wall_s": {
+        "setup": 86.10314631299116,
+        "cold": 85.374026659003,
+        "warm": 85.53552252799273,
+        "median_paired_ratio": 0.9983022939863647
+      },
+      "both_turns_wall_ratio": 0.9991537061346951
+    },
+    "high_exact": {
+      "hits": 1,
+      "ttft_s": {
+        "setup": 80.60557935899124,
+        "cold": 81.72669856299763,
+        "warm": 81.72288965500775,
+        "median_paired_ratio": 1.0000466076029122
+      },
+      "visible_s": {
+        "setup": 85.5443726759986,
+        "cold": 84.76869646899286,
+        "warm": 83.81098298900179,
+        "median_paired_ratio": 0.9991987947838501
+      },
+      "wall_s": {
+        "setup": 85.6160117140098,
+        "cold": 84.83719209299306,
+        "warm": 83.88226884798496,
+        "median_paired_ratio": 0.9991719066556666
+      },
+      "both_turns_wall_ratio": 0.9995874639684931
+    }
+  }
+}

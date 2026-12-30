@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <immintrin.h>
 #include <vector>
 
@@ -52,6 +53,24 @@ int main() {
                     }
                 }
             }
+#ifdef GSQ_WIDTH_SCREEN
+            if (cols == 1) {
+                std::vector<float> proposed(rows * 2, NAN);
+                for (blockIdx.x = 0; blockIdx.x <= rows / 8; ++blockIdx.x) {
+                    for (threadIdx.x = 255; threadIdx.x >= 0; --threadIdx.x) {
+                        call = 0;
+                        switch (pairs) {
+                        case 768: gsq_width_mv<768>(w.data(), x.data(), proposed.data(), rows); break;
+                        case 4096: gsq_width_mv<4096>(w.data(), x.data(), proposed.data(), rows); break;
+                        case 8192: gsq_width_mv<8192>(w.data(), x.data(), proposed.data(), rows); break;
+                        default: return 6;
+                        }
+                    }
+                }
+                if (std::memcmp(y.data(), proposed.data(), rows * sizeof(float))) return 7;
+                for (int i = rows; i < 2 * rows; ++i) if (!std::isnan(proposed[i])) return 8;
+            }
+#endif
             for (int i = 0; i < cols * rows; ++i) {
                 double ref = 0, scale = 0;
                 for (int k = 0; k < pairs; ++k) {
@@ -72,6 +91,9 @@ int main() {
         }
     }
     if (fgetc(stdin) != EOF || checked != 55296 || total <= 0 || std::sqrt(error / total) > 2e-6) return 5;
+#ifdef GSQ_WIDTH_SCREEN
+    std::printf("WIDTH_HOST_OK: %d T=1 outputs bit-identical\n", 96 * rows);
+#endif
     std::printf("HOST_WARP_OK: %d results, L2_rel %.9g, max_abs %.9g; no CUDA execution\n",
                 checked, std::sqrt(error / total), worst);
 }

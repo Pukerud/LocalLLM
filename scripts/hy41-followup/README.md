@@ -10,6 +10,20 @@
 
 The tokenization, chat template, slot selection, native admission parser and streaming HTTP handler are real. Answers, image projection, model forward, indexer and device storage are synthetic. The test sends only the visible assistant text back in the conversation. With High, the next prompt includes the entire preceding prompt but not the hidden reply tokens. The full committed prefix therefore no longer matches. With Off, the existing exact reuse already works. Applications that retain reasoning, change a system message, disable caching or use images can behave differently.
 
+## Why returning the same text can still miss
+
+The [LAN measurements](../../docs/profiles/HY41_STRATA_RECOVERY_20261230.md) had only one High hit in six eligible requests. A separate [CPU fixture](../../tests/hy41_document_fixture.py) traced every prompt and decode call for five synthetic dialogues, each with and without the checkpoint. The cache-disabled follow-up remained a full read. These fixtures test two ways to break exact token identity, **not** the private content or cause of any individual real miss.
+
+| Scripted history | Control: cached / read / prompt calls | Checkpoint: cached / read / prompt calls |
+|---|---:|---:|
+| Off | 14,367 / 22 / 1 | 14,367 / 22 / 1 |
+| High, server preservation with trailing newline | 0 / 14,387 / 450 | 14,336 / 51 / 2 |
+| High, explicit streamed history with trailing newline | 14,367 / 21 / 1 | 14,367 / 21 / 1 |
+| High, explicit history, canonical token | 14,366 / 21 / 1 | 14,366 / 21 / 1 |
+| High, explicit history, same text from two tokens | 0 / 14,387 / 450 | 14,336 / 51 / 2 |
+
+The server can strip whitespace when retaining reasoning. Independently, two different token sequences can decode to the very same text. Re-encoding the text selects the canonical sequence, not necessarily what the model committed. In the last two tests the rendered follow-up was identical but the previous committed lengths were 14,366 and 14,367. Sending text back untrimmed is not a token-level guarantee. On either mismatch the experimental path restored at 14,336, before the end of the prior prompt. It did not reuse an unverified answer suffix. The [live scorer](../../tests/hy41_document.py) still rejects partial hits.
+
 ## What changes
 
 - [The patch](turn.patch) is an optional overlay for a private source copy of tuned `199b3749`. It is not part of any build, selector, permission or runtime seal. The Python router prefers a **free** matching slot. Only the native scheduler can authorize reuse. The old exact path wins. No reply lookup, copied history between slots, queue, disk cache or change to context limits.
@@ -28,6 +42,20 @@ for arm in control checkpoint; do
   ionice -c3 nice -n 15 python3 -BS tests/hy41_strata_followup.py "$TREE" "$PACKAGE" "$GCSA_HEADER" "$arm" --suite || exit 1
 done
 ionice -c3 nice -n 15 python3 -BS tests/hy41_strata_followup.py "$TREE" "$PACKAGE" "$GCSA_HEADER" protocol
+```
+
+For the five document cases, use the same environment and a separate interpreter for each arm. The script uses private socket pairs, not the LAN:
+
+```sh
+fixture() {
+  ionice -c3 nice -n 15 python3 -BS tests/hy41_document_fixture.py "$TREE" "$PACKAGE" "$GCSA_HEADER" "$@"
+}
+for mode in off high high_exact; do
+  fixture "$mode" && fixture "$mode" --checkpoint || exit 1
+done
+for bpe in canonical split; do
+  fixture high_exact --bpe "$bpe" && fixture high_exact --bpe "$bpe" --checkpoint || exit 1
+done
 ```
 
 [The test](../../tests/hy41_strata_followup.py) authenticates the control inputs, stages copies and checks forward and reverse patch application. A first exploratory Off request exhausted the old fixture's scripted response on exact reuse. The [fixture overlay](../../tests/hy41_strata_turn_mock.patch) starts another script for a new multi-token read after scripted EOS in **both** arms. It records only slot, input offset, length and whether logits were requested. The trace must match every declared prompt and decode interval. The [ring substitute](../../tests/hy41_strata_turn_mock.inc) checks every synthetic predecessor byte and tag, not floating-point results.
