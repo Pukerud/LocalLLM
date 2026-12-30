@@ -1,0 +1,10 @@
+--- a/sampler.hpp
++++ b/sampler.hpp
+@@ -49,5 +49,7 @@ public:
+     /// caller must report rather than paper over, because it means the pass produced nonsense.
+     std::int64_t pick(const float* logits, std::int64_t n_vocab, const std::vector<std::int32_t>& history);
++    std::int64_t pick_draw(const float* logits, std::int64_t n_vocab,
++                           const std::vector<std::int32_t>& history);
+     std::uint64_t seed() const { return seed_; }
+
+ private:
