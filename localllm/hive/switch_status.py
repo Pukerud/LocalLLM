@@ -116,8 +116,14 @@ def stamp(info):
     return info.st_dev, info.st_ino, info.st_ctime_ns
 
 
-def checkpoint(profile):
-    E.docker_empty()
+def checkpoint(profile, *, hy41_normal=False):
+    if hy41_normal:
+        from localllm.models.hy41 import audio, profile as hy41
+        if profile != hy41.PROFILE:
+            raise E.SafetyError('Wrong profile for normal HY4 guard')
+        audio.docker_clear()
+    else:
+        E.docker_empty()
     if H.service_state() != 'active':
         raise E.SafetyError('OctaSpace admission is not active')
     if H.read_lease() is not None or JOURNAL.exists() or JOURNAL.is_symlink():

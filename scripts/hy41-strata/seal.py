@@ -102,7 +102,7 @@ def check_payload(pin, payload, deps, cuda):
         need(lib.name == saved['abi']['versions'][name] and c.sha(lib) == digest, 'unverified CUDA dependency')
 
 
-def audit(pin):
+def audit(pin, *, normal=False):
     c.offline()
     need(sys.flags.isolated and sys.flags.no_site and sys.version_info[:3] == (3, 10, 12) and
          sys.executable == str(PYTHON) and os.getgid() == os.getegid() == 1000, 'wrong preflight interpreter')
@@ -110,4 +110,5 @@ def audit(pin):
     host_review.compare(ASYNC, PAYLOAD)
     # No executable or CUDA probe. Only after explicit operator go-ahead,
     # before taking the service down, reuse the production full-file checks.
-    A.verify(full=True)
+    need(not normal or (not fixed.TRIAL_ONLY and pin == host_review.PIN), 'wrong normal audit release')
+    A.verify(full=True, normal_strata=normal)

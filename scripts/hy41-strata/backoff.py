@@ -14,7 +14,7 @@ import time
 import commission as m
 from commission import E, H, L, Q, S, STATE, ENDPOINT, llama, need, seal
 from localllm.hive import install_retained_profiles as installed
-from localllm.models.hy41 import supervisor as entry
+from localllm.models.hy41 import audio, supervisor as entry
 
 TOOLS = {'miner': 'a10ed02ae90286c7783fafd51d654837c8fc1a7da245b37630ce0cb077a82eba',
          'miner-run': '174451099ade8d3a3b8aa05b15ee5c1640bfe68e0141791382d2d440ef71afc4'}
@@ -74,12 +74,24 @@ def exclusive(*, normal=False):
          'conflicting permission, stop, receipt or lease')
 
 
-def running(*, normal=False):
-    """Stock facts also required before add-only publication. Not a release proof."""
-    Q.health_gate()
+def normal_health():
+    # Keep the shared Qwen, switching and qualification gates strictly Docker-empty.
+    need(not entry.TRIAL_ONLY, 'trial-only controller')
+    Q.A.hardware()
+    audio.docker_clear()
+    need(not Q.STOP_REQUESTED, 'explicit cancellation')
+
+
+def running(*, normal=False, pregrant=False):
+    """Only a normal service or its separate pre-grant review can use the audio policy."""
+    need(not (normal and pregrant), 'conflicting approval states')
+    if normal or pregrant:
+        normal_health()
+    else:
+        Q.health_gate()
     m.package.trusted_layout()
     exclusive(normal=normal)
-    mark = m.W.checkpoint(llama.PROFILE)
+    mark = m.W.checkpoint(llama.PROFILE, hy41_normal=normal or pregrant)
     need(mark and H.RUN.lstat().st_uid == 0 and S.package_current(llama.PROFILE) and
          S.CUR_MINER.is_file() and not S.CUR_MINER.is_symlink() and S.CUR_MINER.read_text().strip() == 'custom',
          'stock state changed')
@@ -96,26 +108,26 @@ def running(*, normal=False):
                 model=seal.model_stamp(), policies=m.inventory(m.policy_hashes()))
 
 
-def snapshot():
+def snapshot(*, pregrant=False):
     """Every commissioning check includes the installed candidate, never the predecessor."""
-    return dict(running(), release=m.inventory(seal.release_stamp()))
+    return dict(running(pregrant=pregrant), release=m.inventory(seal.release_stamp()))
 
 
-def empty():
+def empty(*, pregrant=False):
     exclusive()
     m.processes()
     m.empty_port(ENDPOINT[1])
     m.empty_port(llama.LAN[1])
     m.resources(startup=True)
-    E.docker_empty()
+    (audio.docker_clear if pregrant else E.docker_empty)()
 
 
-def phase(proof):
+def phase(proof, *, pregrant=False):
     """At most one sleep boundary; never wait for a renter, client or service to finish."""
     screen, run = proof['runner']
     limit = time.monotonic() + 4.5
     while time.monotonic() < limit:
-        E.docker_empty()
+        (audio.docker_clear if pregrant else E.docker_empty)()
         exclusive()
         need(E.proc(run['pid']) == run and E.proc(screen['pid']) == screen and
              m.W.stamp(H.RUN.lstat()) == proof['mark'][1], 'runner replaced')
@@ -129,6 +141,6 @@ def phase(proof):
         time.sleep(.075)
     else:
         raise E.SafetyError('no fresh stock backoff')
-    empty()
-    need(snapshot() == proof and not S.owned_wrappers() and children(run) == ids and E.proc(child['pid']) == child,
+    empty(pregrant=pregrant)
+    need(snapshot(pregrant=pregrant) == proof and not S.owned_wrappers() and children(run) == ids and E.proc(child['pid']) == child,
          'lost exclusive stock backoff')

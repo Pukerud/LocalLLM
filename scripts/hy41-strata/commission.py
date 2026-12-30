@@ -132,14 +132,15 @@ def policy_hashes():
     return out
 
 
-def audit(pin):
+def audit(pin, *, normal=False):
     """Read all serving inputs and verify the runtime, GPU-hidden as the model owner."""
     env = files.environment(seal.PAYLOAD, TOKEN_KEY, cpu=True)
     env['NVIDIA_VISIBLE_DEVICES'] = 'void'
     env.pop('LD_LIBRARY_PATH')
-    code = 'import sys;sys.path.insert(0,sys.argv[1]);import seal;seal.audit(sys.argv[2])'
+    code = 'import sys;sys.path.insert(0,sys.argv[1]);import seal;seal.audit(sys.argv[2],normal=sys.argv[3]=="normal")'
     sp.run(['/usr/bin/nice', '-n', '19', '/usr/bin/ionice', '-c', '3', seal.PYTHON, '-ISB', '-c', code,
-            c.HERE, pin], cwd=c.ROOT, env=env, user=1000, group=1000, extra_groups=[], check=True, timeout=600,
+            c.HERE, pin, 'normal' if normal else 'trial'], cwd=c.ROOT, env=env, user=1000, group=1000,
+           extra_groups=[], check=True, timeout=600,
            preexec_fn=parent_link())
 
 

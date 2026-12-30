@@ -20,7 +20,7 @@ import commission as m
 from commission import E, H, L, Q, S, need, seal
 from handoff import TrialPair, check_api, residency
 from hive_trial import host
-from localllm.models.hy41 import supervisor as fixed
+from localllm.models.hy41 import audio, supervisor as fixed
 from publish import PIN
 
 LAN = ('192.168.1.69', 8080)
@@ -77,6 +77,16 @@ def verify_api(api, native, *, idle=False):
     return counts
 
 
+def launch_gate(port):
+    """Normal HY4 equivalent of E.launch_gate; never change shared sealed policy."""
+    audio.docker_clear()
+    need(not H.gpu_jobs(), 'GPU work present before normal launch')
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind(('0.0.0.0', port))
+    audio.docker_clear()
+
+
 def coordinate(worker):
     need(not fixed.TRIAL_ONLY and worker['cmd'] == fixed.SERVICE and worker['uid'] == 0,
          'not an approved normal service')
@@ -93,7 +103,7 @@ def coordinate(worker):
         need(not cancelled and snapshot(worker) == proof and seal.stamp(path.lstat()) == stamp,
              'normal stock run or permission lost')
         m.processes(api, native)
-        E.docker_empty()
+        audio.docker_clear()
         need(not cancelled, 'cancelled by Hive')
 
     def release(api, native):
@@ -101,9 +111,9 @@ def coordinate(worker):
         m.empty_port(LAN[1])
         m.resources(startup=True)
         need(not H.gpu_jobs(), 'unowned GPU work before release')
-        E.docker_empty()
+        audio.docker_clear()
         b.exclusive(normal=True)
-        need(not cancelled and m.W.checkpoint(m.llama.PROFILE) == proof['mark'] and
+        need(not cancelled and m.W.checkpoint(m.llama.PROFILE, hy41_normal=True) == proof['mark'] and
              b.chain(proof['runner'], worker, normal=True) == proof['ancestry'], 'lost RUN before CUDA release')
         return True
 
@@ -114,7 +124,7 @@ def coordinate(worker):
     # No launch lock or GPU use while verifying the full input set. On death of this
     # process the private audit child is linked by PDEATHSIG. It also checks rentals.
     print('[llm-hosting] Strata GSQ: verifying sealed runtime and model bytes', flush=True)
-    m.audit(PIN)
+    m.audit(PIN, normal=True)
     verified = time.monotonic()
     for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(sig, cancel)
@@ -126,8 +136,8 @@ def coordinate(worker):
             with Q.selector_reservation():
                 checkpoint()
                 m.resources(startup=True)
-                E.launch_gate(m.ENDPOINT[1])
-                E.launch_gate(LAN[1])
+                launch_gate(m.ENDPOINT[1])
+                launch_gate(LAN[1])
                 need(time.monotonic() - verified < 90 and not cancelled, 'stale preflight')
                 argv = [str(seal.PYTHON), '-ISB', str(FRONT), 'serve.server', str(child_start.fileno()),
                         str(child_control.fileno())]

@@ -24,13 +24,18 @@ PINS = {
 }
 
 
-def verify(*, full):
+def verify(*, full, normal_strata=False):
     """Read large files as the model owner. Recheck rentals during the 198 GB pass."""
     files.need(os.getuid() == os.geteuid() == 1000 and os.environ.get('CUDA_VISIBLE_DEVICES') == '',
                'HY4 asset checks require GPU-hidden UID1000')
     files.check_assets(WEIGHTS, PINS, full=False)
     if not full:
         return
+
+    gate = safety.docker_empty
+    if normal_strata:
+        from localllm.models.hy41.audio import audit_gate
+        gate = audit_gate
 
     def identity(name):
         st = files.checked_file(WEIGHTS / name, 1000, private=True)
@@ -46,12 +51,12 @@ def verify(*, full):
             files.need(original[name][:2] == (opened.st_dev, opened.st_ino), 'Changed HY4 input inode')
             while True:
                 if time.monotonic() >= check_at:
-                    safety.docker_empty()
+                    gate()
                     check_at = time.monotonic() + 2
                 data = stream.read(8 << 20)
                 if not data:
                     break
                 sha.update(data)
         files.need(sha.hexdigest() == expected, 'HY4 model pin failed: ' + name)
-    safety.docker_empty()
+    gate()
     files.need(original == {name: identity(name) for name in PINS}, 'HY4 inputs changed during verification')
