@@ -1,8 +1,14 @@
 # HY4.1-Flash · native and combined GPU trials · 30 December 2026
 
+## Tuned restoration
+
+**Chat back online at 17:34:11 UTC.** The operator requested restoration and a fresh Hive RUN. After idle and ownership checks, one graceful stock stop completed at 17:22:07. Hive had already created its own new RUN at 17:22:08 when the stopped-state check failed. The operator script did **not** send a second start. Independent inspection confirmed new stock ancestry, no claim on the new RUN, all eight prior claims preserved, unchanged selection, admission and five installations.
+
+The inactive checkout moved to [tuned-only `32c68dc`](https://github.com/Pukerud/LocalLLM/tree/32c68dc79a07bbbc06f4622b6e0d8d5a42de2db7) at 17:24:36, leaving worker main unchanged. The independent readback passed, the fresh 198,353,767,200-byte audit took 217.002 s and a new boot-bound schema-2 permission was issued at 17:29:45. Stock Hive claimed the RUN, verified again and served `199b3749` on four GPUs, 262.30 s from claim to LAN confirmation. Both slots were idle at readiness. An initial client-side status check looked for slot fields outside `gsq` and stopped before inference. One key-free LAN text request then answered correctly with normal stop in 0.4304 s. No extended tests, benchmark or trial promotion. Do not replay these steps or update a serving checkout.
+
 ## Native trial
 
-**HOLD. Chat offline.** At 16:23:24 UTC the only approved `da6b2001` trial stopped on the paired vision check. Controls and reasoning passed. **None of the 24 benchmark runs started.** [Numerical evidence](../../results/hy41-strata-native-20261230.json).
+**Candidate held. Chat was offline at the time.** At 16:23:24 UTC the only approved `da6b2001` trial stopped on the paired vision check. Controls and reasoning passed. **None of the 24 benchmark runs started.** [Numerical evidence](../../results/hy41-strata-native-20261230.json).
 
 - After verifying idle ownership, the exact tuned permission was withdrawn at 16:13:33. Stock Hive drained the service by 16:13:42. The inactive checkout moved to [trial-only `15efb47`](https://github.com/Pukerud/LocalLLM/tree/15efb47aa981f7a5efa8ec270c2712e61f7872b1); worker `main` stayed at `50c0fee`. The fifth runtime was added at 16:14:53. An initial wrapper check stopped before any audit or launch. Independent inspection during stock backoff verified all five releases.
 - The full audit took 204.431 s. Loopback readiness took 41.213 s after the grant, including the pinned/pageable readback and sampler checks on primer rows. No change to the model, precision, templates, sampling defaults or either 1M context.
