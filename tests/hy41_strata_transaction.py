@@ -240,6 +240,12 @@ def edge_failures():
                 if check == C.CACHE_EXPECTED:
                     t['cache_n'] = u['prompt_tokens_details']['cached_tokens'] = cached + 1
                     t['prompt_n'] -= 1
+                elif check in (C.LENGTH_AT_CAP, C.LENGTH_BELOW_CAP, C.FINISH, None):
+                    require(kwargs['cap'] == 768, 'changed boundary cap')
+                    if check in (C.LENGTH_AT_CAP, None):
+                        t['predicted_n'] = g['emissions'] = u['completion_tokens'] = 768
+                    if check is not None:
+                        r['finish'] = g['finish'] = 'other' if check == C.FINISH else 'length'
                 elif check == C.REPLAY_COUNT:
                     t['predicted_n'] = g['emissions'] = u['completion_tokens'] = 54
                 else:
@@ -248,7 +254,7 @@ def edge_failures():
                         C.SAMPLER: (g, 'greedy921', 0), C.COLD_FLAG: (g, 'cold', int(cache_prompt)),
                         C.EOS_FLAG: (g, 'ignore_eos', 1), C.EMISSIONS: (g, 'emissions', 54),
                         C.CACHE_REPORTS: (t, 'cache_n', 7), C.TOTAL: (u, 'prompt_tokens', total + 1),
-                        C.READ: (t, 'prompt_n', 0), C.FINISH: (r, 'finish', 'length'),
+                        C.READ: (t, 'prompt_n', 0), C.FINISH_MISMATCH: (r, 'finish', 'length'),
                         C.REASONING: (r, 'reasoning', ' '), C.ANSWER: (r, 'content', 'private'),
                         C.DURATIONS: (t, 'prompt_ms', float('nan')), C.FIRST_DELTA: (r, 'ttft_s', 1.1),
                         C.DECODE_INTERVAL: (g, 'interval_ms', 1102.), C.OWNER: (g, 'slot', 1),
@@ -268,7 +274,8 @@ def edge_failures():
                 for check in C:
                     # The setup length + 767 cannot exceed the resident bound with this cap.
                     if check == C.SETUP_LIMIT or (check == C.OWNER and step not in (2, 5)) or (
-                            check >= C.REPLAY_ANSWER and step not in ((3, 6) if steps == 6 else (4,))):
+                            check in (C.REPLAY_ANSWER, C.REPLAY_REASONING, C.REPLAY_COUNT) and
+                            step not in ((3, 6) if steps == 6 else (4,))):
                         continue
                     a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
                     with a, b:
@@ -288,9 +295,15 @@ def edge_failures():
                             count += 1
                         else:
                             raise RuntimeError('accepted bad boundary response')
-    require(count == 182, 'incomplete boundary fault coverage')
+        # A clean stop exactly at the cap must pass every remaining check.
+        mode, step, check = 'carry_edges', 4, None
+        report = tests.exercise(mode, guard)
+        require(m.trial_results.parse(mode, json.dumps(report))['records'][1]['setup']['output'] == 768,
+                'rejected a valid last-token EOS')
+    require(count == 212, 'incomplete boundary fault coverage')
     for mode, msg in (('solo', b'edge \x01\x01'), ('carry_edges', b'edge \x00\x01'),
                       ('resident_edge', b'edge \x05\x01'), ('carry_edges', b'edge \x01\xff'),
+                      ('carry_edges', b'edge \x04\x1a'), ('carry_edges', b'edge \x04\x16'),
                       ('carry_edges', b'edge \x01\x13'), ('resident_edge', b'edge \x03\x15'),
                       ('resident_edge', b'edge \x01'), ('carry_edges', b'edge \x02\x01private')):
         try:

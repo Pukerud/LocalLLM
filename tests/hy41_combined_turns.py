@@ -10,6 +10,7 @@ def boundary(api, run, mode, randbelow):
     from trial_results import BoundaryMismatch, EdgeCheck as Check
     edge = mode == 'resident_edge'
     need(edge or mode == 'carry_edges', 'unexpected supplemental mode')
+    cap = 768
     step = 0
 
     def verify(condition, check):
@@ -37,7 +38,7 @@ def boundary(api, run, mode, randbelow):
             step += 1  # The single action below is joined before advancing.
 
             def request():
-                r = api.chat(messages=messages, conversation_id=scope, cap=768, stream=True,
+                r = api.chat(messages=messages, conversation_id=scope, cap=cap, stream=True,
                              deadline=560 if edge else 90, cache_prompt=not cold,
                              chat_template_kwargs={'reasoning_effort': 'high'})
                 t, u = r['timings'], r['usage']
@@ -52,12 +53,16 @@ def boundary(api, run, mode, randbelow):
                 verify(g['greedy921'] == 1, Check.SAMPLER)
                 verify(g['cold'] == int(cold), Check.COLD_FLAG)
                 verify(g['ignore_eos'] == 0, Check.EOS_FLAG)
-                verify(1 < n == g['emissions'] == u['completion_tokens'] <= 768, Check.EMISSIONS)
+                verify(1 < n == g['emissions'] == u['completion_tokens'] <= cap, Check.EMISSIONS)
                 verify(t['cache_n'] == u['prompt_tokens_details']['cached_tokens'], Check.CACHE_REPORTS)
                 verify(t['cache_n'] == cached, Check.CACHE_EXPECTED)
                 verify(total == u['prompt_tokens'], Check.TOTAL)
                 verify(total == t['prompt_n'] + cached, Check.READ)
-                verify(r['finish'] == g['finish'] == 'stop', Check.FINISH)
+                # Count alone cannot identify truncation: EOS on the last allowed
+                # token is a stop. Never transmit observed values or private text.
+                verify(r['finish'] == g['finish'], Check.FINISH_MISMATCH)
+                verify(r['finish'] != 'length', Check.LENGTH_AT_CAP if n == cap else Check.LENGTH_BELOW_CAP)
+                verify(r['finish'] == 'stop', Check.FINISH)
                 verify(r['reasoning'].strip(), Check.REASONING)
                 verify(r['content'].strip() == answer, Check.ANSWER)
                 verify(all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in

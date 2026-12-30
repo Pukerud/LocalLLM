@@ -34,6 +34,9 @@ class EdgeCheck(IntEnum):
     REPLAY_ANSWER = 20
     REPLAY_REASONING = 21
     REPLAY_COUNT = 22
+    LENGTH_AT_CAP = 23
+    LENGTH_BELOW_CAP = 24
+    FINISH_MISMATCH = 25
 
 
 class BoundaryMismatch(E.SafetyError):
@@ -48,7 +51,8 @@ class BoundaryMismatch(E.SafetyError):
         phase = phases[mode][step - 1]
         need((check != EdgeCheck.OWNER or phase == 'warm') and
              (check != EdgeCheck.SETUP_LIMIT or phase == 'setup') and
-             (check < EdgeCheck.REPLAY_ANSWER or phase == 'cold'), 'bad boundary phase')
+             (check not in (EdgeCheck.REPLAY_ANSWER, EdgeCheck.REPLAY_REASONING, EdgeCheck.REPLAY_COUNT)
+              or phase == 'cold'), 'bad boundary phase')
         super().__init__('boundary measurement refused')
         self.step, self.check = step, check
 
