@@ -172,10 +172,15 @@ def prepare(asset, original, download, guard):
             stream.seek(0)
             digest = hashlib.sha256()
             started = time.monotonic()
+            if not download:
+                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_SEQUENTIAL)
             while block := stream.read(BLOCK):
                 guard.tick()
                 need(stream.tell() <= asset.length, 'Input grew during verification.')
                 digest.update(block)
+                if not download and stream.tell() % (64 << 20) == 0:
+                    # Don't displace the serving model's cache with hundreds of GiB of verified data.
+                    os.posix_fadvise(fd, stream.tell() - (64 << 20), 64 << 20, os.POSIX_FADV_DONTNEED)
                 progress('SHA-256 ', stream.tell(), asset.length, started)
             need(digest.hexdigest() == asset.sha256 and checked_stamp(fd) == before,
                  f'SHA-256 or identity mismatch. Nothing published or removed; inspect {path}.')
@@ -238,20 +243,37 @@ def prepare_locks(paths):
         yield
 
 
-def execute(item, action, selected, *, reviewed=None):
+def online_stamp():
+    return tuple(lib.status.stamp(p.lstat()) for p in (lib.status.H.RUN, lib.status.CURRENT, lib.switch.q4h.APPROVAL))
+
+
+def review_online(model, selected):
+    check_owner()
+    before = online_stamp()
+    with worker_guard(model, 'delete-online', selected):
+        need(online_stamp() == before, 'Hive changed during review.')
+    return before
+
+
+def execute(item, action, selected, *, reviewed=None, online=None):
     check_owner()
     download = action == 'download'
     targets = item.missing if download else item.deletable
     need(action in ('download', 'delete') and not item.invalid and targets, 'No eligible files.')
     need(selected and (download or selected != item.model.key), 'Unknown selection or selected model protected.')
+    if online is not None:
+        need(not download and selected == lib.switch.q4h.PROFILE and online_stamp() == online,
+             'Hive changed since online review. Review the deletion again.')
     if download:
         need(not item.model.manual, 'No automatic download for this model.')
     else:
         need(reviewed == lib.deletion_records(item.model), 'Approval or review changed. Review the deletion again.')
     with directory(lib.SHARE) as fd:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        with worker_guard(item.model, action, selected) as guard, \
+        mode = 'delete-online' if online is not None else action
+        with worker_guard(item.model, mode, selected) as guard, \
                 prepare_locks(item.model.download_locks if download else ()):
+            need(online is None or online_stamp() == online, 'Hive changed since online review.')
             need(lib.scan(item.model) == item, 'Storage changed since preview.')
             if download:
                 need(all(a.source for a, _ in targets) and (lib.free_space() or 0) >= lib.FLOOR + item.remaining,

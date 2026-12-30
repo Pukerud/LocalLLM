@@ -38,7 +38,7 @@ Use key-free access only on a **trusted, firewalled LAN**. Never expose the endp
 
 While Hive runs, `x` only previews files. **NOT DELETED** means nothing was removed or queued. After a confirmed deletion HostLLM rescans the files. Missing **[28]** appears under **NEEDS DOWNLOAD** as **MISSING / OFFLINE BUILD**, not as a one-click download.
 
-Changes require an **inactive, rental-free worker**. HostLLM never stops a service to make room. Approval alone does not prevent removing unused weights. The selected model, shared dependencies and approval records stay. **[28]** can free 184.7 GiB, but HostLLM cannot download or rebuild it automatically. **[24]** removes the weights used by all Unsloth versions.
+With **[25] Qwen4 .74** online and idle, close clients, press `s`, enter another model’s number, press `x` and review the exact paths. Type `DELETE <number>` to confirm. Downloads and changes under any other selection require inactive Hive. Rentals block all changes. HostLLM never stops a service to make room. Approval alone does not prevent removing unused weights. The selected model, shared dependencies and approval records stay. **[28]** can free 184.7 GiB, but HostLLM cannot download or rebuild it automatically. **[24]** removes the weights used by all Unsloth versions.
 
 HostLLM checks the full SHA-256 of every file it publishes or deletes. Downloads preserve 128 GiB free plus 1 GiB for staging. **LOW SPACE** shows the transfer size; select the row to see the shortfall.
 

@@ -57,8 +57,8 @@ OctaSpace must remain free to stop or restart Hive at any time, including for fr
 ## Model storage
 
 - Keep [HostLLM storage](hive-llm-miner/README.md#managing-model-files) separate from launch and approval. The seven IDs are stable even when sorted by availability. Metadata is not permission. An incomplete model must not trigger a switch, including after a download.
-- A retained normal approval or offline-only build is not a permanent deletion lock. Only the operator can confirm `DELETE <number>` after reviewing the exact eligible files. Preserve the selected model, shared dependencies and all approvals. [28] covers the three serving files only; restoration is offline. A Hive RUN allows previews only.
-- Test storage only with temporary files and no worker or real network. Never use the menu to restore retired assets, delete shared dependencies, bypass the reserve or induce downtime. The administrator inspects and locks only; the GPU-hidden model owner handles bytes. No storage changes on a serving or rented worker.
+- A retained normal approval or offline-only build is not a permanent deletion lock. Only the operator can confirm `DELETE <number>` after reviewing the exact eligible files. Preserve the selected model, shared dependencies and all approvals. [28] covers the three serving files only; restoration is offline. Only normal stock [25] .74 online and idle supports foreground deletion of other unused models. Require continuous worker and file checks. Other running profiles and all live downloads remain preview-only.
+- Test storage only with temporary files and no worker or real network. Never use the menu to restore retired assets, delete shared dependencies, bypass the reserve or induce downtime. The administrator inspects and locks only; the GPU-hidden model owner handles bytes. Never change storage on a rented worker or confirm a real deletion for the operator.
 
 ## Changes and verification
 

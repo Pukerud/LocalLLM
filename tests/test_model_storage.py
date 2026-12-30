@@ -279,8 +279,44 @@ class Operations(unittest.TestCase):
         self.assertIn('.59 tuned', self.out.getvalue())
         files.response.assert_not_called()
 
-    def test_live_worker_can_preview_but_never_confirm_or_queue(self):
+    def test_online_qwen_delete_needs_exact_confirmation_and_rescans(self):
         self.approved_model(28)
+        ui.menu.H.RUN.touch()
+        with patch.object(files, 'online_stamp', return_value=('run', 'selection', 'grant')):
+            for answer in ('y', '', 'DELETE 25', 'delete 28'):
+                prompts = self.choose('x', answer)
+                self.assertIn('Type DELETE 28', prompts[-1])
+                self.assertTrue(all(a.path.exists() for a in self.model.assets))
+            self.guard.ask.assert_not_called()
+            self.choose('x', 'DELETE 28')
+        self.assertEqual(files.worker_guard.call_count, 6)  # five reviews, one verified operation
+        files.worker_guard.assert_called_with(self.model, 'delete-online', ui.menu.QWEN4)
+        self.assertIn('[28] NEEDS DOWNLOAD / OFFLINE BUILD', self.out.getvalue())
+        self.assertTrue(ui.menu.H.RUN.exists())
+        self.assertTrue(self.model.approvals[1].exists())
+        self.assertFalse(self.scan().present)
+
+    def test_online_guard_refusal_or_new_run_never_deletes(self):
+        self.approved_model(28)
+        ui.menu.H.RUN.touch()
+        with patch.object(files, 'review_online', side_effect=SafetyError('busy')):
+            self.assertEqual(len(self.choose('x')), 1)
+            self.assertIn('NOT DELETED. busy', self.out.getvalue())
+        with patch.object(files, 'online_stamp', side_effect=[1, 1, 2]), self.assertRaisesRegex(SafetyError, 'Hive changed'):
+            self.choose('x', 'DELETE 28')
+        self.guard.ask.assert_not_called()
+        self.assertTrue(all(a.path.exists() for a in self.model.assets))
+
+    def test_online_run_never_allows_download(self):
+        self.selected = ui.menu.QWEN4
+        ui.menu.H.RUN.touch()
+        self.assertEqual(self.choose(manage=False), [])
+        self.assertIn('Preview download', self.choose('g')[0])
+        files.worker_guard.assert_not_called()
+
+    def test_other_live_worker_can_preview_but_never_confirm_or_queue(self):
+        self.approved_model(28)
+        self.selected = ui.menu.NATIVE66
         ui.menu.H.RUN.touch()
         prompts = self.choose('x')
         self.assertEqual(len(prompts), 1)
@@ -485,7 +521,7 @@ class Operations(unittest.TestCase):
 
 
 class Inspection(unittest.TestCase):
-    def test_guard_supports_reviewed_offline_build_only_for_inactive_delete(self):
+    def test_guard_supports_reviewed_offline_build_for_inactive_delete(self):
         hy = lib.catalog()[-1]
         current = Mock()
         current.lstat.return_value.st_uid = 0
@@ -502,6 +538,39 @@ class Inspection(unittest.TestCase):
             idle.side_effect = SafetyError('rental')
             with self.assertRaisesRegex(SafetyError, 'rental'):
                 admin.baseline(hy, 'delete', selected)
+
+    def test_online_guard_will_not_accept_selected_or_other_server(self):
+        current = Mock()
+        current.lstat.return_value.st_uid = 0
+        with patch.object(admin.package, 'trusted_layout'), patch.object(admin.switch, 'CURRENT', current), \
+                patch.object(admin, 'online_owner', side_effect=AssertionError), patch.object(lib, 'deletion_records', return_value=()):
+            for chosen, item in ((ui.menu.QWEN4, lib.catalog()[3]), (ui.menu.NATIVE66, lib.catalog()[-1])):
+                with patch.object(admin.os, 'readlink', return_value='profiles/' + chosen), self.assertRaises(SafetyError):
+                    admin.baseline(item, 'delete-online', chosen)
+
+    def test_online_heartbeat_and_commit_require_same_owner_and_unused_files(self):
+        hy = lib.catalog()[-1]
+        for changed, opened in ((False, False), (True, False), (False, True)):
+            with self.subTest(changed=changed, opened=opened), patch.object(admin, 'request', side_effect=[b'?', b'C', b'.']), \
+                    patch.object(admin, 'baseline', return_value=({}, 'selection', 'owner', None, ())), \
+                    patch.object(admin, 'online_owner', side_effect=['owner', 'other' if changed else 'owner']), \
+                    patch.object(admin.switch, 'CURRENT'), patch.object(admin.status, 'stamp', return_value='selection'), \
+                    patch.object(admin, 'reservation', return_value=nullcontext([])), patch.object(admin, 'unchanged'), \
+                    patch.object(admin, 'unused', side_effect=[None, None, SafetyError('in use') if opened else None]) as check, \
+                    patch.object(lib, 'deletion_records', return_value=()), redirect_stdout(io.StringIO()) as out:
+                with self.assertRaises(SafetyError) if (changed or opened) else nullcontext():
+                    admin.serve(hy, 'delete-online', ui.menu.QWEN4)
+                self.assertEqual('COMMIT' in out.getvalue(), not (changed or opened))
+                check.assert_called_with({a.path.parent for a in hy.assets if a.removable})
+
+    def test_online_review_only_or_rental_no_commit(self):
+        with patch.object(admin, 'request', return_value=b'.'), patch.object(admin, 'baseline'), \
+                patch.object(admin, 'reservation', side_effect=AssertionError), patch.object(admin, 'unused'), \
+                redirect_stdout(io.StringIO()) as out:
+            admin.serve(lib.catalog()[-1], 'delete-online', ui.menu.QWEN4)
+            self.assertEqual(out.getvalue(), 'OK\n')
+        with patch.object(admin.safety, 'docker_empty', side_effect=SafetyError('rental')), self.assertRaisesRegex(SafetyError, 'rental'):
+            admin.online_owner()
 
     def test_selection_and_unknown_profiles_block_before_expensive_checks(self):
         model = lib.catalog()[0]

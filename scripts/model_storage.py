@@ -47,7 +47,11 @@ def summary(rows, selected, free):
         print(f'  {name:<40} {lib.size(row.downloaded):>10}  {fetch:>10}  {remove:>10}')
     print('\n  DELETE shows removable weights, not shared files, runtimes, packs or caches.')
     if os.path.lexists(menu.H.RUN):
-        print('  Hive RUN present. Preview only. Changes require inactive, rental-free Hive.')
+        if selected == menu.QWEN4:
+            print('  Qwen4 selected. Other models can be deleted while Qwen4 is idle.')
+            print('  Close clients first. Downloads are preview only while Hive is running.')
+        else:
+            print('  Hive RUN present. Preview only. Changes require inactive, rental-free Hive.')
 
 
 def preview(item):
@@ -121,16 +125,19 @@ def choose(item, selected, free, *, manage):
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print('  Confirmation requires an interactive terminal. Nothing changed.')
         return
-    preview_only = os.path.lexists(menu.H.RUN)
-    if preview_only:
+    running = os.path.lexists(menu.H.RUN)
+    online = running and selected == menu.QWEN4 and 'x' in options
+    if online:
+        print('  Qwen4 stays online. Close clients and wait for idle. No rentals allowed.')
+    elif running:
         print('  Hive RUN present. Preview only until Hive is inactive and rental-free.')
     else:
         print('  Requires inactive Hive, no clients or rentals and an administrator safety check.')
     print('  No automatic stop, switch, setup, approval or launch.')
     if manage:
         labels = {'g': 'Download' if item.remaining else 'Verify', 'x': 'Delete'}
-        if preview_only:
-            labels = {'g': 'Preview download', 'x': 'Preview files (no deletion)'}
+        if running:
+            labels = {'g': 'Preview download', 'x': 'Delete' if online else 'Preview files (no deletion)'}
         prompt = '  '.join(f'[{key}] {labels[key]}' for key in options)
         action = options.get(input(f'  {prompt}  [Enter] Back: ').strip().lower())
         if not action:
@@ -140,7 +147,7 @@ def choose(item, selected, free, *, manage):
     records = None
     if action == 'delete':
         records = lib.deletion_records(item.model)
-        print(f'\n  Files eligible for removal during maintenance ({lib.size(item.delete_size)}):')
+        print(f'\n  Files to remove if confirmed ({lib.size(item.delete_size)}):')
         for asset, _ in item.deletable:
             print(f'    {asset.path}  ({lib.size(asset.length)})')
         print('  Deletion is permanent. Using this model again requires restoring its files.')
@@ -148,7 +155,15 @@ def choose(item, selected, free, *, manage):
             print('  Approval records stay on disk. Restored files may require new approval.')
         if item.model.manual:
             print('  HostLLM cannot re-download this build.')
-    if preview_only or os.path.lexists(menu.H.RUN):
+    proof = None
+    if online and action == 'delete':
+        print('  Checking Hive ownership, idle Qwen4 and unused files...', flush=True)
+        try:
+            proof = storage.review_online(item.model, selected)
+        except (SafetyError, OSError, subprocess.SubprocessError) as exc:
+            print(f'  [{item.model.number}] NOT DELETED. {exc}')
+            return
+    elif running or os.path.lexists(menu.H.RUN):
         if action == 'delete':
             print(f'\n  [{item.model.number}] NOT DELETED. Hive RUN blocked deletion. No files were removed.')
         print('  Return during inactive maintenance. Nothing changed or queued.')
@@ -162,7 +177,7 @@ def choose(item, selected, free, *, manage):
     if not confirmed:
         print('  Cancelled. Nothing changed.')
         return
-    storage.execute(item, action, selected, reviewed=records)
+    storage.execute(item, action, selected, reviewed=records, online=proof)
     if action == 'delete':
         fresh = lib.scan(item.model)
         missing = {asset for asset, _ in fresh.missing}
