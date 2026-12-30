@@ -1,12 +1,12 @@
 # LocalLLM
 
-HostLLM is a terminal menu for managing language models on a HiveOS GPU worker. Choose a Hive profile, check GPU and API activity, then open web chat or connect an OpenAI-compatible client. OctaSpace rentals take priority.
+HostLLM manages language models on a HiveOS GPU worker. See what’s on disk, download missing weights and switch Hive profiles from one terminal. OctaSpace rentals take priority.
 
-[Quick start](#quick-start) · [Profiles](#profiles) · [HiveOS setup](hive-llm-miner/README.md) · [Documentation and benchmarks](docs/README.md)
+[Quick start](#quick-start) · [Model storage](#model-storage) · [Profiles](#profiles) · [HiveOS setup](hive-llm-miner/README.md) · [Documentation and benchmarks](docs/README.md)
 
-![HostLLM HiveOS menu showing GPU usage, API activity and seven Hive profiles, with Unsloth selected.](docs/assets/hostllm-menu.png)
+![HostLLM showing three profiles on disk, two needing downloads, two retired and the storage controls.](docs/assets/hostllm-menu.png)
 
-*Example menu. Availability and approval depend on the worker.*
+*Example data. The list follows the worker’s files, but model numbers stay the same.*
 
 ## Quick start
 
@@ -16,7 +16,7 @@ On a [prepared worker](hive-llm-miner/README.md#install-or-refresh-the-package),
 ./HostLLM.sh
 ```
 
-1. Choose a **HostLLM** number below. Press `d` for profile details or `q` to exit without stopping the miner.
+1. Pick a number under **ON DISK** to use an existing model, or under **NEEDS DOWNLOAD** to preview a download. Press `r` to refresh, `d` for details or `q` to exit without stopping the miner.
 2. To switch models, let requests finish, close clients and confirm with `y`. Selecting the same profile checks readiness without restarting it.
 3. Wait for **API READY**. **SELECTED** only identifies the Hive profile. Verification and loading can take several minutes. If Hive is stopped, choosing a profile does not start it.
 
@@ -26,6 +26,19 @@ On a [prepared worker](hive-llm-miner/README.md#install-or-refresh-the-package),
 | OpenAI-compatible API base | `http://<worker-ip>:8080/v1` |
 
 Use key-free access only on a **trusted, firewalled LAN**. Never expose the endpoint to the internet. **Do not update a running, sealed checkout.**
+
+## Model storage
+
+| Action | How |
+|---|---|
+| Download or resume | Select **12**, **18**, **24** or **25** when files are missing. Review the files and free space, then confirm with `y`. Enter cancels. |
+| Inspect a model | Press `s`, then enter its **HostLLM** number. See missing files, remaining bytes, protected inputs and what can be removed. |
+| Delete weights | In `s`, choose the model, press `x` and review the exact paths. Type `DELETE 12` for model 12, for example. The operation is permanent. |
+| List storage without changing anything | Run `./HostLLM.sh --storage`. |
+
+Storage changes require an **inactive, rental-free worker**. HostLLM never stops a service to make room. It protects selected and approved models from deletion, keeps shared dependencies and checks the full SHA-256 of every file it publishes or deletes. Downloads preserve 128 GiB free plus 1 GiB for staging. **LOW SPACE** shows the transfer size; select the row to see the shortfall.
+
+Downloading does not build a runtime, grant permission or switch models. **NEEDS SETUP** means a local dependency or preparation step is missing. **LOCKED** means the required approval is unavailable. See [storage safety and preparation](hive-llm-miner/README.md#managing-model-files) before changing files.
 
 ## Profiles
 
@@ -41,7 +54,7 @@ HostLLM selects **Hive-managed profiles only**. The separate [Hive selector](hiv
 | 27 | 15 | [Muse Glimmer 1.5 30B Uncensored Q8_0](docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) · llama.cpp | 2 | 1,048,576 native |
 | 28 | 16 | [Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA](docs/profiles/HY41_STRATA_RECOVERY_20261230.md) · custom Strata 0.2.45 | 2 | 1,048,576 native |
 
-Context includes input and output. These are configured limits, not a guarantee that all slots can be filled at once. **MISSING FILES** means required assets are absent; the menu does not download them. **LOCKED** means the required approval is unavailable. The reference worker retired the weights and approvals for 26 and 27.
+Context includes input and output. These are configured limits, not a guarantee that all slots can be filled at once. The reference worker retired 26 and 27. HostLLM won’t restore those models or substitute a stock download for the custom 28 build.
 
 For **28**, use API model ID `hy4.1-flash-gsq-rco-q3_k_s-gcsa`. See the [LAN text client](scripts/hy41_chat.py), [tuned Hive restoration](docs/profiles/HY41_STRATA_COMMISSION_20261230.md#tuned-restoration) and [four-GPU benchmarks](docs/profiles/HY41_STRATA_MATCHED_20261230.md).
 

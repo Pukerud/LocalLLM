@@ -8,7 +8,7 @@ python3 -B tests/menu_render_fixture.py --preview \
   | python3 -B docs/tools/render_menu_preview.py > "$preview/hostllm-menu.html"
 ```
 
-Open the HTML locally in Chromium and capture the full `#capture` element at 2× resolution. Check the model numbers, status badges and borders for clipping, then replace `docs/assets/hostllm-menu.png`. Commit only the PNG, not the generated HTML.
+Open the HTML locally in Chromium and capture the full `#capture` element at 2× resolution. Check disk-first order, the download and low-space hints, storage controls, model numbers and borders for clipping, then replace `docs/assets/hostllm-menu.png`. Commit only the PNG, not the generated HTML.
 
 For a read-only view of a prepared worker, use `./HostLLM.sh --show-menu` or add `--plain` for ASCII. No switch, chat request or service restart is needed.
 

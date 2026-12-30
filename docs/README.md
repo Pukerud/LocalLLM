@@ -4,7 +4,7 @@
 
 ## Profiles and serving
 
-Use [HostLLM](../README.md#profiles) to switch Hive profiles. The separate Hive selector only sets the next start on an idle worker. The numbers are different.
+Use [HostLLM](../README.md#profiles) to switch Hive profiles or [manage model files](../hive-llm-miner/README.md#managing-model-files). Press `s` for storage or run `./HostLLM.sh --storage` for a read-only list. The separate Hive selector only sets the next start on an idle worker. The numbers are different.
 
 | HostLLM | Hive selector | Profile | Reference |
 |---:|---:|---|---|

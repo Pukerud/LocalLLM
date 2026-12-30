@@ -15,19 +15,18 @@ import unicodedata
 
 from localllm.core.engine_safety import SafetyError, owner_home, proc, same_process
 from localllm.core import hosting_lifecycle as H
-from localllm.hive import switch_status as status
-from localllm.models.sc117 import ple_q8_assets, sc117_q8_2slot_profile as SC117
+from localllm.hive import model_library as library, switch_status as status
 from localllm.qwen4 import qwen4_heretic_profile as Qwen4
 from localllm.models.glimmer import profile as Glimmer
-from localllm.models.hy41 import profile as Hy41
+from localllm.models.hy41 import profile as Hy41, supervisor as hy41_guard
 from localllm.models.nano95 import profile as Nano95
 
 BASE = owner_home() / '.local/state/locallm-strata'
-DATA = owner_home() / '.local/share/localllm-strata'
 CURRENT = Path('/hive/miners/custom/llm-hosting/current')
 CANDIDATE = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0159'
 TUNED = CANDIDATE + '-tuned'
-NATIVE66 = 'unsloth-v31-iq4xs-q8-cvec-2slot-v0166'
+SC117 = status.SC117
+NATIVE66 = status.Unsloth.HIVE_PROFILE
 QWEN4 = Qwen4.HIVE_PROFILE
 NANO95 = Nano95.PROFILE
 GLIMMER = Glimmer.PROFILE
@@ -180,11 +179,12 @@ def api_activity(llama_live, *, endpoint=Nano95.LAN, strata_model=None):
     return {'requests': requests, 'connections': None if sockets is None else len(sockets.splitlines())}
 
 
-def missing_assets():
-    """Cheap absence hints only. Existing files still need exact launch preflight."""
-    required = {status.SWIFT: (status.swift.model(), status.swift.projector()),
-                SC117.HIVE_PROFILE: (ple_q8_assets.table_path(DATA),)}
-    return [key for key, paths in required.items() if not all(path.is_file() for path in paths)]
+def hy41_strata():
+    # Routing hint only. The boot-bound Strata contract is NOT a llama.cpp grant.
+    try:
+        return hy41_guard.STRATA_APPROVAL.is_file() and not hy41_guard.STRATA_APPROVAL.is_symlink()
+    except OSError:
+        return False
 
 
 def snapshot(active):
@@ -194,7 +194,10 @@ def snapshot(active):
     octa = query(['systemctl', 'is-active', 'osn.service'])
     selected = selected_profile()
     profile, running = live_strata() if active == 'strata' else (None, running_label(active))
-    if active == 'unmanaged' and selected in LLAMA_NAMES:
+    strata_route = hy41_strata()
+    if selected == HY41 and strata_route and active in ('strata', 'unmanaged', 'none'):
+        profile = selected
+    elif active == 'unmanaged' and selected in LLAMA_NAMES:
         profile = selected
     elif active == 'qwen38':
         profile = status.SWIFT
@@ -203,12 +206,15 @@ def snapshot(active):
     endpoint, llama_live, strata_model = status.LOCAL, False, None
     if profile in status.CHOICES and containers == '':
         try:
-            want = status.target(profile)
+            want = (status.Target(HY41, HY41, Hy41.SLOTS, Hy41.CTX, '0.1.97', Hy41.LAN)
+                    if profile == HY41 and strata_route else status.target(profile))
             if status.ready(want):
                 api_state = 'API LIVE'
                 endpoint = want.endpoint
                 if want.version:
                     strata_model = want.model
+                    if profile == HY41:
+                        running = LLAMA_NAMES[HY41] + ' / Strata'
                 elif profile in LLAMA_NAMES:
                     running = LLAMA_NAMES[profile] + ' / llama.cpp'
                     llama_live = True
@@ -224,10 +230,11 @@ def snapshot(active):
     api = api_activity(llama_live, endpoint=endpoint, strata_model=strata_model)
     if llama_live and api['requests'] is None:
         api_state = 'CHECK'
+    glimmer = glimmer_authorized()
     return {
         'active': active, 'running': running, 'selected': selected, 'api_state': api_state,
-        'missing_assets': missing_assets(),
-        'api': api, 'glimmer_case': glimmer_authorized(), 'hy41_case': llama_authorized(Hy41),
+        'inventory': library.inventory(glimmer), 'free': library.free_space(), 'hy41_strata': strata_route,
+        'api': api, 'glimmer_case': glimmer, 'hy41_case': llama_authorized(Hy41),
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
@@ -292,35 +299,127 @@ class Paint:
     def section(self, name, hint=''):
         self.columns(self.ink(name, 'accent'), self.ink(hint, 'muted'))
 
-    def option(self, number, label, note='', selected=False, locked=False):
-        dot = '•' if self.unicode else '*'
-        mark = dot if selected else ' '
-        left = self.ink(f'{mark} [{number:>2}]', 'ok' if selected else 'accent') + ' ' + self.ink(label)
-        # Keep the lock visible even when an SSH terminal cannot fit the details.
-        if locked and cells(note) + 3 > self.width - 6:
-            note = ('SELECTED / ' if selected else '') + 'LOCKED'
-        right = self.ink(note, 'warn' if locked else ('ok' if selected else 'muted'))
-        if note and (self.width < 66 or cells(left) + cells(right) + 1 > self.width - 6):
-            self.row(left)
-            self.row('   ' + right)
-        else:
+    def option(self, item, selected, note, tone, suffix='', *, compact=False):
+        mark = ('•' if self.unicode else '*') if selected else ' '
+        left = self.ink(f'{mark} [{item.model.number}]', 'ok' if selected else 'accent')
+        label = item.model.title + suffix
+        room = self.width - 6
+        if cells(label) + 7 > room or (compact and cells(label) + cells(note) + (18 if selected else 8) > room):
+            label = {NATIVE66: 'Unsloth V3.1 IQ4_XS', NANO95: 'NemoChonk 95B', GLIMMER: 'Muse Glimmer 1.5',
+                     HY41: 'Hy4.1-Flash + GCSA', status.SWIFT: 'Swift 1.5 Q8'}.get(item.model.key, label)
+        left += ' ' + self.ink(label, 'ok' if selected else 'text')
+        right = self.ink(note, tone)
+        if selected:
+            right = self.ink('SELECTED', 'ok') + '  ' + right
+        if cells(left) + cells(right) < room:
             self.columns(left, right)
+        else:
+            self.row(left)
+            if selected and cells(right) > room:
+                self.row(self.ink('SELECTED', 'ok'))
+                right = self.ink(note, tone)
+            self.row(' ' * max(0, room - cells(right)) + right)
 
 
-def render_menu(data, *, width=80, color=False, unicode=True):
-    """Pure rendering, supplied a snapshot: safe to exercise with fixtures after approval."""
+def model_note(item, data):
+    key = item.model.key
+    if item.invalid:
+        return 'CHECK FILES', 'bad'
+    if item.missing:
+        if item.model.manual:
+            return 'MISSING / ' + item.model.manual, 'muted'
+        action = 'RESUME' if any(part for _, part in item.missing) else 'DOWNLOAD'
+        if not item.remaining:
+            action = 'VERIFY'
+        free = data.get('free')
+        if free is not None and free < item.remaining + library.FLOOR:
+            action = 'LOW SPACE'
+        return f'{action}  {library.size(item.remaining):>10}', 'warn'
+    if item.setup:
+        return f'NEEDS SETUP  {library.size(item.downloaded):>10}', 'warn'
+    note = 'LOCKED'
+    if key == status.SWIFT:
+        note = '2x256K / default'
+    elif key == SC117.HIVE_PROFILE:
+        note = '2x256K / .46 trial'
+    elif key == NATIVE66 and data.get('native66_authorized'):
+        note = '512K YaRN2 / TRIAL'
+    elif key == QWEN4 and data.get('qwen4_case'):
+        note = '1M / VERIFIED'
+    elif key == NANO95 and data.get('nano95_drafts') is not None:
+        drafts = data['nano95_drafts']
+        note = '2x512K / ' + (f'MTP{drafts}' if drafts else 'MTP off')
+    elif key == GLIMMER and data.get('glimmer_case'):
+        note = '2x1M / ' + data['glimmer_case']
+    elif key == HY41:
+        if data.get('hy41_strata'):
+            note = '2x1M / Strata'
+        elif data.get('hy41_case') == Hy41.CASE:
+            note = '2x1M / Q4 KV'
+    return f'{note}  {library.size(item.downloaded):>10}', 'warn' if note == 'LOCKED' else 'text'
+
+
+def model_rows(p, data, *, compact):
+    items = library.ordered(data['inventory'].values())
+    free = data.get('free')
+    space = 'Disk unknown' if free is None else library.size(free) + ' free'
+    if free is not None and p.width >= 66:
+        space += ' / ' + library.size(max(0, free - library.FLOOR)) + ' for downloads'
+    p.section('HIVE MODELS', space)
+    group = None
+    for item in items:
+        if group != item.group:
+            group = item.group
+            count = sum(i.group == group for i in items)
+            hint = {'ON DISK': 'select to switch', 'CHECK FILES': 'review in storage',
+                    'NEEDS DOWNLOAD': 'enter number to download', 'UNAVAILABLE': 'manual review'}[group]
+            p.columns(p.ink(f'{group} ({count})', 'ok' if group == 'ON DISK' else 'warn'),
+                      p.ink(hint if p.width >= 50 else '', 'muted'))
+        note, tone = model_note(item, data)
+        suffix = ''
+        if item.model.key == GLIMMER and data.get('glimmer_case'):
+            suffix = ' ' + Glimmer.recipe(data['glimmer_case'])[0]
+        p.option(item, item.model.key == data['selected'], note, tone, suffix, compact=compact)
+
+
+def controls(p):
+    line = ''
+    for key, description in (('s', 'Storage / delete'), ('r', 'Refresh'), ('d', 'Details'),
+                             ('9', 'Stop owned LLM'), ('10', 'Update'), ('11', 'Exit / q')):
+        entry = p.ink(f'[{key}]', 'accent') + ' ' + description
+        if line and (key == '9' or cells(line) + 2 + cells(entry) > p.width - 6):
+            p.row(line)
+            line = ''
+        line += ('  ' if line else '') + entry
+    p.row(line)
+
+
+def render_menu(data, *, width=80, color=False, unicode=True, height=None):
+    """Pure rendering. On short SSH screens avoid repeating the selected model and GPU headers."""
     p = Paint(width, color, unicode)
+    compact = height is not None and height < 29 and p.width >= 78
     state = data.get('api_state', 'CHECK')
     live = state == 'API LIVE'
     badge = ('● ' if unicode else '') + state
     p.edge('top')
     p.columns(p.ink('HostLLM', 'title') + '  ' + p.ink('HiveOS', 'muted'), p.ink(badge, 'ok' if live else 'warn'))
-    p.edge('mid')
+    if not compact:
+        p.edge('mid')
     p.row(p.ink('RUNNING ', 'muted') + p.ink(data['running'], 'ok' if live else 'muted'))
-    p.row(p.ink('HIVE    ', 'muted') + p.ink(PROFILES.get(data['selected'], 'unrecognized selection')))
+    if not compact or data['selected'] not in data['inventory']:
+        p.row(p.ink('HIVE    ', 'muted') + p.ink(PROFILES.get(data['selected'], 'unrecognized selection')))
     safe = data['docker'] == 'clear' and data['admission'] == 'active'
-    safety = f'Docker {data["docker"]} / OctaSpace {data["admission"]} / renters first'
-    p.row(p.ink('SAFETY  ', 'muted') + p.ink(safety, 'ok' if safe else 'warn'))
+    safety = f'Docker {data["docker"]} / OctaSpace {data["admission"]}'
+    if not compact:
+        safety += ' / renters first'
+    line = p.ink('SAFETY  ', 'muted') + p.ink(safety, 'ok' if safe else 'warn')
+    if compact:
+        p.columns(line, p.ink(data['compute']))
+    elif p.width < 53:
+        p.row(p.ink('Docker ' + data['docker'], 'ok' if safe else 'warn'))
+        p.row(p.ink('OctaSpace ' + data['admission'], 'ok' if safe else 'warn'))
+    else:
+        p.row(line)
     if (api := data.get('api')) is not None:
         counts, sockets = api['requests'], api['connections']
         busy = bool(sockets or (counts and any(counts)))
@@ -329,67 +428,35 @@ def render_menu(data, *, width=80, color=False, unicode=True):
             summary += f' / {counts[0]} running / {counts[1]} queued'
         elif data['active'] == 'strata':
             summary += ' / requests unknown'
-        p.row(p.ink('API     ', 'muted') + p.ink(summary, 'warn' if busy or sockets is None else 'text'))
+        if p.width < 53 and counts is not None:
+            summary = f'TCP {sockets if sockets is not None else "?"} / {counts[0]} run / {counts[1]} wait'
+        p.row(p.ink('API     ' if p.width >= 53 else '', 'muted') + p.ink(summary, 'warn' if busy or sockets is None else 'text'))
         if busy:
             p.row(p.ink('        Let requests finish; close idle clients before switching.', 'warn'))
-    p.row(p.ink('COMPUTE ', 'muted') + p.ink(data['compute']))
+    if not compact:
+        p.row(p.ink('COMPUTE ', 'muted') + p.ink(data['compute']))
     rows = data['gpus']
     if rows is None:
         p.row(p.ink('VRAM    UNKNOWN', 'warn'))
     elif rows:
-        # Two cards per row: bars fit an ordinary 80-column SSH terminal without wrapping.
-        nbar = 7 if p.width >= 72 else 3
+        nbar = 3 if compact or p.width < 72 else 7
         parts = []
         for i, used, total in rows:
             count = max(0, min(nbar, round(nbar * used / total)))
             bar = ('━' if unicode else '#') * count + ('─' if unicode else '.') * (nbar - count)
             tone = 'warn' if used / total > .94 else 'accent'
-            parts.append(f'GPU{i} ' + p.ink(bar, tone) + f' {used / 1024:.1f}/{total / 1024:.0f}G')
-        per_row = 2 if p.width >= 62 else 1
+            prefix = f'G{i} ' if compact else f'GPU{i} '
+            parts.append(prefix + p.ink(bar, tone) + f' {used / 1024:.1f}/{total / 1024:.0f}G')
+        per_row = 4 if compact else (2 if p.width >= 62 else 1)
         for i in range(0, len(parts), per_row):
             p.row('  '.join(parts[i:i+per_row]))
     p.edge('mid')
-    p.section('HIVE MODELS', 'confirm to switch')
-    missing = data.get('missing_assets', ())
-    choices = ((12, 'Swift 1.5 Uncensored Q8', 'default', status.SWIFT),
-               (18, 'SC117 Q8 PLE', '.46 / trial', SC117.HIVE_PROFILE))
-    for number, label, note, key in choices:
-        selected = data['selected'] == key
-        if key in missing:
-            note = 'MISSING FILES'
-        p.option(number, label, note + (' / SELECTED' if selected else ''), selected=selected, locked=key in missing)
-    native_ok = data.get('native66_authorized', False)
-    native_selected = data['selected'] == NATIVE66
-    native_note = ('SELECTED / ' if native_selected else '') + '.66 / 512K YaRN2 / UI64K / ' + ('TRIAL AUTHORIZED' if native_ok else 'LOCKED')
-    p.option(24, 'Unsloth V3.1 IQ4_XS', native_note, selected=native_selected, locked=not native_ok)
-    qwen4_case = data.get('qwen4_case')
-    q4_selected = data['selected'] == QWEN4
-    q4_note = ('SELECTED / ' if q4_selected else '') + 'native 1M / BF16 vision / ' + ('VERIFIED' if qwen4_case else 'LOCKED')
-    p.option(25, 'Qwen4 Heretic Q8_0', q4_note,
-             selected=q4_selected, locked=not qwen4_case)
-    nano = data.get('nano95_drafts')
-    nano_selected = data['selected'] == NANO95
-    nano_note = ('SELECTED / ' if nano_selected else '') + f'MXFP4 / {Nano95.SLOTS}x{Nano95.CTX // 1024}K / Pixtral / ' + (
-        'LOCKED' if nano is None else f'MTP{nano}' if nano else 'MTP off')
-    p.option(26, 'NemoChonk Nano 95B Heretic', nano_note, selected=nano_selected, locked=nano is None)
-    glimmer = data.get('glimmer_case')
-    selected = data['selected'] == GLIMMER
-    note = ('SELECTED / ' if selected else '') + f'{Glimmer.SLOTS}x1M / vision / xhigh / ' + (glimmer or 'LOCKED')
-    label = 'Muse Glimmer 1.5 30B Uncensored'
-    if glimmer:
-        label += ' ' + Glimmer.recipe(glimmer)[0]
-    p.option(27, label, note, selected=selected, locked=not glimmer)
-    selected = data['selected'] == HY41
-    allowed = data.get('hy41_case') == Hy41.CASE
-    note = ('SELECTED / ' if selected else '') + f'{Hy41.SLOTS}x1M / vision / ' + ('Q4 KV' if allowed else 'LOCKED')
-    p.option(28, f'Hy4.1-Flash 220B GSQ-RCO {Hy41.A.QUANT} + GCSA', note, selected=selected, locked=not allowed)
+    model_rows(p, data, compact=compact)
     p.edge('mid')
-    if p.width >= 70:
-        p.row(p.ink('[9]', 'accent') + ' Stop owned LLM  ' + p.ink('[10]', 'accent') + ' Update  ' + p.ink('[d]', 'accent') + ' Details  ' + p.ink('[11]', 'accent') + ' Exit')
-    else:
-        p.row(p.ink('[9]', 'accent') + ' Stop owned LLM  ' + p.ink('[10]', 'accent') + ' Update')
-        p.row(p.ink('[d]', 'accent') + ' Details  ' + p.ink('[11]', 'accent') + ' Exit / q')
-    p.row(p.ink('Admission stays on. Trusted, firewalled LAN only.', 'muted'))
+    controls(p)
+    if not compact:
+        p.row(p.ink('On disk is not approval. Trusted, firewalled LAN only.' if p.width >= 61 else
+                    'Trusted LAN only.', 'muted'))
     p.edge('bottom')
     return '\n'.join(p.lines)
 
@@ -415,8 +482,10 @@ def details():
         assistant = f'DFlash-2 Q4_K, {sampling}, up to {drafts} proposals' if drafts else 'off'
         print(f'       Target: {quant}; assistant: {assistant}.')
     print(f'  [28] Hy4.1-Flash GSQ-RCO + GCSA: {Hy41.SLOTS} x {Hy41.CTX} native, {Hy41.KV_TYPE.upper()} KV, Q8 CPU vision.')
-    print(f'       llama.cpp {Hy41.COMMIT[:7]} tiled / 220B {Hy41.A.QUANT} + BF16 Engram / GPU experts')
-    print('       ' + (llama_authorized(Hy41) or 'LOCKED'))
+    print(f'       220B {Hy41.A.QUANT} + BF16 Engram / GPU experts')
+    print('       ' + ('Strata: separate boot-bound approval required.' if hy41_strata() else
+                     (llama_authorized(Hy41) or 'LOCKED')))
+    print('  [s] Storage: inspect missing files, download size and removable weights.')
     print('  Hive switches leave rentals and independently started sessions alone.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')
 
@@ -446,7 +515,9 @@ def main():
     elif a.menu:
         color = sys.stdout.isatty() and not a.plain and 'NO_COLOR' not in os.environ and os.environ.get('TERM') != 'dumb'
         unicode = not a.plain and 'utf' in (sys.stdout.encoding or '').lower()
-        print(render_menu(snapshot(a.active), width=shutil.get_terminal_size((80, 24)).columns, color=color, unicode=unicode))
+        terminal = shutil.get_terminal_size((80, 24))
+        print(render_menu(snapshot(a.active), width=terminal.columns, height=terminal.lines if sys.stdout.isatty() else None,
+                          color=color, unicode=unicode))
     elif a.status:
         d = snapshot(a.active)
         print('  Running  ' + d['running'] + ' / ' + d['api_state'])

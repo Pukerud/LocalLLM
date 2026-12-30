@@ -231,11 +231,34 @@ nemochonk-nano-95b-heretic-mxfp4
 muse-glimmer-1.5-30b-uncensored
 hy4.1-flash-gsq-rco-q3_k_s-gcsa
 PROFILES
+# The missing branch, a failed check and malformed output must not fall through to a switch.
+(
+  detect_engine() { echo none; }
+  hive_switch_status() { echo UNEXPECTED; return 1; }
+  run_as_root() { echo UNEXPECTED; return 1; }
+  model_storage() {
+    case "$*" in
+      '--route swift15u-q8') echo inspect ;;
+      '--get swift15u-q8') echo 'download finished' ;;
+      '--route qwen4-35b-a3b-heretic-q8') return 3 ;;
+      '--route nemochonk-nano-95b-heretic-mxfp4') echo bogus ;;
+      '--manage') echo storage ;;
+      *) echo UNEXPECTED; return 1 ;;
+    esac
+  }
+  set_next_hive_profile qwen4-35b-a3b-heretic-q8 && exit 1 || :
+  set_next_hive_profile nemochonk-nano-95b-heretic-mxfp4 && exit 1 || :
+  main < <(printf '12\ns\nr\nq\n')
+) > "$scratch/storage.trace" 2>&1
+grep -Fxq 'download finished' "$scratch/storage.trace"
+grep -Fxq 'storage' "$scratch/storage.trace"
+if grep -Eq 'UNEXPECTED|switch models|Cannot read the Hive selection' "$scratch/storage.trace"; then exit 1; fi
 # Only an explicit yes in the outer menu reaches the gated switch helper.
 confirmation_trace="$scratch/hive-confirm.trace"
 (
   detect_engine() { echo unmanaged; }
   show_menu() { :; }
+  model_storage() { [[ "$1" == --route ]] || return 1; echo switch; }
   HIVE_PROFILE_ROOT="$scratch/confirmation/profiles"
   mkdir -p "$HIVE_PROFILE_ROOT"
   ln -s profiles/muse-glimmer-1.5-30b-uncensored "$scratch/confirmation/current"

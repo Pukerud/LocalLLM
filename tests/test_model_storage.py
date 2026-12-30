@@ -1,0 +1,408 @@
+"""Offline, disposable real files. No worker, sudo, publisher, signals or services."""
+from contextlib import contextmanager, nullcontext, redirect_stdout
+from dataclasses import replace
+import hashlib
+import io
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from localllm.core.engine_safety import SafetyError
+from localllm.hive import model_library as lib, model_storage as files
+from scripts import model_storage as ui, model_storage_guard as admin
+
+
+class Catalog(unittest.TestCase):
+    def test_sources_and_shared_file_policy(self):
+        rows = lib.catalog()
+        self.assertEqual([m.number for m in rows], [12, 18, 24, 25, 26, 27, 28])
+        self.assertEqual({m.key for m in rows}, set(lib.status.CHOICES))
+        for m in rows:
+            for a in m.assets:
+                self.assertTrue(a.path.is_relative_to(lib.SHARE))
+                self.assertNotIn('..', a.path.parts)
+                self.assertRegex(a.sha256, '^[0-9a-f]{64}$')
+                if m.manual:
+                    self.assertFalse(a.removable or a.source)
+                else:
+                    self.assertRegex(a.source, r'^https://huggingface\.co/[^/]+/[^/]+/resolve/[a-f0-9]{40}/')
+        swift, sc, uq, qwen, _, glimmer, hy = rows
+        self.assertEqual([a.path.name for a in swift.assets if a.removable], [lib.status.swift.MODEL])
+        self.assertEqual({a.path for a in sc.assets if a.removable},
+                         {lib.sc.shard1_path(lib.STRATA), lib.sc.shard2_path(lib.STRATA)})
+        self.assertFalse({a.path for a in sc.assets if a.removable}.intersection(uq.setup))
+        self.assertIn(lib.ple.folder(lib.STRATA) / 'prepare.lock', sc.download_locks)
+        self.assertIn(lib.STRATA / lib.unsloth.VISION_REL, uq.setup)
+        self.assertEqual(len(uq.approvals), 3)
+        self.assertEqual(len(qwen.assets), 3)
+        self.assertIn(lib.switch.q4h.TRUNK, qwen.setup)
+        self.assertEqual(sum(a.length for a in hy.assets), 198353767200)
+        self.assertEqual({a.path.name for a in glimmer.assets}, set(lib.switch.glimmer.assets('q8-p7')))
+        self.assertEqual({a.path.name for a in lib.catalog('q4')[-2].assets}, set(lib.switch.glimmer.assets('q4')))
+
+    def test_missing_setup_is_not_a_second_download(self):
+        for m in lib.catalog():
+            pins = {a.path: a for a in m.assets}
+            def meta(path):
+                if path not in pins:
+                    return None
+                return os.stat_result((0o100600, 2, 1, 1, 1000, 1000, pins[path].length, 1, 1, 1))
+            with patch.object(lib, 'metadata', side_effect=meta):
+                row = lib.scan(m)
+                self.assertEqual(row.group, 'ON DISK')
+                self.assertEqual(row.remaining, 0)
+                self.assertEqual(row.setup, m.setup)
+
+    def test_redirects_stay_on_publisher_https(self):
+        handler = files.HTTPSRedirect()
+        req = files.request.Request('https://huggingface.co/a')
+        for target in ('http://huggingface.co/blob', 'https://hf.co.evil.invalid/a', 'https://127.0.0.1/x',
+                       'https://someone@cdn.hf.co/x', 'https://hf.co:3456/file'):
+            with self.assertRaises(SafetyError):
+                handler.redirect_request(req, None, 302, '', {}, target)
+        result = handler.redirect_request(req, None, 302, '', {}, 'https://cas-bridge.xethub.hf.co/data')
+        self.assertEqual(result.host, 'cas-bridge.xethub.hf.co')
+
+    def test_route_never_switches_missing_damaged_unprepared_or_locked(self):
+        model = lib.catalog()[3]
+        ready = lib.Inventory(model, (), (), (), ())
+        with patch.object(ui.menu, 'qwen4_authorized', return_value=None) as check:
+            for row in (replace(ready, missing=((model.assets[0], None),)),
+                        replace(ready, invalid=(model.assets[1].path,)), replace(ready, setup=model.setup)):
+                self.assertEqual(ui.route(row, model.key, None), 'inspect')
+            self.assertEqual(ui.route(ready, model.key, None), 'switch')
+            check.assert_not_called()
+            self.assertEqual(ui.route(ready, 'other', None), 'inspect')
+            check.return_value = 'quad-4-cuda74-overlap'
+            self.assertEqual(ui.route(ready, 'other', None), 'switch')
+
+    def test_owner_check_not_bypassed_by_gpu_hiding(self):
+        with patch.object(os, 'getuid', return_value=0), self.assertRaises(SafetyError):
+            files.check_owner()
+
+
+class Reply(io.BytesIO):
+    def __init__(self, data, status=200, **headers):
+        super().__init__(data)
+        self.status = status
+        self.headers = headers
+
+
+@unittest.skipUnless(os.getuid() == 1000, 'real data permissions require an unprivileged UID1000 fixture')
+class Operations(unittest.TestCase):
+    payload = b'GGUF test fixture only'
+
+    def start(self, p):
+        result = p.start()
+        self.addCleanup(p.stop)
+        return result
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        self.start(patch.object(lib, 'SHARE', self.base))
+        self.start(patch.object(lib, 'FLOOR', 1024))
+        self.start(patch.object(files, 'check_owner'))
+        self.guard = Mock()
+        self.start(patch.object(files, 'worker_guard', side_effect=lambda *args: nullcontext(self.guard)))
+        self.start(patch.object(files, 'response', side_effect=lambda *args: Reply(self.payload)))
+        self.start(patch.object(files.request, 'build_opener', side_effect=AssertionError('Real network forbidden')))
+        self.start(patch.object(subprocess, 'Popen', side_effect=AssertionError('Real process forbidden')))
+        self.asset = lib.Asset(self.base / 'private' / 'weights.gguf', len(self.payload),
+                               hashlib.sha256(self.payload).hexdigest(), 'https://huggingface.co/fixture', True)
+        self.support = replace(self.asset, path=self.asset.path.with_name('vision.gguf'), removable=False)
+        self.model = lib.Model(12, 'fixture', 'Test', (self.asset, self.support))
+        self.selected = 'other'
+        self.out = io.StringIO()
+        self.redirect = redirect_stdout(self.out)
+        self.redirect.__enter__()
+        self.addCleanup(self.redirect.__exit__, None, None, None)
+
+    def write(self, path, data=None):
+        path.parent.mkdir(mode=0o700, exist_ok=True)
+        path.write_bytes(self.payload if data is None else data)
+        path.chmod(0o600)
+
+    def scan(self):
+        return lib.scan(self.model)
+
+    def run_action(self, action='download', item=None):
+        files.execute(item or self.scan(), action, self.selected)
+
+    def test_confirmed_download_and_delete_real_files_keep_shared_and_unrelated_data(self):
+        other = self.asset.path.with_name('other.gguf')
+        self.write(other)
+        self.assertEqual(self.scan().group, 'NEEDS DOWNLOAD')
+        with patch.object(sys.stdin, 'isatty', return_value=True), patch.object(sys.stdout, 'isatty', return_value=True), \
+                patch('builtins.input', side_effect=['y', 'x', 'DELETE 12']):
+            ui.choose(self.scan(), self.selected, 10000, manage=False)
+            self.assertEqual(self.scan().group, 'ON DISK')
+            self.assertFalse(self.asset.part.exists())
+            self.assertEqual(self.asset.path.read_bytes(), self.payload)
+            ui.choose(self.scan(), self.selected, 10000, manage=True)
+        self.assertFalse(self.asset.path.exists())
+        self.assertEqual(self.support.path.read_bytes(), self.payload)
+        self.assertEqual(other.read_bytes(), self.payload)
+        self.assertEqual(self.scan().remaining, len(self.payload))
+        self.assertEqual(self.guard.ask.call_count, 2)
+        self.assertIn('Deleted weights.gguf', self.out.getvalue())
+
+    def test_picker_routes_missing_to_download_and_storage_number_to_delete(self):
+        self.model = replace(self.model, key=lib.status.SWIFT)
+        def run(*args, answers=()):
+            with patch.object(sys, 'argv', ['model_storage.py', *args]), \
+                    patch.object(lib, 'inventory', return_value={self.model.key: self.scan()}), \
+                    patch.object(lib, 'free_space', return_value=20000), \
+                    patch.object(ui.menu, 'glimmer_authorized', return_value=None), \
+                    patch.object(ui.menu, 'selected_profile', return_value=ui.menu.QWEN4), \
+                    redirect_stdout(io.StringIO()) as out, patch.object(sys.stdin, 'isatty', return_value=True), \
+                    patch.object(out, 'isatty', return_value=True), patch('builtins.input', side_effect=answers) as prompt:
+                ui.main()
+                self.assertEqual(prompt.call_count, len(answers))
+                return out.getvalue()
+        self.assertEqual(run('--route', self.model.key), 'inspect\n')
+        self.assertIn('TO FETCH', run('--list'))
+        files.worker_guard.assert_not_called()
+        self.assertIn('Hive selection unchanged', run('--get', self.model.key, answers=['y']))
+        self.assertEqual(run('--route', self.model.key), 'switch\n')
+        self.assertIn(str(self.asset.path), run('--manage', answers=['12', 'x', 'DELETE 12']))
+        self.assertTrue(self.support.path.exists())
+        self.assertEqual(run('--route', self.model.key), 'inspect\n')
+
+    def test_missing_low_space_shows_shortfall_without_offering_to_switch_or_download(self):
+        with patch('builtins.input', side_effect=AssertionError):
+            ui.choose(self.scan(), self.selected, lib.FLOOR, manage=False)
+        self.assertIn(f'Need {2 * len(self.payload)} B more free', self.out.getvalue())
+        self.assertIn('[s] Storage / delete', self.out.getvalue())
+        files.worker_guard.assert_not_called()
+
+    def test_selected_protected_no_network_or_guard(self):
+        self.write(self.asset.path)
+        with self.assertRaises(SafetyError):
+            files.execute(self.scan(), 'delete', self.model.key)
+        files.worker_guard.assert_not_called()
+        files.response.assert_not_called()
+
+    def test_invalid_and_ambiguous_paths_are_not_missing(self):
+        self.write(self.asset.path, b'truncated')
+        self.assertEqual(self.scan().group, 'CHECK FILES')
+        self.write(self.asset.path)
+        self.write(self.asset.part)
+        self.assertEqual(self.scan().group, 'CHECK FILES')
+        self.assertIn(self.asset.part, self.scan().invalid)
+        self.asset.part.unlink()
+        os.link(self.asset.path, self.base / 'alias')
+        self.assertEqual(self.scan().group, 'CHECK FILES')
+        self.asset.path.unlink()
+        self.asset.path.symlink_to(self.base / 'absent')
+        self.assertEqual(self.scan().group, 'CHECK FILES')
+        self.asset.path.unlink()
+        self.asset.path.parent.rmdir()
+        self.asset.path.parent.symlink_to(self.base)
+        self.assertEqual(self.scan().group, 'CHECK FILES')
+        with self.assertRaises(SafetyError):
+            self.run_action()
+        files.worker_guard.assert_not_called()
+
+    def test_low_space_and_lost_admission_before_publication(self):
+        with patch.object(lib, 'free_space', return_value=lib.FLOOR):
+            with self.assertRaises(SafetyError):
+                self.run_action()
+        files.response.assert_not_called()
+        self.guard.ask.side_effect = SafetyError('lost admission')
+        with self.assertRaises(SafetyError):
+            self.run_action()
+        self.assertFalse(self.asset.path.exists())
+        self.assertTrue(self.asset.part.exists())
+
+    def test_download_resume_validates_entire_payload_and_range(self):
+        self.write(self.support.path)
+        self.write(self.asset.part, self.payload[:4])
+        remaining = len(self.payload) - 4
+        self.assertEqual(self.scan().remaining, remaining)
+        self.assertEqual(self.scan().downloaded, len(self.payload) + 4)
+        for s, headers in [(200, {}), (206, {'Content-Range': 'bytes 1-2/123'})]:
+            files.response.side_effect = lambda *_: Reply(self.payload[4:], s, **headers)
+            with self.assertRaises(SafetyError):
+                self.run_action()
+            self.assertEqual(self.asset.part.read_bytes(), self.payload[:4])
+        headers = {'Content-Range': f'bytes 4-{len(self.payload)-1}/{len(self.payload)}'}
+        files.response.side_effect = lambda *_: Reply(self.payload[4:], 206, **headers)
+        self.run_action()
+        self.assertEqual(self.asset.path.read_bytes(), self.payload)
+        files.response.assert_called_with(self.asset, 4)
+
+    def test_short_excess_wrong_hash_and_bad_existing_partial_fail_closed(self):
+        for data in (b'short', self.payload + b'excess', b'!' * len(self.payload)):
+            files.response.side_effect = lambda *_: Reply(data)
+            with self.assertRaises(SafetyError):
+                self.run_action()
+            self.assertFalse(self.asset.path.exists())
+            self.assertFalse(self.support.path.exists())
+            self.asset.part.unlink()
+        self.write(self.asset.part, b'?' * len(self.payload))
+        files.response.reset_mock()
+        with self.assertRaises(SafetyError):
+            self.run_action()
+        files.response.assert_not_called()
+
+    def test_unexpected_final_never_replaced(self):
+        self.guard.ask.side_effect = lambda *_: self.write(self.asset.path, b'other')
+        with self.assertRaises(SafetyError):
+            self.run_action()
+        self.assertEqual(self.asset.path.read_bytes(), b'other')
+        self.assertFalse(self.support.path.exists())
+
+    def test_all_hashes_before_any_deletion(self):
+        self.model = replace(self.model, assets=(self.asset, replace(self.support, removable=True)))
+        self.write(self.asset.path)
+        self.write(self.support.path, b'x' * len(self.payload))
+        with self.assertRaises(SafetyError):
+            self.run_action('delete')
+        self.guard.ask.assert_not_called()
+        self.assertTrue(self.asset.path.exists())
+        self.assertTrue(self.support.path.exists())
+
+    def test_changed_after_preview_or_after_hash_never_deleted(self):
+        self.write(self.asset.path)
+        original = self.scan()
+        self.asset.path.unlink()
+        self.write(self.asset.path)
+        with self.assertRaises(SafetyError):
+            self.run_action('delete', original)
+        self.guard.ask.side_effect = lambda *_: self.asset.path.chmod(0o400)
+        with self.assertRaises(SafetyError):
+            self.run_action('delete')
+        self.assertTrue(self.asset.path.exists())
+
+    def test_concurrent_preparer_refuses_without_downloading(self):
+        self.model = replace(self.model, download_locks=(self.base / 'fetch.lock',))
+        with files.prepare_locks(self.model.download_locks), self.assertRaises(BlockingIOError):
+            self.run_action()
+        self.assertFalse(self.asset.path.exists())
+        files.response.assert_not_called()
+
+    def test_guard_disappears_at_commit(self):
+        self.write(self.asset.path)
+        self.guard.live.side_effect = SafetyError('guard lost')
+        with self.assertRaises(SafetyError):
+            self.run_action('delete')
+        self.assertTrue(self.asset.path.exists())
+
+    def test_unattended_declined_unapproved_or_inexact_confirmations(self):
+        self.write(self.asset.path)
+        for replies in (['x', 'y'], ['x', 'DELETE 18'], ['x', 'delete 12'], ['x', 'DELETE 12 '], [''], ['g', '']):
+            with patch.object(sys.stdin, 'isatty', return_value=True), patch.object(sys.stdout, 'isatty', return_value=True), \
+                    patch('builtins.input', side_effect=replies):
+                ui.choose(self.scan(), self.selected, 10000, manage=True)
+        with patch.object(sys.stdin, 'isatty', return_value=False), patch('builtins.input', side_effect=AssertionError):
+            ui.choose(self.scan(), self.selected, 10000, manage=False)
+        self.assertIn('Selected', ui.removal_block(self.scan(), self.model.key))
+        approval = self.base / 'grant'
+        approval.symlink_to(self.base / 'missing')
+        self.model = replace(self.model, approvals=(approval,))
+        self.assertIn('approval', ui.removal_block(self.scan(), self.selected))
+        files.worker_guard.assert_not_called()
+        self.assertTrue(self.asset.path.exists())
+
+
+class Inspection(unittest.TestCase):
+    def test_selection_and_approval_block_before_expensive_checks(self):
+        model = lib.catalog()[0]
+        current = Mock()
+        current.lstat.return_value.st_uid = 0
+        with patch.object(admin.package, 'trusted_layout'), patch.object(admin.switch, 'CURRENT', current), \
+                patch.object(admin.os, 'readlink', return_value='profiles/' + model.key), \
+                patch.object(admin, 'idle', side_effect=AssertionError):
+            with self.assertRaises(SafetyError):
+                admin.baseline(model, 'delete', model.key)
+            with self.assertRaises(SafetyError):
+                admin.baseline(model, 'delete', 'unknown')
+            with self.assertRaises(SafetyError):
+                admin.baseline(replace(model, key='other', approvals=(Path(__file__),)), 'delete', model.key)
+
+    def test_guard_revalidates_before_commit_and_holds_only_for_commit(self):
+        events = []
+        @contextmanager
+        def reservation():
+            events.append('lock')
+            yield []
+            events.append('unlock')
+        def inspect(*_):
+            events.append('inspect')
+            return 'baseline'
+        with patch.object(admin, 'request', side_effect=[b'C', b'.']), patch.object(admin, 'baseline', side_effect=inspect), \
+                patch.object(admin, 'reservation', reservation), patch.object(admin, 'unused', side_effect=lambda *_: events.append('unused')), \
+                patch.object(admin, 'idle', side_effect=lambda: events.append('idle')), redirect_stdout(io.StringIO()) as out:
+            admin.serve(lib.catalog()[0], 'delete', 'other')
+        self.assertEqual(out.getvalue(), 'OK\nCOMMIT\n')
+        self.assertEqual(events, ['inspect', 'lock', 'inspect', 'unused', 'idle', 'unlock'])
+
+    def test_live_run_or_untrusted_stop_blocks_maintenance(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(admin.lifecycle, 'RUN', Path(d) / 'run'), \
+                patch.object(admin.lifecycle, 'STOP', Path(d) / 'stop'):
+            self.assertIsNone(admin.inactive_markers())
+            admin.lifecycle.RUN.touch()
+            with self.assertRaises(SafetyError):
+                admin.inactive_markers()
+            admin.lifecycle.RUN.unlink()
+            admin.lifecycle.STOP.symlink_to(Path(d) / 'missing')
+            with self.assertRaises(SafetyError):
+                admin.inactive_markers()
+
+    def test_changed_lock_blocks_commit(self):
+        locked = Path(__file__)
+        with patch.object(admin, 'request', side_effect=[b'C']), patch.object(admin, 'baseline', return_value=1), \
+                patch.object(admin, 'reservation', return_value=nullcontext([(locked, (1, 2, 3))])), \
+                patch.object(admin, 'idle'), redirect_stdout(io.StringIO()) as out:
+            with self.assertRaisesRegex(SafetyError, 'Lock changed'):
+                admin.serve(lib.catalog()[0], 'download', 'other')
+        self.assertEqual(out.getvalue(), 'OK\n')
+
+    def test_changed_baseline_no_commit(self):
+        with patch.object(admin, 'request', return_value=b'C'), patch.object(admin, 'baseline', side_effect=[1, 2]), \
+                patch.object(admin, 'reservation', return_value=nullcontext()), redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(SafetyError):
+                admin.serve(lib.catalog()[0], 'delete', 'other')
+        self.assertEqual(out.getvalue(), 'OK\n')
+
+    def test_foreground_guard_pipe_roundtrip_no_privileges_or_live_checks(self):
+        # Exercise both production ends of the pipe; substitute only the machine probes and sudo.
+        program = '''
+from contextlib import nullcontext
+import sys
+sys.path.insert(0, sys.argv[1])
+from scripts import model_storage_guard as guard
+guard.idle = lambda: None
+guard.reservation = lambda: nullcontext([])
+guard.baseline = lambda *a: (None, 'selection')
+guard.switch.CURRENT = type('Pointer', (), {'lstat': lambda self: None})()
+guard.status.stamp = lambda st: 'selection'
+guard.serve(guard.library.catalog()[0], 'download', 'other')
+'''
+        popen = subprocess.Popen
+        def child(command, **kwargs):
+            self.assertEqual(command[-3:], [lib.status.SWIFT, 'download', 'other'])
+            return popen([sys.executable, '-ISB', '-c', program, str(files.REPO)], **kwargs)
+        with patch.object(files.subprocess, 'Popen', side_effect=child):
+            with files.worker_guard(lib.catalog()[0], 'download', 'other') as gate:
+                gate.tick(force=True)
+                gate.ask(b'C', b'COMMIT\n')
+                gate.live()
+            self.assertEqual(gate.process.returncode, 0)
+
+    def test_renter_stops_checks_immediately(self):
+        with patch.object(admin.safety, 'docker_empty', side_effect=SafetyError('rental')), \
+                patch.object(admin.lifecycle, 'service_state', side_effect=AssertionError):
+            with self.assertRaisesRegex(SafetyError, 'rental'):
+                admin.idle()
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -12,7 +12,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from localllm.hive import hostllm_menu as M
-from menu_render_fixture import DATA
+from menu_render_fixture import DATA, fixture_inventory
 
 
 class Menu(unittest.TestCase):
@@ -115,17 +115,19 @@ class Menu(unittest.TestCase):
         self.assertIn('MTP off', nano)
         self.assertNotIn('SELECTED', nano)
         self.assertIn('Muse Glimmer', glimmer)
-        self.assertIn('SELECTED / 2x1M / vision / xhigh / q4-p15', glimmer)
+        self.assertIn('SELECTED  2x1M / q4-p15', glimmer)
         self.assertIn('Uncensored Q4_K_M', glimmer)
         data['glimmer_case'] = 'q8-p7'
         text = M.render_menu(data, width=80, color=False, unicode=False).split('[27]', 1)[1]
         self.assertIn('Uncensored Q8_0', text)
-        self.assertIn('SELECTED / 2x1M / vision / xhigh / q8-p7', text)
+        self.assertIn('SELECTED  2x1M / q8-p7', text)
         self.assertNotIn('Q4', text)
 
     def snapshot(self, active, selected, *, ready=True, metrics=None, docker=''):
         with patch.object(M, 'query', side_effect=[docker, 'active', 'one socket', '', '']), \
                 patch.object(M, 'selected_profile', return_value=selected), \
+                patch.object(M.library, 'inventory', return_value=DATA['inventory']), \
+                patch.object(M.library, 'free_space', return_value=DATA['free']), \
                 patch.object(M, 'native66_authorized', return_value=False), \
                 patch.object(M, 'glimmer_authorized', return_value=None), \
                 patch.object(M, 'nano95_authorized', return_value=0), \
@@ -147,16 +149,64 @@ class Menu(unittest.TestCase):
             self.assertEqual(self.snapshot('unmanaged', profile)['api_state'], 'CHECK')
             self.assertEqual(self.snapshot('unmanaged', profile, docker='renter')['api_state'], 'CHECK')
 
-    def test_missing_legacy_files_mark_only_the_two_hive_rows(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(M, 'DATA', Path(tmp)), \
-                patch.object(M.status.swift, 'model', return_value=Path(tmp) / 'absent'):
-            missing = M.missing_assets()
-        self.assertEqual(set(missing), {M.status.SWIFT, M.SC117.HIVE_PROFILE})
-        text = M.render_menu({**DATA, 'missing_assets': missing}, width=80)
-        self.assertEqual(text.count('MISSING FILES'), 2)
-        self.assertNotIn('(missing)', text)
-        self.assertRegex(text, r'\[12\] Swift .*MISSING FILES')
-        self.assertRegex(text, r'\[18\] SC117 .*MISSING FILES')
+    def test_disk_first_stable_numbers_missing_last_even_when_selected_or_approved(self):
+        d = {**DATA, 'inventory': fixture_inventory({24, 25, 28}), 'selected': M.status.SWIFT}
+        for width in (32, 42, 54, 64, 80, 92):
+            text = M.render_menu(d, width=width, unicode=False)
+            self.assertTrue(all(M.cells(line) == width for line in text.splitlines()))
+            expected = ['ON DISK (3)', '[24]', '[25]', '[28]', 'NEEDS DOWNLOAD (2)', '[12]',
+                        'SELECTED', 'DOWNLOAD', '[18]', 'LOW SPACE', 'UNAVAILABLE', '[26]', '[27]']
+            positions = [text.index(word, text.index('[12]') if word == 'DOWNLOAD' else 0) for word in expected]
+            self.assertEqual(positions, sorted(positions))
+            for label in ('[s] Storage / delete', '[r] Refresh', '[11] Exit', '30.2 GiB', 'RETIRED'):
+                self.assertIn(label, text)
+        self.assertIn('92.0 GiB for downloads', text)
+        self.assertIn('enter number to download', text)
+        self.assertNotIn('LOW SPACE', M.render_menu({**d, 'free': 300 * M.library.GIB}))
+
+    def test_setup_check_resume_and_verify_remain_separate(self):
+        from dataclasses import replace
+        inventory = fixture_inventory({24, 25, 28})
+        for key in (M.status.SWIFT, M.SC117.HIVE_PROFILE):
+            row = inventory[key]
+            missing = tuple((a, (1, i, a.length if key == M.status.SWIFT else a.length // 2))
+                            for i, (a, _) in enumerate(row.missing))
+            inventory[key] = replace(row, missing=missing)
+        inventory[M.NATIVE66] = replace(inventory[M.NATIVE66], setup=('pack',))
+        inventory[M.QWEN4] = replace(inventory[M.QWEN4], invalid=('link',))
+        text = M.render_menu(dict(DATA, inventory=inventory), width=92)
+        self.assertRegex(text, r'NEEDS SETUP +137\.9 GiB')
+        self.assertIn('CHECK FILES (1)', text)
+        self.assertLess(text.index('CHECK FILES (1)'), text.index('NEEDS DOWNLOAD'))
+        self.assertRegex(text, r'\[12\].*VERIFY +0\.0 GiB')
+        self.assertRegex(text, r'\[18\].*RESUME +65\.6 GiB')
+
+    def test_compact_ssh_screen_keeps_selection_sizes_controls_and_status(self):
+        for selected in (M.NATIVE66, M.HY41, M.status.SWIFT):
+            data = dict(DATA, api={'connections': 0, 'requests': (0, 0)}, selected=selected,
+                        inventory=fixture_inventory({24, 25, 28}), hy41_strata=True)
+            text = M.render_menu(data, width=80, height=24, unicode=False)
+            self.assertLessEqual(len(text.splitlines()), 23)  # reserve a prompt line
+            self.assertNotIn('~', text)
+            for label in ('SELECTED', 'Docker clear', 'OctaSpace active', '0 queued', '1 process', 'G3',
+                          '184.7 GiB', '[s] Storage / delete', '[11] Exit / q'):
+                self.assertIn(label, text)
+
+    def test_approvals_cannot_hide_missing_and_no_fake_download_for_a_merged_model(self):
+        text = M.render_menu({**DATA, 'inventory': fixture_inventory(set()), 'hy41_case': M.Hy41.CASE})
+        self.assertNotIn('ON DISK', text)
+        self.assertIn('NEEDS DOWNLOAD (4)', text)
+        self.assertIn('MISSING / OFFLINE BUILD', text)
+        self.assertNotIn('Q4 KV', text)
+
+    def test_strata_route_is_not_the_legacy_llama_permission(self):
+        metrics = json.dumps({'engine': {'model': M.HY41}, 'live': {'running': 1, 'queued': 0}})
+        with patch.object(M, 'hy41_strata', return_value=True):
+            data = self.snapshot('none', M.HY41, metrics=metrics)
+        text = M.render_menu(data)
+        self.assertIn('2x1M / Strata', text)
+        self.assertIn('1 running / 0 queued', text)
+        self.assertNotIn('llama.cpp', text)
 
     def test_hy41_selected_locked_and_active_are_separate(self):
         data = {**DATA, 'selected': M.HY41, 'hy41_case': None}
@@ -167,7 +217,7 @@ class Menu(unittest.TestCase):
         data['hy41_case'] = M.Hy41.CASE
         row = M.render_menu(data).split('[28]', 1)[1]
         self.assertIn('Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA', row)
-        self.assertIn('SELECTED / 2x1M / vision / Q4 KV', row)
+        self.assertIn('SELECTED  2x1M / Q4 KV', row)
         self.assertNotIn('LOCKED', row)
         live = self.snapshot('unmanaged', M.HY41, metrics='llamacpp:requests_processing 0\nllamacpp:requests_deferred 0')
         self.assertEqual(live['running'], 'Hy4.1-Flash GSQ-RCO + GCSA / llama.cpp')
@@ -211,7 +261,7 @@ class Menu(unittest.TestCase):
         data={**DATA,'selected':M.NATIVE66,'native66_authorized':True,'qwen4_case':None}
         text=M.render_menu(data,width=92,color=False,unicode=False)
         current,candidate=text.split('[24]',1)[1].split('[25]',1)
-        self.assertIn('TRIAL AUTHORIZED',current)
+        self.assertIn('512K YaRN2 / TRIAL',current)
         self.assertIn('SELECTED',current)
         self.assertIn('LOCKED',candidate)
         text=M.render_menu({**data,'native66_authorized':False,'qwen4_case':'pair','selected':M.QWEN4},width=92,color=False,unicode=False)

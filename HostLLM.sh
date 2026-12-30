@@ -52,8 +52,20 @@ hive_profile_package_is_current() {
 hive_switch_status() {
     /usr/bin/python3 -B "$SCRIPT_DIR/scripts/run.py" menu "$@"
 }
+model_storage() {
+    CUDA_VISIBLE_DEVICES='' NVIDIA_VISIBLE_DEVICES=void /usr/bin/nice -n 15 \
+        /usr/bin/python3 -ISB "$SCRIPT_DIR/scripts/model_storage.py" "$@"
+}
 set_next_hive_profile() {
-    local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py" answer current
+    local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py" answer current route
+    # Refresh before offering a switch. Missing or suspect data cannot reach the
+    # privileged switch, even after a successful interactive download.
+    route="$(model_storage --route "$profile")" || return 1
+    case "$route" in
+        switch) ;;
+        inspect) model_storage --get "$profile"; return "$?" ;;
+        *) echo 'Cannot establish model storage status; no switch requested.' >&2; return 1 ;;
+    esac
     if [[ ! -f "$helper" || -L "$helper" ]]; then
         echo 'Hive profile-switch helper is missing or unsafe; no miner was stopped.' >&2
         return 1
@@ -736,9 +748,8 @@ main() {
     local choice
     while true; do
         [[ -t 1 ]] && clear 2>/dev/null || true
-        show_menu "$(detect_engine)"
-        read -r -p '  Select: ' choice || return 0
-        choice="${choice//[[:space:]]/}"
+        show_menu "$(detect_engine)" || return 1
+        read -r -p '  Model or action: ' choice || return 0
         case "$choice" in
             1|7|21|22|23) echo 'Retired menu number; nothing changed.' ;;
             12) set_next_hive_profile swift15u-q8 ;;
@@ -751,7 +762,10 @@ main() {
             9) stop_owned_engines ;;
             10) check_update ;;
             d|D) show_profile_details ;;
+            s|S) model_storage --manage ;;
+            r|R|'') continue ;;
             11|q|Q|x|X) return 0 ;;
+            *) echo 'Choose a model number, s for storage, d for details or q to exit.' ;;
         esac
         if [[ -t 0 ]]; then
             read -r -p 'Press Enter to return to the menu...' _ || return 0
@@ -764,6 +778,11 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     if [[ "${1:-}" == --show-menu ]]; then
         [[ "$#" -eq 1 || ( "$#" -eq 2 && "$2" == --plain ) ]] || { echo 'Usage: --show-menu [--plain]' >&2; exit 2; }
         show_menu "$(detect_engine)" "${@:2}"
+        exit "$?"
+    fi
+    if [[ "${1:-}" == --storage ]]; then
+        [[ "$#" -eq 1 ]] || { echo '--storage takes no extra flags' >&2; exit 2; }
+        model_storage --list
         exit "$?"
     fi
     if [[ "${1:-}" == --details ]]; then

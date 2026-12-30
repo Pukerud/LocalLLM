@@ -10,7 +10,27 @@ From the repository checkout, run the Hive profile menu as the regular operator:
 ./HostLLM.sh
 ```
 
-Every model choice uses Hive supervision. Choose **[12]** for Swift or **[18]** for the SC117 two-slot trial. The former standalone shortcuts are retired. Press `d` for details, `11` or `q` to exit, or `9` to request an owned stop. Use `10` to update only an inactive checkout, never a running sealed one.
+Every model choice uses Hive supervision. Choose **[12]** for Swift or **[18]** for the SC117 two-slot trial. The former standalone shortcuts are retired. Press `s` for storage, `r` to refresh, `d` for details, `11` or `q` to exit, or `9` to request an owned stop. Use `10` to update only an inactive checkout, never a running sealed one.
+
+### Managing model files
+
+**ON DISK** comes first, in stable HostLLM number order. The [catalogue](../localllm/hive/model_library.py) checks file metadata on each refresh, not hundreds of gigabytes of checksums. Sizes count pinned model inputs, not total directory usage, packs, source backups, generated derivatives or caches. In `--storage`, **ON DISK** includes resumable fragments; **TO FETCH** counts only remaining bytes. A matching size says nothing about approval or API readiness. **CHECK FILES** indicates unexpected size, type, links or permissions; inspect the paths rather than forcing replacement. **NEEDS SETUP** flags missing local preparation files. The normal launch preflight remains mandatory.
+
+On a prepared worker in an authorized **inactive maintenance window**, use the regular model owner (UID 1000) in an interactive terminal. Select a missing model number to see remaining bytes and projected free space. Confirm `y` for a download only. Or press `s`, enter the number and choose `g` to download or `x` to delete if offered. The summary’s **DELETE** column estimates eligible bytes before the final safety checks. No action is queued. Outside the storage screen, `x` still exits.
+
+| Profile | What can be fetched | What is separate |
+|---|---|---|
+| 12 Swift | Q8_K_XL model and BF16 projector | Prepared llama.cpp. Deletion keeps the shared projector. |
+| 18 SC117 | Pinned IQ3_S shards, SHA-256-pinned supporting files and original-Qwen Q8 PLE | [SC117 preparation](../docs/profiles/SC117_Q8_2SLOT.md), including Git-pinned `dense.txt`, manifests, pack and [PLE metadata](../docs/profiles/PLE_Q8.md). Only the two model shards can be removed. |
+| 24 Unsloth | Four IQ4_XS shards and Q8 Engram | [Data receipt](../localllm/models/unsloth/prepare_unsloth_v31.py), native pack, vector, shared SC117 vision/MTP, .66 setup and approval. Retained .59 approvals also protect the weights. |
+| 25 Qwen4 | Publisher model, vision and draft inputs | [Preparation](../localllm/qwen4/qwen4_heretic_prepare.py), derived trunk, runtime pack and approval. |
+| 26–28 | No automatic download or deletion | Retired Nano/Glimmer weights and the locally merged HY4.1 build need separate operator review. |
+
+The [owner tool](../localllm/hive/model_storage.py) uses public HTTPS revisions without credentials, up to 64 MiB/s. It leaves at least 128 GiB plus 1 GiB staging margin; later preparation may need more space. Transfers use private `.hostllm-part` files. Select the same model again to resume an interrupted transfer with a checked byte range, or verify a complete part. A wrong digest, oversized or ambiguous partial needs manual inspection. Existing final files are never replaced. **Download does not switch**: finish preparation and select the model again.
+
+Deletion requires the exact `DELETE <number>` phrase after a file preview. It checks every candidate’s size, full SHA-256, ownership and identity before removing any. Selection, approvals, shared assets, active references or unknown state can block deletion. It never recursively removes a directory, runtime, pack, manifest, permission, conversation or cache. Re-downloading may require fresh preparation because file identities change.
+
+Both actions use the operator’s existing noninteractive sudo access for the [read-only worker guard](../scripts/model_storage_guard.py). Use a trusted, reviewed checkout; do not grant sudo access to a writable script. It checks the installed selection, hardware, active admission, empty Docker, no active Hive RUN, workloads, listeners, clients, pause lease or switch journal. It rechecks during preparation and holds the existing lifecycle and selector locks only for the final file operations. It never issues miner commands. If interrupted during publication or removal, inspect `--storage` and the exact paths before continuing: changes are atomic per file, not across a group.
 
 ### Hy4.1-Flash
 
@@ -34,6 +54,7 @@ For a read-only view without entering the menu:
 
 ```bash
 ./HostLLM.sh --show-menu --plain
+./HostLLM.sh --storage
 ./HostLLM.sh --details
 sudo /hive/miners/custom/llm-hosting/profile-menu.sh --list
 ```

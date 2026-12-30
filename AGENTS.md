@@ -54,6 +54,11 @@ OctaSpace must remain free to stop or restart Hive at any time, including for fr
 - **[24] / low [12]**: retain the frozen Unsloth IQ4_XS/Q8 PLE/projection/BF16 CPU vision/MTP3/two-slot profile, separate 524,288 YaRN2 state and 65,536 browser output default. The API stays uncapped by default: 65,536 is not a hard clamp or guaranteed generation length. Do not overwrite old native state or model-specific UI preferences.
 - HostLLM offers Hive profiles only. Swift [12] remains the installation default. SC117 [18] remains the bounded two-slot .46 trial. Keep the separate low-level Hive selector IDs [1] and [8]. Do not reuse the former HostLLM shortcuts [1] and [7]. [21]–[23] are not selectable; retain their exact owned-stop detection and bundle/approval dependencies. Keep retired Orca, DeepSeek, TensorSharp and older model routes out of the menu; don't redownload assets based on an archived report.
 
+## Model storage
+
+- Keep [HostLLM storage](hive-llm-miner/README.md#managing-model-files) separate from launch and approval. The seven IDs are stable even when sorted by availability. Metadata is not permission. An incomplete model must not trigger a switch, including after a download.
+- Test storage only with temporary files and no worker or real network. Never use the menu to restore retired assets, delete shared dependencies, bypass the reserve or induce downtime. The administrator inspects and locks only; the GPU-hidden model owner handles bytes. No storage changes on a serving or rented worker.
+
 ## Changes and verification
 
 - Keep installed entrypoint names, serving configurations and signed result paths stable. Implementation lives in `localllm/`; root forwarding files are compatibility paths for installed Hive wrappers and identity checks. If approved source files move, review and revalidate the exact permission bindings, not the model, recipe, scope or gates. Older modules may still be required by retained profiles.

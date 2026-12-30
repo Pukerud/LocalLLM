@@ -1,0 +1,208 @@
+"""The HostLLM disk catalogue. Metadata only: no imports of launchers to fetch or build data."""
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import shutil
+import stat
+
+from localllm.hive import hive_profile_switch as switch, switch_status as status
+from localllm.models.sc117 import iq3_s_sc117_abliterated_assets as sc, ple_q8_assets as ple
+from localllm.models.unsloth import unsloth_v31_assets as unsloth
+from localllm.qwen4 import fetch_qwen4_heretic_q8 as q4
+
+SHARE = Path('/home/user/.local/share')
+STRATA = SHARE / 'localllm-strata'
+GIB = 1 << 30
+RESERVE = 128 * GIB
+FLOOR = RESERVE + GIB  # private staging margin, not available to downloads
+
+
+def size(n):
+    if n is None:
+        return 'unknown'
+    if not n or n >= GIB:
+        return f'{n / GIB:.1f} GiB'
+    return f'{n / (1 << 20):.1f} MiB' if n >= (1 << 20) else f'{n:,} B'
+
+
+@dataclass(frozen=True)
+class Asset:
+    path: Path
+    length: int
+    sha256: str
+    source: str = ''  # only public revision-pinned publisher assets may be downloaded
+    removable: bool = False
+    mode: int = 0o600
+
+    @property
+    def part(self):
+        return self.path.with_name('.' + self.path.name + '.hostllm-part')
+
+
+@dataclass(frozen=True)
+class Model:
+    number: int
+    key: str
+    title: str
+    assets: tuple
+    setup: tuple = ()  # non-empty local files; these are never downloaded or removed
+    approvals: tuple = ()
+    guidance: str = ''
+    manual: str = ''
+    download_locks: tuple = ()
+
+
+def catalog(glimmer_case=None):
+    """Each file has exactly one publisher and destination. Nothing comes from user input."""
+    swift, glimmer, hy, nano = status.swift, switch.glimmer, switch.hy41, switch.nano95
+    swift_root = SHARE / 'localllm-qwen38/models/swift15-uncensored'
+    uq = unsloth.folder(STRATA)
+    q = switch.q4h
+
+    def remote(repo, revision, name):
+        return f'https://huggingface.co/{repo}/resolve/{revision}/{name}'
+
+    def local(folder, pins):
+        return tuple(Asset(folder / name, *pin) for name, pin in pins.items())
+
+    # The projector, runtime MTP and original-Qwen PLE table are shared. The tiny
+    # dense.txt Git blob has no SHA-256 pin here; leave it to the SC117 preparer.
+    sc_pins = tuple(Asset(sc.asset_path(STRATA, row), row.size, row.sha256,
+                          remote(sc.REPOSITORY, sc.REVISION, row.repo_path),
+                          row.role.startswith('model_shard_'), 0o444)
+                    for row in sc.ASSETS if row.sha256)
+    support = tuple(sc.asset_path(STRATA, a) for a in sc.ASSETS
+                    if a.role.startswith('mtp_runtime_') or a.role == 'vision_projector')
+    return (
+        Model(12, status.SWIFT, 'Swift 1.5 Uncensored Q8',
+              tuple(Asset(swift_root / name, *pin, remote(swift.REPOSITORY, swift.REVISION, name),
+                          name == swift.MODEL) for name, pin in swift.PINS.items()),
+              guidance='The BF16 projector is shared. The llama.cpp runtime must already be prepared.'),
+        Model(18, status.SC117.HIVE_PROFILE, 'SC117 Q8 PLE',
+              sc_pins + (Asset(ple.table_path(STRATA), ple.SIZE, ple.SHA256, ple.url()),),
+              (sc.manifest_path(STRATA), sc.pack_manifest_path(STRATA), sc.pack_root(STRATA) / 'dense.bin',
+               sc.pack_root(STRATA) / 'native_experts.txt', sc.mtp_runtime_root(STRATA) / 'dense.txt',
+               ple.folder(STRATA) / 'prepared.json'),
+              (switch.sc117_two.SC.TRUSTED_QUALIFICATION_PATH,),
+              'SC117 needs separate .46 pack and PLE preparation. Keep shared vision, MTP and PLE.',
+              download_locks=(ple.folder(STRATA) / 'prepare.lock',)),
+        Model(24, switch.v3166.HIVE_PROFILE, 'Unsloth V3.1 IQ4_XS',
+              tuple(Asset(uq / dest, n, sha, remote(unsloth.REPOSITORY, unsloth.REVISION, src), True)
+                    for _, src, dest, n, sha in unsloth.ASSETS),
+              (uq / 'downloaded.json', uq / 'prepared.json', uq / 'native-pack/native_experts.txt',
+               uq / 'native-pack/dense.bin', uq / unsloth.VECTOR_NAME, *support),
+              (switch.v3159.APPROVAL, switch.v3159_tuned.APPROVAL, switch.v3166.APPROVAL),
+              'Shared across Unsloth releases. Requires data receipt, pack, vector, vision, MTP and .66 approval.',
+              download_locks=(uq / 'prepare.lock',)),
+        Model(25, q.HIVE_PROFILE, 'Qwen4 Heretic Q8_0',
+              tuple(Asset(q4.FOLDER / name, *pin, remote(q4.PUBLISHER, q4.REVISION, name), True)
+                    for name, pin in q4.ASSETS.items()),
+              (q.MANIFEST, q.TRUNK, q.PACK / 'dense.bin', q.MTP / 'dense.bin'),
+              (q.APPROVAL, q.TRIAL_APPROVAL),
+              'Publisher files only. The derived trunk, pack, runtime and approval are separate.',
+              download_locks=(q.DATA / 'prepare.lock', q4.FOLDER / 'fetch-attachments.lock',
+                              q4.FOLDER / 'fetch-model.lock')),
+        Model(26, nano.PROFILE, 'NemoChonk Nano 95B Heretic', local(nano.WEIGHTS, nano.ASSETS),
+              manual='RETIRED', guidance='Retired on the reference host. No automatic restoration.'),
+        Model(27, glimmer.PROFILE, 'Muse Glimmer 1.5 30B Uncensored',
+              local(glimmer.WEIGHTS, glimmer.assets(glimmer_case or 'q8-p7')),
+              manual='RETIRED', guidance='Retired local conversion. Do not substitute a stock GGUF.'),
+        Model(28, hy.PROFILE, 'Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA', local(hy.A.WEIGHTS, hy.A.PINS),
+              manual='OFFLINE BUILD', guidance='Protected merged trunk, BF16 Engram and Q8 vision.\n'
+              '  Requires reviewed offline intake: docs/profiles/HY41_GSQ_GCSA_20261229.md.'),
+    )
+
+
+def metadata(path):
+    """No file payloads or directory walks. Never treat an unreadable path as absent."""
+    try:
+        for parent in reversed(path.parents):
+            if not stat.S_ISDIR(parent.lstat().st_mode):
+                raise ValueError('Unsafe parent')
+        st = path.lstat()
+    except FileNotFoundError:
+        return None
+    if (not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_mode & 0o022 or
+            st.st_uid not in (0, 1000) or not os.access(path, os.R_OK)):
+        raise ValueError('Unsafe file')
+    return st
+
+
+def identity(st):
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_uid, st.st_mode
+
+
+@dataclass(frozen=True)
+class Inventory:
+    model: Model
+    present: tuple  # (asset, identity) pairs
+    missing: tuple  # (asset, resumable part identity or None) pairs
+    invalid: tuple
+    setup: tuple
+
+    @property
+    def group(self):
+        if self.invalid:
+            return 'CHECK FILES'
+        if self.missing:
+            return 'UNAVAILABLE' if self.model.manual else 'NEEDS DOWNLOAD'
+        return 'ON DISK'
+
+    @property
+    def downloaded(self):
+        return sum(a.length for a, _ in self.present) + sum(part[2] for _, part in self.missing if part)
+
+    @property
+    def remaining(self):
+        return sum(a.length - (part[2] if part else 0) for a, part in self.missing)
+
+    @property
+    def deletable(self):
+        return tuple((a, stamp) for a, stamp in self.present if a.removable and stamp[5] == 1000)
+
+
+def scan(model):
+    found, missing, invalid, setup = [], [], [], []
+    for asset in model.assets:
+        try:
+            st = metadata(asset.path)
+        except (OSError, ValueError):
+            invalid.append(asset.path)
+            continue
+        try:
+            part = metadata(asset.part) if asset.source else None
+            if part and (st or part.st_size > asset.length or part.st_uid != 1000 or stat.S_IMODE(part.st_mode) != 0o600):
+                raise ValueError('Ambiguous partial')
+        except (OSError, ValueError):
+            invalid.append(asset.part)
+            continue
+        if st is None:
+            missing.append((asset, identity(part) if part else None))
+        elif st.st_size != asset.length:
+            invalid.append(asset.path)
+        else:
+            found.append((asset, identity(st)))
+    for path in model.setup:
+        try:
+            st = metadata(path)
+            if st is None or not st.st_size:
+                setup.append(path)
+        except (OSError, ValueError):
+            invalid.append(path)
+    return Inventory(model, tuple(found), tuple(missing), tuple(invalid), tuple(setup))
+
+
+def inventory(glimmer_case=None):
+    return {m.key: scan(m) for m in catalog(glimmer_case)}
+
+
+def ordered(items):
+    groups = ('ON DISK', 'CHECK FILES', 'NEEDS DOWNLOAD', 'UNAVAILABLE')
+    return sorted(items, key=lambda row: (groups.index(row.group), row.model.number))
+
+
+def free_space():
+    try:
+        return shutil.disk_usage(SHARE).free
+    except OSError:
+        return None
