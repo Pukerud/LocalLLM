@@ -1,6 +1,8 @@
 # HY4.1-Flash · memory accounting and combined candidate · 30 December 2026
 
-**Chat stayed on `199b3749`.** Both optimizations are compiled together in `d412d005`. Only a private, non-executable archive was transferred. It was independently read back on the worker; the fourth installation was absent. There has been **no candidate GPU run, normal grant or measured speedup**. [Numeric observations and identities](../../results/hy41-strata-combined-20261230.json) · [existing LAN service and document measurements](HY41_STRATA_RECOVERY_20261230.md).
+**Later update:** [Fourth release installed, primary GPU trial completed, boundary check on hold](HY41_STRATA_COMMISSION_20261230.md). The staging observations below predate maintenance.
+
+**At staging, chat stayed on `199b3749`.** Both optimizations are compiled together in `d412d005`. Only a private, non-executable archive was transferred. It was independently read back on the worker; the fourth installation was absent. There has been **no candidate GPU run, normal grant or measured speedup**. [Numeric observations and identities](../../results/hy41-strata-combined-20261230.json) · [existing LAN service and document measurements](HY41_STRATA_RECOVERY_20261230.md).
 
 ## Why the dashboard showed about 73.9 GiB VRAM and 20.1 GiB RAM
 

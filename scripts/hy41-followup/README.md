@@ -1,6 +1,6 @@
 # HY4.1 long follow-ups · offline experiment · 30 December 2026
 
-**Not installed.** On a scripted High follow-up, the tuned scheduler reread all 5,702 prompt tokens. This experimental change read 38. A CPU trace counted 179 versus 2 calls to the synthetic prompt forward. **These are work counts, not time, inference quality, or a 100× speedup.** The [real four-GPU results](../../docs/profiles/HY41_STRATA_MATCHED_20261230.md) are for the previous tuning, not this change.
+**Offline experiment.** The [later combined GPU trial and boundary hold](../../docs/profiles/HY41_STRATA_COMMISSION_20261230.md) are separate from the CPU measurements here. On a scripted High follow-up, the tuned scheduler reread all 5,702 prompt tokens. This experimental change read 38. A CPU trace counted 179 versus 2 calls to the synthetic prompt forward. **These are work counts, not time, inference quality, or a 100× speedup.** The [real four-GPU results](../../docs/profiles/HY41_STRATA_MATCHED_20261230.md) are for the previous tuning, not this change.
 
 | Follow-up | Total | Common prefix | Reused | Read | Prompt calls | Same slot |
 |---|---:|---:|---:|---:|---:|---|
