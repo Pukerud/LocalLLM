@@ -103,9 +103,12 @@ def running(*, normal=False, pregrant=False):
     need(stat.S_IMODE(lock.st_mode) == 0o600 and STATE.stat().st_uid == (STATE / 'lifecycle.lock').stat().st_uid == 0,
          'unsafe lifecycle or profile lock')
     m.empty_port(ENDPOINT[1] if normal else llama.LAN[1])
-    return dict(runner=runner(), mark=mark, locks=(m.coordination(), lock.st_dev, lock.st_ino),
-                boot=hashlib.sha256(seal.BOOT.read_bytes()).hexdigest(), package=installed.stable(),
-                model=seal.model_stamp(), policies=m.inventory(m.policy_hashes()))
+    proof = dict(runner=runner(), mark=mark, locks=(m.coordination(), lock.st_dev, lock.st_ino),
+                 boot=hashlib.sha256(seal.BOOT.read_bytes()).hexdigest(), package=installed.stable(),
+                 model=seal.model_stamp(), policies=m.inventory(m.policy_hashes()))
+    if normal or pregrant:
+        proof['retained'] = seal.retained_stamp()
+    return proof
 
 
 def snapshot(*, pregrant=False):

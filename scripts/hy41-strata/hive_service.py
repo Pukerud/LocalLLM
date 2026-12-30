@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import signal
@@ -31,13 +32,15 @@ PLAN = m.c.recipe(32)
 
 def contract(proof):
     """Data only. No trial receipt, process identity or caller-selected launch flags."""
-    need(LAN == m.llama.LAN and APPROVAL == seal.HOME / 'normal-hive.json' and
-         seal.HOME.name.endswith('-' + PIN[:8]), 'wrong normal service location')
-    return dict(schema=1, phase='normal-hive', engine='strata-hy4-gsq-dual', profile=m.c.MODEL,
+    need(not fixed.TRIAL_ONLY and PIN == seal.host_review.PIN and LAN == m.llama.LAN and
+         APPROVAL == seal.HOME / 'normal-hive.json' and seal.HOME.name.endswith('-' + PIN[:8]) and
+         type(proof.get('retained')) is str and re.fullmatch('[0-9a-f]{64}', proof['retained']),
+         'wrong normal service location or incomplete review')
+    return dict(schema=2, phase='normal-hive', engine='strata-hy4-gsq-dual', profile=m.c.MODEL,
                 revision=m.c.REV, endpoint=list(LAN), chunk=32, context=[1048576, 1048576],
                 boot_sha256=proof['boot'], inventory_sha256=PIN, model_sha256=m.inventory(proof['model']),
                 supervisor_sha256=proof['policies'], runtime_sha256=proof['release'],
-                deps_sha256=m.DEP_PIN, plan_sha256=m.inventory(PLAN))
+                retained_sha256=proof['retained'], deps_sha256=m.DEP_PIN, plan_sha256=m.inventory(PLAN))
 
 
 def permission(expected):
@@ -57,13 +60,32 @@ def snapshot(worker):
     return proof
 
 
-def claim(proof):
-    # Negative interlock only, under the lifecycle + selection locks. No reusable authority.
-    # A later OctaSpace start has its own genuine RUN inode/ctime and must pass every check again.
+def attempt_path(proof):
     root = Path('/run')
     seal.root_dir(root)
     name = m.inventory([proof['boot'], proof['mark'][1]])
-    path = root / ('localllm-gsq-attempt-' + name)
+    return root / ('localllm-gsq-attempt-' + name)
+
+
+def check_unclaimed(proof):
+    """Read-only pregrant check, not authority. Require the same proof around the full audit.
+
+    The final check must be under both locks within the separately supervised
+    permission transaction. Only claim() in the genuine Hive child can consume a RUN.
+    """
+    contract(proof)
+    b.empty(pregrant=True)
+    need(not L.present(attempt_path(proof)) and fixed.ADDRESS[1:] not in Path('/proc/net/unix').read_bytes(),
+         'used RUN or commissioning peer')
+    b.phase(proof, pregrant=True)
+    need(not L.present(attempt_path(proof)) and fixed.ADDRESS[1:] not in Path('/proc/net/unix').read_bytes(),
+         'pregrant boundary changed')
+
+
+def claim(proof):
+    # Negative interlock only, under the lifecycle + selection locks. No reusable authority.
+    # A later OctaSpace start has its own genuine RUN inode/ctime and must pass every check again.
+    path = attempt_path(proof)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     os.close(fd)
     return path, seal.stamp(m.files.checked_file(path, 0, private=True))

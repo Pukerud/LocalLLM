@@ -140,6 +140,7 @@ def refusal(exc):
 
 def entry():
     """Only the fixed HY4 supervisor execs this entry with the connected descriptor."""
+    need(fixed.TRIAL_ONLY, 'normal controller rejects commissioning')
     worker = host()
     fd = int(sys.argv[1])
     need(fd >= 3 and worker['cmd'] == [*fixed.WORKER, str(fd)], 'not the Hive entrypoint')
@@ -193,6 +194,7 @@ def monitor(channel, admin, worker, permission, report):
 
 def qualify(controller_sha256, report):
     """Explicit foreground operator call. No CLI, task queue, automated resume or retry."""
+    need(fixed.TRIAL_ONLY, 'normal controller rejects commissioning')
     admin = host()
     need(admin['cmd'] == fixed.ADMIN, 'not the operator process')
     Q.require_miner_environment()

@@ -113,16 +113,19 @@ def denial():
                 b.exclusive()
     with patch.object(fixed, 'ADDRESS', b'\0fixture.' + os.urandom(12)), patch.object(os, 'execve', side_effect=no), \
             patch.object(fixed, 'present', return_value=False):
-        fixed.dispatch()  # no operator
-        with socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET) as local:
-            local.bind(fixed.ADDRESS)
-            local.listen(1)
+        with patch.object(socket, 'socket', side_effect=no), patch.object(t, 'host', side_effect=no):
+            require(fixed.dispatch() is False, 'unexpected trial rendezvous')
             with refused():
-                fixed.dispatch()  # real SO_PEERCRED must reject this UID1000 listener
+                t.qualify('0' * 64, no)
+            with refused():
+                t.entry()
+        local, peer = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with local, peer, refused():
+            fixed.peer(local)  # real SO_PEERCRED must reject UID1000
         with patch.object(fixed, 'present', side_effect=lambda p: p == m.llama.APPROVAL), patch.object(socket, 'socket', side_effect=no):
             with patch.object(fixed, 'TRIAL_ONLY', True), refused():
                 fixed.dispatch()
-            with patch.object(fixed, 'TRIAL_ONLY', False):
+            with patch.object(fixed, 'TRIAL_ONLY', False), refused():
                 fixed.dispatch()
         with patch.object(fixed, 'present', return_value=True), refused():
             fixed.dispatch()
@@ -209,6 +212,8 @@ def session(fault):
                           (m.H, 'write_lease'), (m.H, 'release'), (m.Q, 'start_grant'), (m.Q, 'remove_grant'),
                           (m.sp, 'Popen'), (m.signal, 'pidfd_send_signal')):
             mock(obj, name, side_effect=no)
+        # Exercise the historical protocol only inside this synthetic trial fixture.
+        mock(fixed, 'TRIAL_ONLY', True)
         mock(fixed, 'ADDRESS', address)
         mock(fixed, 'peer', side_effect=peer)
         mock(socket.socket, 'listen', listen)
