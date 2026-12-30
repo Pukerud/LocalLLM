@@ -1,0 +1,38 @@
+--- a/terminal/serve/server.py
++++ b/terminal/serve/server.py
+@@ -2617,2 +2617,3 @@
+         releasing, claims = self.slot_releasing, self.slot_claims
++        gsq_prompts = self.slot_prompt if getattr(self, 'gsq_dual', False) else None
+         if self.gen != born:     # #5657: a restart came in since the check above (its number moves before its objects
+@@ -2647,2 +2648,5 @@
+                     confirmed = True
++                    if gsq_prompts is not None and line.split()[3:4] == ['cancel']:
++                        tail = []  # Native cancellation discarded both history and checkpoint.
++                        gsq_prompts[slot] = []
+                     if line.split()[3:4] == ["nonfinite"]:   # #879: the engine dropped the slot's state
+@@ -3477,2 +3481,4 @@
+                         self.slot_held[slot] = list(prompt) + out[gen0:-1] if len(out) > gen0 else []
++                        if getattr(self, 'gsq_dual', False) and f[3:4] == ['cancel']:
++                            self.slot_held[slot], self.slot_prompt[slot] = [], []
+                         if f[3:4] == ["nonfinite"]:              # #879: the engine dropped the slot's state
+@@ -3534,3 +3540,5 @@
+             # the background wait only frees the slot, so its decode time was never counted
+-            if phase == "slot" and slot is not None and out and (out[-1] in self.batch_eos_ids or len(out) >= int(max_new)) and self.gen == born:
++            # An ignored end marker does not promise an immediate BDONE on disconnect.
++            ends = () if getattr(self, 'gsq_dual', False) and ignore else self.batch_eos_ids
++            if phase == "slot" and slot is not None and out and (out[-1] in ends or len(out) >= int(max_new)) and self.gen == born:
+                 bd = self._bdone_after_eos(slot, q=sq[slot])    # (#1869) the slot's figures, not the admission's
+@@ -9311,3 +9319,7 @@
+                                         trace["first_token_s"] = round(time.perf_counter() - trace["_clock"], 3)
+-                                if t in self.stop_ids:
++                                # A request ignoring EOS can still emit HY4's alternate end control.
++                                # Count it, retain it and check repetition, but never print its marker.
++                                ignored = (t in self.stop_ids and getattr(self.engine, 'gsq_dual', False)
++                                           and (pass_sampling or {}).get('ignore_eos') is True)
++                                if t in self.stop_ids and not ignored:
+                                     if force and parser.state == "reasoning" and parser.buf == THINK_END:
+@@ -9326,3 +9338,3 @@
+                                     break
+-                                piece = detok.push(t)
++                                piece = '' if ignored else detok.push(t)
+                                 tail = (tail + piece)[-2:]
