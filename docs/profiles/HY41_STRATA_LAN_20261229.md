@@ -1,6 +1,6 @@
 # HY4.1-Flash GSQ + GCSA on Strata · 29 December 2026
 
-[Later offline clean build and benchmark work](HY41_STRATA_TUNING_20261229.md) did not replace this serving release.
+Historical release. See the [matched GPU comparison and later deployment status](HY41_STRATA_MATCHED_20261230.md) after [offline preparation](HY41_STRATA_TUNING_20261229.md).
 
 **Normal Hive LAN service was verified at 21:36:19 and again at 22:06:50 UTC.** The Monitor/About change and performance experiments below were not deployed. See [measurements and pins](../../results/hy41-strata-lan-20261229.json). A dated observation is not a live status check or a launch approval.
 

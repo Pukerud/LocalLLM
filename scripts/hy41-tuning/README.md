@@ -1,6 +1,6 @@
-# HY4.1 host-side experiments (not a release)
+# HY4.1 host-side tuning inputs
 
-These opt-in patches target the HY4.1 source **after** the reviewed [Strata patches](../hy41-strata/) have been applied. They are separate from the production controller, build inputs and `recipe(32)`. They cannot authorize or update a running service. See the [upstream MIT license](../hy41-strata/LICENSE.strata).
+The [four-GPU comparison](../../docs/profiles/HY41_STRATA_MATCHED_20261230.md) measured all three changes together. The five inputs here are pinned by the [host review](../hy41-strata/host_review.py) and the controller seal. Do not edit them in a serving checkout. The control builder still produces the async source. These changes apply **after** the reviewed [Strata patches](../hy41-strata/) on private development copies only. Do not reapply them to a tuned tree. Source files are not deployment authority. See the [upstream MIT license](../hy41-strata/LICENSE.strata).
 
 - `turns.patch`: only when a long prompt shares the scheduler with a decoder, interleave one 32-token read per four generated tokens. The offset accounts for the fixed slot iteration order. Keep both decoders round-robin, poll both projection tasks and always handle cancellation. Keep the final 12 prompt passes at the original cadence to avoid delaying a nearly ready stream. This trades some long-prompt progress for fewer pauses; it does not make each pause shorter.
 - `linear.patch` + `vision_tile.inc`: for supported GSQ CPU projections, share converted weights across four input rows. Retain per-row accumulation, bias, residual and activation order. Other shapes, types and ordinary non-GSQ invocations keep their original kernel.

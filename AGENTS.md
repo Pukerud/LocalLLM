@@ -12,7 +12,11 @@ Use the [repository layout](docs/repository-layout.md), [HiveOS operating guide]
 - Do not change driver, clock, GPU limits, flight sheet, wallet, or cloud settings for a repository task. No reset, reboot, hardware-failure retry, admission stop, or stale configuration restore. Operator/HiveOS owns power settings. Hold on faults or missing inventory instead of bypassing a gate.
 - Serve without a required key only on the trusted, firewalled LAN. Preserve Host/Origin checks, deliberately configured optional authentication, client-side tool validation, and existing token-fitting behavior. For any runtime upgrade, use an isolated, version-pinned build and verify real key-free LAN text, vision if supported, and verified lifecycle behavior; a CPU fixture or readiness is not inference.
 
-## Reference worker snapshot · 29 December 2026, 23:24 UTC
+## Reference worker snapshot · 30 December 2026, 00:30 UTC
+
+[Both matched four-GPU trials](docs/profiles/HY41_STRATA_MATCHED_20261230.md) passed seven quality groups and eighteen timings each. Normal controller `d5cb11c` and runtime `199b3749` are installed, including the dashboard. **Inactive** at this check: no normal grant or listener. The prior permission was deliberately withdrawn while idle. A fresh genuine unclaimed Hive RUN, full audit, independent review and a new exact normal grant are required. No pending automated action. Do not replay the trials, remove an attempt marker, force a restart or issue miner commands. Preserve all three sealed releases, unrelated grants and OctaSpace control. The two 125-file controllers differ; neither is the experimental 124-file branch.
+
+## Historical snapshot · 29 December 2026, 23:24 UTC
 
 [Normal Hive-owned Strata](docs/profiles/HY41_STRATA_LAN_20261229.md) on [28]/[16] was independently verified on the LAN. The asynchronous vision release `1f1905f4` passed all seven real checks and the one-shot trial ended. Worker source `1cd9eb7` has separate normal Strata authority. Do **not** restore the llama.cpp grant or replay the [earlier trial](docs/profiles/HY41_STRATA_HIVE_20261229.md). Preserve the original and new releases, actual service and unrelated permissions.
 

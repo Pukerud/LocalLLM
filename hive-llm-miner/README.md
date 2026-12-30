@@ -10,7 +10,7 @@ From the repository checkout, run the menu as the regular operator:
 ./HostLLM.sh
 ```
 
-**[28]** (low **[16]**) is the [Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA](../docs/profiles/HY41_STRATA_LAN_20261229.md) recipe. The reference worker's custom Strata service requires its own exact normal grant, offline-merged backbone, BF16 Engram and Q8_0 CPU vision. The previous Unbound assets and permissions are retired. Do not infer readiness from the selection, change the running sealed source or restore a historical grant.
+**[28]** (low **[16]**) is the [Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA](../docs/profiles/HY41_STRATA_LAN_20261229.md) recipe. The [tuned four-GPU Strata build](../docs/profiles/HY41_STRATA_MATCHED_20261230.md) requires its own exact normal grant, an unclaimed genuine Hive RUN, offline-merged backbone, BF16 Engram and Q8_0 CPU vision. Loopback success does not authorize LAN serving. Do not edit an attempt marker or force a restart. The previous Unbound assets and permissions are retired. Do not infer readiness from the selection, change the running sealed source or restore a historical grant.
 
 Strata shares one model across four GPUs with two independent Q4_0 caches, each limited to 1,048,576 positions. Use API model ID `hy4.1-flash-gsq-rco-q3_k_s-gcsa`. Choose **Reasoning → Off** or send `"reasoning_effort":"none"` for direct answers. The sealed chat template is required. The commissioning endpoint on loopback is not a LAN permission.
 

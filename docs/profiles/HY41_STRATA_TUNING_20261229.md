@@ -1,6 +1,8 @@
 # HY4.1 Strata tuning · offline comparison kit · 29 December 2026
 
-**No production change.** The [previously measured service](HY41_STRATA_LAN_20261229.md) still ran the `1f1905f4` async release on worker source `1cd9eb7` at 22:57:26 and 23:24:07 UTC. Both slots were idle, the real Hive chain was intact, Docker was empty and OctaSpace admission was active. No benchmark was sent to that listener. The Monitor/About fix remains undeployed. Do not pull either development controller over a live checkout.
+**Update:** [The subsequent four-GPU trials](HY41_STRATA_MATCHED_20261230.md) tested both builds and supersede the deployment status below.
+
+**No production change during this offline comparison.** The [previously measured service](HY41_STRATA_LAN_20261229.md) still ran the `1f1905f4` async release on worker source `1cd9eb7` at 22:57:26 and 23:24:07 UTC. Both slots were idle, the real Hive chain was intact, Docker was empty and OctaSpace admission was active. No benchmark was sent to that listener. The Monitor/About fix remains undeployed. Do not pull either development controller over a live checkout.
 
 ## What was built and verified
 
