@@ -12,7 +12,11 @@ Use the [repository layout](docs/repository-layout.md), [HiveOS operating guide]
 - Do not change driver, clock, GPU limits, flight sheet, wallet, or cloud settings for a repository task. No reset, reboot, hardware-failure retry, admission stop, or stale configuration restore. Operator/HiveOS owns power settings. Hold on faults or missing inventory instead of bypassing a gate.
 - Serve without a required key only on the trusted, firewalled LAN. Preserve Host/Origin checks, deliberately configured optional authentication, client-side tool validation, and existing token-fitting behavior. For any runtime upgrade, use an isolated, version-pinned build and verify real key-free LAN text, vision if supported, and verified lifecycle behavior; a CPU fixture or readiness is not inference.
 
-## Reference worker snapshot · 30 December 2026, 00:30 UTC
+## Reference worker snapshot · 30 December 2026, 01:11 UTC
+
+**HOLD — active Docker workload, chat offline.** A new genuine RUN began at 00:56:19 UTC. Independent unused-RUN and source checks passed. The fresh audit stopped at 01:02:04 when Docker work appeared, before any grant or launch. No retry or automatic action. Leave admission and workloads alone. Recheck everything before a new normal decision; never reuse the partial audit. The [follow-up experiment](scripts/hy41-followup/README.md) is CPU-tested only, outside the 125-file controller seal and **not** a deployment candidate. The exact installed `199b3749` is still the only reviewed normal runtime.
+
+## Historical snapshot · 30 December 2026, 00:30 UTC
 
 [Both matched four-GPU trials](docs/profiles/HY41_STRATA_MATCHED_20261230.md) passed seven quality groups and eighteen timings each. Normal controller `d5cb11c` and runtime `199b3749` are installed, including the dashboard. **Inactive** at this check: no normal grant or listener. The prior permission was deliberately withdrawn while idle. A fresh genuine unclaimed Hive RUN, full audit, independent review and a new exact normal grant are required. No pending automated action. Do not replay the trials, remove an attempt marker, force a restart or issue miner commands. Preserve all three sealed releases, unrelated grants and OctaSpace control. The two 125-file controllers differ; neither is the experimental 124-file branch.
 

@@ -1,0 +1,89 @@
+--- a/gsq_dual.inc
++++ b/gsq_dual.inc
+@@ -2,6 +2,8 @@
+ // History/KV/indexer states. Only this thread touches the shared forward workspace.
+ // Host interleaving, NOT a two-row GEMM (adjacent rows would attend to each other).
++#include "gsq_turn.inc"
+ struct GsqSlot {
+     KvCache* kv = nullptr;
++    GsqTurn turn;
+     std::unique_ptr<VisionPrompt> picture;
+     // Declaration order matters: the async future joins before its task dies.
+@@ -28,5 +30,5 @@
+         if (keep_text && count && std::strcmp(reason, "cancel") != 0 && std::strcmp(reason, "nonfinite") != 0)
+             history.resize(kv->len); // last emitted token has not been fed yet
+-        else history.clear();
++        else { history.clear(); turn.clear(); }
+         picture.reset();
+         task.reset();
+@@ -103,5 +105,5 @@
+         !s.cache->resident_streaming || s.cache->resident_cells != 65536 || kv_format(*s.cache) != kKvQ4) return 2;
+     const int chunk = prefill_compute_chunk();
+-    if (chunk != 32 && chunk != 64 && chunk != 128) return 2;
++    if (chunk != 32) return 2;
+     KvCache second;
+     std::string error;
+@@ -112,5 +114,8 @@
+     slots[0].kv = s.cache;
+     slots[1].kv = &second;
+-    for (int b : {1, 0}) if (!gsq_bind_slot(*s.fo->dense, *s.g, b, *slots[b].kv, true)) return 2;
++    for (int b : {1, 0}) {
++        if (!gsq_bind_slot(*s.fo->dense, *s.g, b, *slots[b].kv, true) ||
++            !slots[b].turn.init(*slots[b].kv, forward_indexer(*s.fo->dense))) return 2;
++    }
+     // Never replaces external rental, fault, RAM, thermal and VRAM checks.
+     const auto headroom = [] {
+@@ -178,9 +183,13 @@
+                 } catch (...) { return 3; }
+             }
+-            // SWA cannot rewind an arbitrary divergence. Reuse only an entire
+-            // committed text prefix in its own slot, never a partial prefix or image.
+-            const bool resume = reuse && !image && !q.history.empty() && q.history.size() == std::size_t(q.kv->len) &&
++            // Prefer the full committed text prefix. Only an independently
++            // matched per-slot turn boundary may replace a cold reset.
++            const bool exact = reuse && !image && !q.history.empty() && q.history.size() == std::size_t(q.kv->len) &&
+                 q.history.size() < ids.size() && std::equal(q.history.begin(), q.history.end(), ids.begin());
++            const bool rewind = !exact && reuse && keep && !image && q.turn.matches(*q.kv, q.history, ids);
++            const bool resume = exact || rewind;
+             if (!gsq_bind_slot(*s.fo->dense, *s.g, b, *q.kv, !resume)) return 3;
++            if (rewind && !q.turn.restore(*q.kv, forward_indexer(*s.fo->dense))) return 3;
++            q.turn.clear();
+             if (ignore) config.excluded_token = s.g->eos_token_id;
+             q.history = std::move(ids);
+@@ -254,4 +263,5 @@
+             if (!emit) continue;
+             if (logits.size() != std::size_t(s.vocab)) return 3;
++            if (!q.count && q.keep_text && !q.turn.save(*q.kv, forward_indexer(*s.fo->dense))) return 3;
+             const auto id = q.sampler->pick(logits.data(), s.vocab, q.history);
+             if (id < 0 || id >= s.vocab) { q.finish(b, "nonfinite"); return 3; }
+--- a/serve.cpp
++++ b/serve.cpp
+@@ -1,4 +1,5 @@
+ // src/hy4flash_gguf/serve.cpp - see include/strata/hy4flash_gguf/serve.hpp.
+ #include "strata/hy4flash_gguf/serve.hpp"
++#include "strata/hy4flash_gguf/indexer.hpp"
+ #include "strata/hy4flash_gguf/conversation_cache.hpp"
+ #include "strata/hy4flash_gguf/reply_ledger.hpp"
+--- a/server.py
++++ b/server.py
+@@ -3356,5 +3356,7 @@
+                         started()
+                     self.slot_held[slot] = []               # the admission overwrites what the slot held
+-                    if not (" ckpt=0" in keys0 and self.inkling_keep_chats() and prompt[:len(self.slot_prompt[slot])] == self.slot_prompt[slot]):
++                    if getattr(self, 'gsq_dual', False) and (embeddings or not cache or ' ckpt=0' in keys0):
++                        self.slot_prompt[slot] = []
++                    elif not (" ckpt=0" in keys0 and self.inkling_keep_chats() and prompt[:len(self.slot_prompt[slot])] == self.slot_prompt[slot]):
+                         self.slot_prompt[slot] = list(prompt)   # (Inkling: valid once the BDONE sets slot_held again; a ckpt=0 pass keeps the first pass's, #7226)
+                     adm_from = len(out)                     # (the admission's own token comes after these)
+@@ -3634,4 +3636,11 @@
+         if len(h) < len(prompt) and prompt[:len(h)] == h:
+             return len(h)
++        if getattr(self, 'gsq_dual', False):
++            # Slot preference only. Native code independently matches every
++            # token and validates the private SWA bank before any reuse.
++            n = len(self.slot_prompt[b])
++            if 2048 < n < len(prompt) <= 65536 and n <= len(h) <= 65536 and prompt[:n] == h[:n]:
++                return ((n - 1) // 32) * 32
++            return 0
+         if getattr(self, "inkling_engine", False):
+             # the engine's prompt-end checkpoint (ink_serve.h prompt_ckpt_prefix): the previous prompt but its last token, or, with

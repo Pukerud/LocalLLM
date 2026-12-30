@@ -1,0 +1,57 @@
+--- a/hy41_strata_mock.cpp
++++ b/hy41_strata_mock.cpp
+@@ -45,9 +45,3 @@
+ }
+-struct KvCache {
+-    bool resident_streaming = true;
+-    int max_tokens = 1048576, resident_cells = 65536, n_blocks = 42, len = 0;
+-    std::vector<uint8_t> is_ring;
+-    std::vector<int32_t> committed, scripted;
+-    std::size_t emitted = 0;
+-};
++#include "hy41_strata_turn_mock.inc"
+ int kv_format(const KvCache&) { return kKvQ4; }
+@@ -66,3 +60,5 @@
+     int bound = -1;
++    IndexerCache idx[2];
+ };
++IndexerCache* forward_indexer(Dense& d) { return &d.idx[d.bound]; }
+ bool dense_experts_complete(Dense&) { return !std::getenv("PARTIAL_EXPERTS"); }
+@@ -72,4 +68,11 @@
+     d.bound = b;
+-    if (reset) { d.position[b] = kv.len = 0; kv.committed.clear(); kv.scripted.clear(); kv.emitted = 0; }
+-    return d.position[b] == kv.len;
++    kv.slot = b;
++    d.idx[b].cursor = &d.position[b];
++    if (reset) {
++        d.position[b] = kv.len = 0;
++        kv.committed.clear(); kv.scripted.clear(); kv.emitted = 0;
++        std::fill(kv.positions.begin(), kv.positions.end(), KvCache::invalid);
++        d.idx[b].advance(0);
++    }
++    return d.position[b] == kv.len && d.idx[b].valid_pos == kv.len;
+ }
+@@ -193,4 +196,18 @@
++    if (std::getenv("TURN_TRACE")) {
++        std::ofstream counts("turn-counts", std::ios::app);
++        counts << d.bound << ' ' << kv.len << ' ' << input.size() << ' ' << int(opt.want_logits) << '\n';
++        counts.close();
++        if (!counts) std::abort();
++    }
+     kv.committed.insert(kv.committed.end(), input.begin(), input.end());
++    // A scripted EOS ends the mock response, not the retained prompt. A new
++    // multi-token read must choose a fresh script even on an exact resume.
++    if (input.size() > 1 && !kv.scripted.empty() && kv.emitted == kv.scripted.size() && kv.scripted.back() == 120025) {
++        kv.scripted.clear();
++        kv.emitted = 0;
++    }
++    kv.rows(kv.len, kv.len + input.size(), false);
+     kv.len += input.size();
+     d.position[d.bound] += input.size();
++    d.idx[d.bound].advance(kv.len);
+     if (opt.want_logits) {
+@@ -211,3 +228,3 @@
+     }
+-    std::this_thread::sleep_for(std::chrono::milliseconds(3));
++    if (!std::getenv("TURN_FAST_FIXTURE")) std::this_thread::sleep_for(std::chrono::milliseconds(3));
+     return !(std::getenv("FORWARD_FAULT") && kv.committed.front() == 7);
