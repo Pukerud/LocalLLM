@@ -14,6 +14,7 @@ import sys
 import bundle
 import candidate as c
 import host_review
+import joint_review
 from dependencies import DEP_PIN, inventory
 from trial_frontend import HOME, PAYLOAD, DEPENDENCIES, PYTHON
 from localllm.hive.llama_files import checked_file, need
@@ -25,7 +26,7 @@ NATIVE = PAYLOAD / 'strata-hy4'
 ENTRY = KIT / 'trial_frontend.py'
 CUDA = Path('/usr/local/cuda-12.9/lib64')
 AUTH = HOME / 'hive-commissioning.json'
-PREVIOUS, ASYNC = fixed.BASE, fixed.ASYNC
+PREVIOUS, ASYNC, TUNED = fixed.BASE, fixed.ASYNC, fixed.TUNED
 PREVIOUS_AUTH = PREVIOUS / 'hive-commissioning.json'
 
 
@@ -62,6 +63,10 @@ def async_stamp():
     return _stamps(ASYNC, ASYNC / 'runtime', ASYNC / 'deps310', ASYNC / 'runtime/strata-hy4')
 
 
+def tuned_stamp():
+    return _stamps(TUNED, TUNED / 'runtime', TUNED / 'deps310', TUNED / 'runtime/strata-hy4')
+
+
 def _stamps(home, payload, dependencies, native):
     for ancestor in (*home.parents, home):
         root_dir(ancestor)
@@ -85,7 +90,7 @@ def _stamps(home, payload, dependencies, native):
 def check_payload(pin, payload, deps, cuda):
     c.offline()
     need(re.fullmatch('[a-f0-9]{64}', pin) and c.sha(payload / 'offline.json') == pin, 'unreviewed inventory')
-    saved = host_review.inventory(pin, payload)
+    saved = joint_review.inventory(pin, payload)
     files = c.manifest(payload)
     need(files.pop('offline.json') == pin and len(files) == 498 and files == saved['files'] and
          saved['sources'] == bundle.INPUTS and all(c.sha(KIT / k) == v for k, v in bundle.INPUTS.items()) and
@@ -107,8 +112,6 @@ def audit(pin, *, normal=False):
     need(sys.flags.isolated and sys.flags.no_site and sys.version_info[:3] == (3, 10, 12) and
          sys.executable == str(PYTHON) and os.getgid() == os.getegid() == 1000, 'wrong preflight interpreter')
     check_payload(pin, PAYLOAD, DEPENDENCIES, CUDA)
-    host_review.compare(ASYNC, PAYLOAD)
-    # No executable or CUDA probe. Only after explicit operator go-ahead,
-    # before taking the service down, reuse the production full-file checks.
-    need(not normal or (not fixed.TRIAL_ONLY and pin == host_review.PIN), 'wrong normal audit release')
-    A.verify(full=True, normal_strata=normal)
+    joint_review.compare(ASYNC, TUNED, PAYLOAD)
+    need(not normal and fixed.TRIAL_ONLY and pin == joint_review.PIN, 'not a loopback-only audit')
+    A.verify(full=True)

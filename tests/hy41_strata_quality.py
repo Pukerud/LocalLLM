@@ -108,6 +108,9 @@ def exercise(mode, guard, *, chunk=32):
         return validate(r, lambda text: bool(text), finish='length')
     check(True)
     api.idle()
+    if mode in ('turn_single', 'turn_pair'):
+        from hy41_combined_turns import dialogue
+        return dialogue(api, run, paired=mode == 'turn_pair', randbelow=secrets.randbelow)
     if mode == 'controls':
         need(b'<html' in api.read('/').lower() and len(api.read('/web/tokens.css')) > 100 and
              [m['id'] for m in api.obj('/v1/models')['data']] == [api.model_id], 'Wrong UI or model')

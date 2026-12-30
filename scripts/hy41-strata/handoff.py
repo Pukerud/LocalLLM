@@ -27,7 +27,8 @@ from localllm.models.hy41 import profile as llama, supervisor as fixed
 ENDPOINT = ('127.0.0.1', 18080)
 TOKEN_KEY = 'HOSTLLM_GSQ_STRATA_LAUNCH_ID'
 TRIAL_SECONDS = 1800
-QUALITY_MODES = ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', 'cancel')
+QUALITY_MODES = ('controls', 'reasoning', 'vision', 'mixed', 'retrieval', 'competing', 'cancel',
+                 'turn_single', 'turn_pair')
 BENCH_MODES = ('solo', 'pair', 'sampled_solo', 'sampled_pair', 'prefill', 'joining')
 MODES = QUALITY_MODES + BENCH_MODES
 

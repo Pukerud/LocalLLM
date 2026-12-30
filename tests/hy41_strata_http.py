@@ -264,15 +264,6 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
                     pass
                 else:
                     raise RuntimeError('benchmark accepted without qualification')
-            # The native fixture selects scripted outputs from prompts and the
-            # DSI1 image tags. Exercise the actual streaming parser and all probes.
-            with patch.object(quality, 'secrets', SimpleNamespace(randbelow=lambda _: 123)):
-                for mode in handoff.QUALITY_MODES:
-                    evidence = quality.exercise(mode, resources)
-                    require(commission.numeric_report(evidence), 'unexpected private output')
-                    policy.passed.add(mode)
-                    print('SCRIPTED_HANDLER_OK', mode)
-            require(not any(engine.slot_busy) and not list(pics.glob('*.dsi')), 'probe retained a slot or picture')
             def mock_client(argv, **kw):
                 fd, mode, chunk = argv[-3:]
                 require(kw['user'] == kw['group'] == 1000 and kw['env']['CUDA_VISIBLE_DEVICES'] == '' and
@@ -282,6 +273,18 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
                 return SimpleNamespace(poll=lambda: 0 if job.done() else None,
                                        wait=lambda timeout: job.result(timeout=timeout) or 0)
             with patch.object(sp, 'Popen', mock_client), patch.object(commission, 'parent_link', return_value=None):
+                # Exercise all modes through the supervisor, including private
+                # guard exchanges, message size limits and evidence validation.
+                with patch.object(quality, 'secrets', SimpleNamespace(randbelow=lambda _: 123)):
+                    for mode in handoff.QUALITY_MODES:
+                        evidence = commission.measure(policy, resources, mode)
+                        require(commission.numeric_report(evidence) and mode in policy.passed,
+                                'unexpected private output or incomplete mode')
+                        require(not any(engine.slot_busy) and not list(pics.glob('*.dsi')), 'retained slot or image')
+                        if mode in ('turn_single', 'turn_pair'):
+                            for phase, rows in evidence['result'].items():
+                                print('MOCK_TURN', mode, phase, [(r['total'], r['cached'], r['read']) for r in rows])
+                        print('SCRIPTED_HANDLER_OK', mode)
                 for mode in handoff.BENCH_MODES:
                     evidence = commission.measure(policy, resources, mode)
                     result = evidence['result']
@@ -300,6 +303,16 @@ def check_http(svc, engine, tk, tpl, pics, *, vision_probe=None):
                             require((rows[-1]['input'], rows[-1]['output']) == (7092, 24), 'mismatched lookup')
                         if mode == 'joining':
                             require(8 <= rows[0]['events_before_join'] < rows[0]['content_events'], 'late join')
+                    # Corrupt only denominators. Previously the rates and
+                    # medians would still agree with each other and pass.
+                    for item, field in ((runs[0], 'elapsed_s'), (runs[0]['rows'][0], 'interval_ms'),
+                                        (runs[0]['rows'][0], 'prompt_ms')):
+                        with patch.dict(item, {field: item[field] * 1.1}):
+                            try:
+                                commission.trial_results.parse(mode, json.dumps(result))
+                            except handoff.E.SafetyError:
+                                continue
+                            raise RuntimeError('accepted inconsistent throughput')
                     print('MOCK_SERIES_OK', mode, len(runs))
                 require(policy.passed == set(quality.MODES), 'missing a planned mode')
                 try:
@@ -331,7 +344,8 @@ def run(tree, header, dest, packaged=None, *, compiler=compile_mock, vision_prob
         # Match the second question first; the full original prompt also survives in the history.
         # Extra synthetic reasoning keeps both replies active across the 120 ms sampling period.
         with path.open('a') as f:
-            for marker, answer in [(' the dispatch code?', '50000123'), (' the dispatch code as', '60000123'),
+            for marker, answer in [(' 80000123', '80000123'), (' 90000123', '90000123'),
+                                   (' the dispatch code?', '50000123'), (' the dispatch code as', '60000123'),
                                    (' 10000123', '10000123'), (' 20000123', '20000123')]:
                 key = tk.encode(marker, parse_special=True)
                 response = [57] * 50 + [120030] + tk.encode(answer, parse_special=True) + [120025]

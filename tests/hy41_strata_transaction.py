@@ -175,6 +175,36 @@ def quality():
     print('QUALITY_CLIENT_OK: invalid replies refused, no raw output, synthetic shape and digit PNG checks')
 
 
+def packets():
+    # A successful child and finite numbers are insufficient. Check the real
+    # receive path with private sockets, including duplicate keys and bad counts.
+    from types import SimpleNamespace
+    def reject(mode, packet):
+        policy = SimpleNamespace(passed=set())
+        a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        with a, b:
+            b.sendall(b'report ' + packet)
+            child = SimpleNamespace(wait=lambda timeout: 0)
+            with refused():
+                m.receive(policy, lambda _: {}, mode, child, a, time.monotonic()+3, [])
+            require(not policy.passed, 'malformed mode credited')
+    for mode in m.MODES:
+        reject(mode, b'{"ok":1}')
+    reject('cancel', b'{"disconnect":1,"disconnect":2,"reuse":1}')
+    row = dict(total=8691, read=8691, cached=0, output=55, slot=1, overlap=0, ttft_s=.1, wall_s=1.)
+    warm = dict(row, total=8716, read=44, cached=8672)
+    cold = dict(row, total=8716, read=8716)
+    packet = lambda: json.dumps(dict(setup=[row], warm=[warm], cold=[cold])).encode()
+    m.trial_results.parse('turn_single', packet())
+    for obj, changes in ((warm, dict(cached=8640, read=76)), (warm, dict(slot=0)), (warm, dict(overlap=True)),
+                         (warm, dict(wall_s=float('nan'))), (cold, dict(output=54)), (cold, dict(reasoning=1)),
+                         (cold, dict(read=44, cached=8672))):
+        with patch.dict(obj, changes):
+            reject('turn_single', packet())
+    reject('turn_pair', packet())
+    print('TRIAL_REPORT_OK: incomplete, duplicate, mismatched and private packets cannot pass')
+
+
 def timing():
     import hy41_strata_bench as bench
     def reject(call):
@@ -217,4 +247,5 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as folder:
         transaction(Path(folder))
     quality()
+    packets()
     timing()

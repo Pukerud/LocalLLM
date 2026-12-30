@@ -21,7 +21,10 @@ def dialogue(api, run, *, paired, randbelow):
         prompt = (f'Batch identifier: {first}.\n{filler}Dispatch code: {second}.\n'
                   'What is the batch identifier from the header? Reply with only its eight digits.')
         setup.append(dict(messages=[{'role': 'user', 'content': prompt}], conversation_id=secrets.token_hex(24)))
-        expected.append((first, second))
+        # Keep each stream's challenge in a disjoint range, including the
+        # edited history. Even identical random draws must not conceal a swap.
+        edited = str(80_000_000 + i * 10_000_000 + randbelow(10_000_000))
+        expected.append((first, second, edited))
 
     def ask(data, name):
         def one(i):
@@ -35,16 +38,18 @@ def dialogue(api, run, *, paired, randbelow):
                 counts = [row[k] for k in ('total', 'read', 'cached', 'output', 'slot', 'overlap')]
                 counts.extend((g['cold'], g['ignore_eos'], g['greedy921'], g['emissions'],
                                u['completion_tokens'], u['prompt_tokens_details']['cached_tokens']))
+                wanted = {'setup': 0, 'warm': 1, 'cold': 1, 'edited': 2}[name]
                 need(all(type(x) is int and x >= 0 for x in counts)
                      and row['slot'] in (0, 1) and row['total'] == row['read'] + row['cached']
                      and 0 < row['read'] and row['cached'] == u['prompt_tokens_details']['cached_tokens']
-                     and row['output'] == g['emissions'] == u['completion_tokens'] > 1
+                     and 1 < row['output'] == g['emissions'] == u['completion_tokens'] <= 768
+                     and row['overlap'] < row['output'] and (paired or not row['overlap'])
                      and g['ignore_eos'] == 0 and g['greedy921'] == 1 and g['cold'] == int(name == 'cold')
                      and (name == 'warm' or row['cached'] == 0) and r['finish'] == g['finish'] == 'stop'
                      and all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in
                              (r['ttft_s'], r['wall_s'], t['prompt_ms'], g['interval_ms']))
                      and r['ttft_s'] < r['wall_s'] and r['reasoning'].strip()
-                     and r['content'].strip() == expected[i][int(name != 'setup')], 'turn answer or accounting differs')
+                     and r['content'].strip() == expected[i][wanted], 'turn answer or accounting differs')
                 return dict(row, _answer=r['content'], _thought=r['reasoning'])
             return call
         observation = run(*(one(i) for i in range(count)))
@@ -66,9 +71,21 @@ def dialogue(api, run, *, paired, randbelow):
     for a, b in zip(initial, warm):
         need(b['total'] > a['total'] and b['cached'] == (a['total'] - 1) // 32 * 32 and
              a['slot'] == b['slot'] and 1 <= b['read'] <= 96, 'checkpoint missing or wrong slot')
-    cold = ask(follow, 'cold')
-    for b, d in zip(warm, cold):
+    phases = dict(setup=initial, warm=warm)
+    if paired:
+        # Keep both slots populated. Change a late token in each long prefix
+        # and extend the final question. A stale rewind would use the old code.
+        edits = []
+        for data, (_, original, replacement) in zip(follow, expected):
+            first, answer, last = data['messages']
+            changed = first['content'].replace('Dispatch code: ' + original, 'Dispatch code: ' + replacement)
+            need(changed != first['content'], 'missing challenge')
+            edits.append(dict(data, messages=[dict(first, content=changed), answer,
+                         dict(last, content=last['content'] + ' Read it from the record above.')]))
+        phases['edited'] = ask(edits, 'edited')
+        need(all(e['total'] > b['total'] for b, e in zip(warm, phases['edited'])), 'edit not extended')
+    phases['cold'] = ask(follow, 'cold')
+    for b, d in zip(warm, phases['cold']):
         need(all(b[k] == d[k] for k in ('_answer', '_thought', 'output', 'total')), 'extended replay mismatch')
     fields = ('total', 'read', 'cached', 'output', 'slot', 'overlap', 'ttft_s', 'wall_s')
-    return {key: [{k: row[k] for k in fields} for row in rows]
-            for key, rows in [('setup', initial), ('warm', warm), ('cold', cold)]}
+    return {key: [{k: row[k] for k in fields} for row in rows] for key, rows in phases.items()}

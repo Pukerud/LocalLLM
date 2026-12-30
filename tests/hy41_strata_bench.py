@@ -71,6 +71,7 @@ def summarize(reply, expected, paired, *, sampled=False, code=None):
          abs(t['predicted_ms'] - ms) <= .1, 'Inconsistent decode denominator')
     return {'input': expected, 'output': native['emissions'], 'slot': native['slot'], 'ttft_s': round(ttft, 4),
             'wall_s': round(wall, 4), 'decode_intervals': steps, 'max_gap_ms': gap,
+            'prompt_ms': t['prompt_ms'], 'interval_ms': ms,
             'native_overlap_steps': native['overlap_steps'], 'decode_tok_s': round(steps * 1000 / ms, 3),
             'prefill_tok_s': round(expected * 1000 / t['prompt_ms'], 3)}
 
@@ -158,7 +159,7 @@ def sample(streams, guard, *, chunk=32, sampled=False, lookup=None):
     elif streams == 2:
         need(overlap > 0, 'No client overlap')
     wall = max(r[2] for r in rows) - min(r[0] for r in rows)
-    return {'peak': peak, 'max_pending': waiting, 'rows': [r[3] for r in rows],
+    return {'peak': peak, 'max_pending': waiting, 'rows': [r[3] for r in rows], 'elapsed_s': wall,
             'combined_wall_tok_s': round(sum(r[3]['output'] for r in rows) / wall, 3),
             'client_overlap_s': round(max(0., overlap), 4) if streams == 2 else None}
 
