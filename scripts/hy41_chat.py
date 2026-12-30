@@ -110,9 +110,11 @@ def _turn(payload, write, *, timeout=900, exact_history=False):
 
 
 class Chat:
-    def __init__(self, *, effort='high', preserve=False, exact_history=False):
+    def __init__(self, *, effort='high', preserve=False, exact_history=False, fast=False):
         if effort not in ('high', 'off') or ((preserve or exact_history) and effort != 'high'):
             raise ValueError('Use preserved thinking with High only')
+        # Keep library callers on the server's sampling policy unless requested.
+        self._sampling = dict(temperature=0.9, top_p=1.0, top_k=64) if fast else {}
         self._exact_history = exact_history
         self._scope = secrets.token_hex(24)
         self._history = []
@@ -123,7 +125,7 @@ class Chat:
     def _request(self, question):
         if not question.strip():
             raise ValueError('Expected a question')
-        return dict(model=MODEL, conversation_id=self._scope, cache_prompt=True,
+        return dict(model=MODEL, conversation_id=self._scope, cache_prompt=True, **self._sampling,
                     chat_template_kwargs=dict(self._options), stream=True, stream_options={'include_usage': True},
                     messages=[*(dict(m) for m in self._history), {'role': 'user', 'content': question}])
 
@@ -143,16 +145,20 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--document', type=Path, help='send this UTF-8 text file as part of the first question')
     p.add_argument('--effort', choices=('high', 'off'), default='high')
+    p.add_argument('--model-sampling', action='store_true',
+                   help='use server sampling instead of the faster top-64 candidate limit')
     opt = p.add_mutually_exclusive_group()
     opt.add_argument('--preserve-thinking', action='store_true', help='ask for server-side reasoning history in High')
     opt.add_argument('--exact-history', action='store_true', help='retain and resend streamed reasoning in High')
     a = p.parse_args()
     if a.effort == 'off' and (a.preserve_thinking or a.exact_history):
         p.error('history options require High')
-    chat = Chat(effort=a.effort, preserve=a.preserve_thinking, exact_history=a.exact_history)
+    chat = Chat(effort=a.effort, preserve=a.preserve_thinking, exact_history=a.exact_history,
+                fast=not a.model_sampling)
+    sampling = 'server sampling' if a.model_sampling else 'fast sampling (top 64)'
     if a.exact_history:
         print('High history: resending the model’s reasoning to this server over plaintext HTTP.', file=sys.stderr)
-    print(f'Trusted LAN only: http://{HOST}:{PORT} · {a.effort} · /quit to exit', file=sys.stderr)
+    print(f'Trusted LAN only: http://{HOST}:{PORT} · {a.effort} · {sampling} · /quit to exit', file=sys.stderr)
     try:
         if a.document and (a.document.is_symlink() or not a.document.is_file()):
             p.error('expected a regular text file')
@@ -165,8 +171,11 @@ def main():
                 continue
             row = chat.ask(prefix + q, display)
             prefix = ''
+            rate = ''
+            if row['output'] > 1 and row['interval_ms'] > 0:
+                rate = f" · {(row['output'] - 1) * 1000 / row['interval_ms']:.2f} tok/s decode"
             print(f"\n{row['cached']:,} cached / {row['read']:,} read · visible {row['visible_s']:.2f}s · "
-                  f"total {row['wall_s']:.2f}s", file=sys.stderr)
+                  f"total {row['wall_s']:.2f}s{rate}", file=sys.stderr)
     except (EOFError, KeyboardInterrupt):
         return
     except (OSError, ValueError, KeyError, TypeError, AttributeError, HTTPException) as exc:
