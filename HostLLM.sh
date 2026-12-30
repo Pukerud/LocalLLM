@@ -64,6 +64,10 @@ hy41_strata_selected() {
 hy41_strata_running() {
     hy41_strata_selected "$1" && [[ -f /run/hive/MINER_RUN ]]
 }
+hy41_handoff_pending() {
+    local pending=/run/hostllm-hy41-to-qwen4.pending
+    [[ -e "$pending" || -L "$pending" ]]
+}
 set_next_hive_profile() {
     local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py" answer current route
     local handoff="$SCRIPT_DIR/scripts/hy41_to_qwen4.py" gsq=0
@@ -86,6 +90,10 @@ set_next_hive_profile() {
     if [[ "$current" == "profiles/$profile" ]]; then
         echo 'Already selected. Checking the API without restarting the miner.'
     else
+        if hy41_handoff_pending; then
+            echo 'Unresolved HY4.1 handoff. Inspect the worker before switching models.' >&2
+            return 1
+        fi
         if hy41_strata_selected "profiles/$profile"; then
             echo 'The legacy selector cannot authorize a return to HY4.1 Strata. No switch requested.' >&2
             return 1
@@ -110,6 +118,10 @@ set_next_hive_profile() {
         # Both waits are read-only and outside the helper's lifecycle reservation.
         # Never retry a switch: a refusal or a partially completed transaction needs review.
         hive_switch_status --wait-idle "${current#profiles/}" || return $?
+        if hy41_handoff_pending || [[ "$(readlink -- "${HIVE_PROFILE_ROOT%/*}/current")" != "$current" ]]; then
+            echo 'Handoff or selection changed during the wait. No switch requested.' >&2
+            return 1
+        fi
         if (( gsq )); then
             run_as_root /usr/bin/python3.10 -ISB -X pycache_prefix=/dev/null "$handoff" --switch || return $?
         else

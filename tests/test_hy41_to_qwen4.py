@@ -1,5 +1,6 @@
 """Disposable switches only. No sudo, network, GPU discovery or miner commands."""
 from contextlib import ExitStack
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,12 +21,65 @@ class Check(unittest.TestCase):
             C.run(svc, False)
             self.assertEqual(source.call_count, 2)
             metadata.assert_called_once_with(svc.m, verify_release=False)
+            with patch.object(C.sys.stdin, 'isatty', return_value=False), self.assertRaisesRegex(C.Hold, 'foreground'):
+                C.run(svc, True)
+            self.assertEqual(source.call_count, 2)
             source.side_effect = ['old', 'new']
-            with self.assertRaises(C.Hold):
+            with patch.object(C.sys.stdin, 'isatty', return_value=True), patch.object(C.sys.stdout, 'isatty', return_value=True), \
+                    patch.object(C.os, 'tcgetpgrp', return_value=os.getpgrp()), self.assertRaisesRegex(C.Hold, 'approval changed'):
                 C.run(svc, True)
             svc.m.L.present.return_value = True
             with self.assertRaises(C.Hold):
                 C.run(svc, True)
+
+    def test_controller_verified_before_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            kit = root / 'scripts/hy41-strata'
+            files = ('localllm/a.py', 'scripts/hy41-strata/hive_service.py', 'hive_profile_switch.py',
+                     'HostLLM.sh', 'hive-llm-miner/profile-menu.sh')
+            for name in files:
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'original')
+                path.chmod(0o644)
+            values = dict.fromkeys(files, hashlib.sha256(b'original').hexdigest())
+            digest = hashlib.sha256(json.dumps(values, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
+            real = Path.lstat
+            def owned(p):
+                fields = list(real(p))
+                fields[4] = 0  # substitute the trusted owner, never actually run as root
+                return os.stat_result(fields)
+            with patch.object(Path, 'lstat', owned), patch.object(C, 'CONTROLLER', digest):
+                C.sources(root, kit)
+                for name in files:
+                    (root / name).write_bytes(b'replacement')
+                    with self.assertRaisesRegex(C.Hold, 'controller or selector'):
+                        C.sources(root, kit)
+                    (root / name).write_bytes(b'original')
+                (kit / 'unexpected.so').touch()
+                with self.assertRaisesRegex(C.Hold, 'Unexpected controller'):
+                    C.sources(root, kit)
+
+    def test_stock_only_accepts_a_single_confirmed_stop_or_start(self):
+        m = Mock()
+        m.S.miner_command.return_value = ['fixture']
+        with patch.object(C.subprocess, 'Popen') as launch:
+            child = launch.return_value
+            child.returncode = 0
+            with self.assertRaises(C.Hold):
+                C.stock(m, 'restart')
+            launch.assert_not_called()
+            child.communicate.return_value = b'Sending Ctrl+C to screen session', None
+            C.stock(m, 'stop', '60')
+            m.S.miner_command.assert_called_once_with('stop', '60', guarded=True)
+            child.communicate.assert_called_once_with(timeout=10)
+            child.communicate.return_value = b'Starting', None
+            C.stock(m, 'start')
+            child.communicate.return_value = b'Starting: already running', None
+            with self.assertRaises(C.Hold):
+                C.stock(m, 'start')
+            self.assertEqual(launch.call_count, 3)
 
     def test_metadata_does_not_launch_a_strata_executable_or_use_caller_gpu_settings(self):
         m = Mock()
@@ -122,6 +176,7 @@ class Handoff(unittest.TestCase):
         mock(S, 'llama_marker', side_effect=fixture_marker)
         mock(S, 'run', side_effect=self.selector)
         mock(C, 'stock', side_effect=self.stock)
+        mock(C, 'sources')
         mock(C.os, 'pidfd_open', side_effect=lambda pid: os.open(os.devnull, os.O_RDONLY))
         mock(C.select, 'select', side_effect=lambda fds, *a: (fds[:1] if self.events else [], [], []))
         S.CURRENT.symlink_to('profiles/' + S.hy41.PROFILE)
@@ -193,7 +248,7 @@ class Handoff(unittest.TestCase):
             C.transfer(self.svc, self.before)
         self.assertEqual(self.events, [])
         self.assertTrue(self.m.H.RUN.exists())
-        self.assertFalse(S.JOURNAL.exists() or self.m.H.STOP.exists())
+        self.assertFalse(C.INTENT.exists() or S.JOURNAL.exists() or self.m.H.STOP.exists())
 
     def test_new_run_no_duplicate_start_or_selection(self):
         self.race = 'external restart'

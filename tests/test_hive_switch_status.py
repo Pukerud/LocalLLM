@@ -158,6 +158,7 @@ class Watch(unittest.TestCase):
         want = W.hy41_target()
         for raw in (None, gsq_metrics(running=False), gsq_metrics(admitting=1), gsq_metrics(waiting=1),
                     gsq_metrics(outside_slots=None), gsq_metrics(state='generating'), gsq_metrics(slots=[]),
+                    gsq_metrics(parallel=2.0), gsq_metrics().replace('1048576', '1048576.0'),
                     gsq_metrics(slots=[dict(slot=0, state='idle')] * 2),
                     gsq_metrics().replace('"state": "idle"', '"state": "reading"'),
                     gsq_metrics().replace('0.1.97', '0.1.96'), gsq_metrics().replace(want.model, QWEN),

@@ -6,6 +6,7 @@ patches, llama.cpp impersonation, grant changes, marker edits or direct signals.
 """
 from contextlib import contextmanager, ExitStack
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,15 @@ import time
 
 ROOT = Path('/home/user/LocalLLM')
 KIT = ROOT / 'scripts/hy41-strata'
+# Independent pre-import digest of the installed 32c68dc Python sources and both selector scripts.
+CONTROLLER = '666a519a91aba0d07143f25f89b3f6782e594e452b836d0b4454a42a33925584'
+SELECTOR = 'c215c066eacc44831c1bd088c6f00fc5076487858bf4a1d498fcf0fb03a898f1'
+HIVE_FILES = {
+    '/hive/bin/colors': '40593c3239f854251bfa0efb314a0a7f3ff17f60de3eff39f760f80fc85b9ae0',
+    '/hive/sbin/nvidia-oc': '87401683319e2b90c932a6cf06b9f554f5662971004418d471c108861960ec78',
+    '/hive/sbin/benchmark': '110be6038fa8aff387490f73690b38b52306cbd68dc13239856a3a994bbed341',
+    '/hive/etc/screenrc.miner': 'c04174bdc84b05b252444caac25595708157b6761d717c5b003cebb87c770308',
+}
 POLICY = '76e97aff27f8bfb88cbe0f8c0bc3d848130f2fc9e2596123cf63bd422001fbe7'
 TUNED = '199b374985e5bd2ea91ed61ec635853c0a68548499561b0d956d37d8484c7b22'
 CASE = 'quad-4-cuda74-overlap'
@@ -33,6 +43,28 @@ def require(ok, message):
         raise Hold(message)
 
 
+def sources(root, kit):
+    # The running approval is checked again by the real controller. Do not execute
+    # a replacement controller in order to find out whether it was approved.
+    paths = [*root.glob('*.py'), *(root / 'localllm').rglob('*.py'), *kit.rglob('*.py'),
+             root / 'HostLLM.sh', root / 'hive-llm-miner/profile-menu.sh']
+    for path in (*root.glob('*'), *(root / 'localllm').rglob('*'), *kit.rglob('*')):
+        require(path.suffix != '.so' and (path.suffix != '.pyc' or path.parent.name == '__pycache__'),
+                'Unexpected controller module.')
+        if path.parent != root and path.is_dir():
+            st = path.lstat()
+            require(stat.S_ISDIR(st.st_mode) and not st.st_uid and not st.st_mode & 0o022,
+                    'Untrusted controller package.')
+    hashes = {}
+    for path in paths:
+        st = path.lstat()
+        require(path.resolve() == path and stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and
+                not st.st_uid and not st.st_mode & 0o022, 'Untrusted controller input.')
+        hashes[str(path.relative_to(root))] = hashlib.sha256(path.read_bytes()).hexdigest()
+    raw = json.dumps(hashes, sort_keys=True, separators=(',', ':')).encode('ascii')
+    require(hashlib.sha256(raw).hexdigest() == CONTROLLER, 'Wrong five-release controller or selector.')
+
+
 def controller():
     require(os.getuid() == os.geteuid() == 0 and sys.flags.isolated and sys.flags.no_site and
             sys.dont_write_bytecode and sys.pycache_prefix == '/dev/null' and
@@ -47,6 +79,7 @@ def controller():
         require(folder.resolve() == folder and stat.S_ISDIR(st.st_mode) and not st.st_uid and not st.st_mode & 0o022,
                 'Untrusted operator or controller directory.')
     os.chdir(ROOT)
+    sources(ROOT, KIT)
     sys.path.insert(0, str(KIT))
     import hive_service as svc
     m = svc.m
@@ -62,6 +95,15 @@ def target(m):
     m.Q.health_gate()  # Strictly empty Docker, including the HY4-only audio exception.
     m.package.trusted_layout()
     p = m.S.q4h
+    from backoff import TOOLS
+    tools = {**HIVE_FILES, **{'/hive/bin/' + name: pin for name, pin in TOOLS.items()}}
+    for name, expected in tools.items():
+        path = Path(name)
+        m.files.checked_file(path, 1000)
+        require(m.c.sha(path) == expected, 'Stock Hive tool changed.')
+    selector = m.package.ROOT / 'profile-menu.sh'
+    m.files.checked_file(selector, 0)
+    require(m.c.sha(selector) == SELECTOR and m.H.MINER == '/hive/bin/miner', 'Unexpected Hive selector or command.')
     require(m.H.service_state() == 'active' and m.S.package_current(TARGET) and
             m.S.package_current(m.llama.PROFILE) and not m.L.present(p.TRIAL_APPROVAL) and
             not m.L.present(Path('/hive/miners/custom/h-stop.sh')), 'Package, admission or authority changed.')
@@ -105,10 +147,10 @@ def idle(svc, api, native):
         require(len(fields) == len(pairs), 'Ambiguous Strata telemetry.')
         return fields
     metrics = json.loads(raw, object_pairs_hook=unique)
-    require(metrics['engine'].get('version') == '0.1.97' and metrics['engine'].get('max_context') == 1048576,
-            'Strata metrics are from a different release.')
-    live = metrics['live']
-    require(live.get('state') == 'idle' and live.get('parallel') == 2 and
+    engine, live = metrics['engine'], metrics['live']
+    require(engine.get('version') == '0.1.97' and type(engine.get('max_context')) is int and
+            engine['max_context'] == 1048576, 'Strata metrics are from a different release.')
+    require(live.get('state') == 'idle' and type(live.get('parallel')) is int and live['parallel'] == 2 and
             all(type(live.get(k)) is int and not live[k] for k in ('waiting', 'admitting', 'outside_slots')) and
             len(live['slots']) == 2 and {s['slot'] for s in live['slots']} == {0, 1} and
             all(type(s['slot']) is int and s['state'] == 'idle' for s in live['slots']),
@@ -168,12 +210,14 @@ def locked(m, path, mode):
 
 def stock(m, *args):
     # One bounded stock CLI call. Stop well before the CLI's forced-quit branch.
+    require(args in (('stop', '60'), ('start',)), 'Unexpected stock operation.')
+    m.Q.require_miner_environment()
     command = m.S.miner_command(*args, guarded=True)
     child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                             stderr=subprocess.STDOUT, preexec_fn=m.parent_link())
+                             stderr=subprocess.STDOUT, umask=0o022, preexec_fn=m.parent_link())
     stopping = args[0] == 'stop'
     try:
-        output, _ = child.communicate(timeout=20 if stopping else 25)
+        output, _ = child.communicate(timeout=10 if stopping else 22)
     except subprocess.TimeoutExpired:
         print('[Hive] Stock command deadline. Inspect before any further action.', flush=True)
         os._exit(1)  # parent-death linked CLI, never signal/adopt a numeric PID
@@ -244,9 +288,11 @@ def transfer(svc, before):
             m.S.say('Stopping the verified idle HY4.1 Hive worker once. Admission stays active.')
             stock(m, 'stop', '60')
             wait_for_exit(m, fds)
+            sources(ROOT, KIT)
             inactive(svc, before, m.llama.PROFILE)
             lifecycle()
             selector()
+            require(m.seal.stamp(INTENT.lstat()) == record, 'Changed handoff record.')
         # Never fake a llama.cpp receipt. Only now is the sealed inactive path
         # applicable. It performs its own preflight, journal, guards and selector lock.
         m.S.switch_profile(TARGET)
@@ -267,12 +313,14 @@ def transfer(svc, before):
 
 def run(svc, switch):
     require(not svc.m.L.present(INTENT), 'Unresolved handoff. Inspect the worker; no automatic retry.')
+    if switch:
+        require(sys.stdin.isatty() and sys.stdout.isatty() and os.tcgetpgrp(0) == os.getpgrp(),
+                'A foreground operator terminal is required.')
     before = source(svc)
     metadata(svc.m, verify_release=switch)
     require(source(svc) == before, 'Service or approval changed during Qwen4 readiness.')
     if switch:
-        require(sys.stdin.isatty() and sys.stdout.isatty() and os.tcgetpgrp(0) == os.getpgrp(),
-                'A foreground operator terminal is required.')
+        require(os.tcgetpgrp(0) == os.getpgrp(), 'Operator terminal changed.')
         transfer(svc, before)
     else:
         print('[Hive] HY4.1 Strata ownership and idle checks passed; Qwen4 .74 metadata and approval verified. No switch.')

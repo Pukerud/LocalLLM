@@ -302,6 +302,17 @@ grep -Fxq "/usr/bin/python3 $root/hive_profile_switch.py --profile muse-glimmer-
   run_as_root() { echo "$*" >> "$scratch/gsq.trace"; }
   set_next_hive_profile qwen4-35b-a3b-heretic-q8 <<<n > /dev/null
   if set_next_hive_profile unsloth-v31-iq4xs-q8-cvec-2slot-v0166 <<<y 2>/dev/null; then exit 1; fi
+  # A stock drain or a changed selection must not bypass an interrupted handoff.
+  (
+    hy41_strata_running() { return 1; }
+    hy41_handoff_pending() { return 0; }
+    if set_next_hive_profile qwen4-35b-a3b-heretic-q8 <<<y 2>/dev/null; then exit 1; fi
+  )
+  (
+    hive_switch_status() { pending=1; }
+    hy41_handoff_pending() { [[ ${pending:-0} == 1 ]]; }
+    if set_next_hive_profile qwen4-35b-a3b-heretic-q8 <<<y >/dev/null 2>&1; then exit 1; fi
+  )
   [[ ! -e "$scratch/gsq.trace" ]]
   set_next_hive_profile qwen4-35b-a3b-heretic-q8 <<<y > /dev/null
   diff -u - "$scratch/gsq.trace" <<GSQ

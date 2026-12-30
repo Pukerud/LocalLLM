@@ -76,7 +76,7 @@ def get(endpoint, path):
         raw = response.read(262145)
         if len(raw) > 262144:
             raise E.SafetyError('Oversized API status')
-        return raw.decode() if path == '/metrics' else json.loads(raw)
+        return raw.decode() if path == '/metrics' else json.loads(raw, object_pairs_hook=_unique_fields)
     except (ConnectionError, TimeoutError, HTTPException):
         return None
     finally:
@@ -118,8 +118,9 @@ def hy41_idle(metrics):
     """Don't accept a zero headline counter while either slot or admission is active."""
     engine, live = metrics['engine'], metrics['live']
     slots = live.get('slots')
-    return (engine.get('version') == '0.1.97' and engine.get('max_context') == Hy41.CTX and
-            live.get('state') == 'idle' and live.get('parallel') == Hy41.SLOTS and
+    return (engine.get('version') == '0.1.97' and type(engine.get('max_context')) is int and
+            engine['max_context'] == Hy41.CTX and live.get('state') == 'idle' and
+            type(live.get('parallel')) is int and live['parallel'] == Hy41.SLOTS and
             all(type(live.get(k)) is int and live[k] == 0 for k in ('waiting', 'admitting', 'outside_slots')) and
             type(slots) is list and len(slots) == Hy41.SLOTS and
             all(type(s) is dict and type(s.get('slot')) is int and s.get('state') == 'idle' for s in slots) and
