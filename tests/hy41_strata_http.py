@@ -327,6 +327,15 @@ def run(tree, header, dest, packaged=None, *, compiler=compile_mock, vision_prob
     plan = kit.recipe()
     path = dest / 'scripted.txt'
     scripts(tk, path)
+    if (tree / 'engine/src/hy4flash_gguf/gsq_replay.inc').is_file():
+        # Match the second question first; the full original prompt also survives in the history.
+        # Extra synthetic reasoning keeps both replies active across the 120 ms sampling period.
+        with path.open('a') as f:
+            for marker, answer in [(' the dispatch code?', '50000123'), (' the dispatch code as', '60000123'),
+                                   (' 10000123', '10000123'), (' 20000123', '20000123')]:
+                key = tk.encode(marker, parse_special=True)
+                response = [57] * 50 + [120030] + tk.encode(answer, parse_special=True) + [120025]
+                print(0, len(key), len(response), *key, *response, file=f)
     # A scripted label takes only ~12 synthetic 3 ms steps. Both can finish
     # before the first 120 ms occupancy poll. Model a slow projector only in
     # the CPU mock; keep the actual client, two-slot and queue gates intact.

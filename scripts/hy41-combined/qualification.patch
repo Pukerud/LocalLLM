@@ -1,0 +1,47 @@
+--- a/serve.cpp
++++ b/serve.cpp
+@@ -1,3 +1,4 @@
+ // src/hy4flash_gguf/serve.cpp - see include/strata/hy4flash_gguf/serve.hpp.
++#include <cmath>
+ #include "strata/hy4flash_gguf/serve.hpp"
+ #include "strata/hy4flash_gguf/indexer.hpp"
+--- a/gsq_dual.inc
++++ b/gsq_dual.inc
+@@ -74,4 +74,5 @@
+ }
++#include "gsq_replay.inc"
+
+ // parse_gen is intentionally permissive for old clients. Do not let atoi/strtol
+ // wrap an overlong count or silently treat a bad CSV entry as token zero here.
+@@ -129,5 +130,6 @@
+     };
+-    if (!headroom() || !gsq_prime(s, slots, chunk) || !headroom()) return 2;
++    if (!headroom() || !gsq_prime(s, slots, chunk) || !headroom() ||
++        !gsq_replay_probe(s, slots) || !headroom()) return 2;
+     auto in = Lines::start();
+     std::printf("INFO engine=0.1.97 hy41_interleaved=1 batch_slots=2 slot_read=1 batch_groups=1 "
+                 "expert_slots=20992 gsq_prime=1 gsq_chunk=%d\n", chunk);
+--- a/mat.cu
++++ b/mat.cu
+@@ -1123,4 +1123,21 @@
+         } else gsq_half_mv<4><<<dim3(384, (T+3)/4), 256, 0, st>>>(wh, xf, y, n_in/2, n_out, T);
+         if (cudaPeekAtLastError() != cudaSuccess) throw std::runtime_error("GSQ F16 GEMV failed");
++        if (gsq.checking && T == 1) {
++            // During the single-token primer only. Never feed reference output downstream.
++            std::vector<float> actual(n_out), reference(n_out);
++            const auto bytes = actual.size() * sizeof(float);
++            float* old = nullptr;
++            if (cudaMalloc(reinterpret_cast<void**>(&old), bytes) != cudaSuccess)
++                throw std::runtime_error("GSQ F16 primer allocation failed");
++            gsq_half_mv<1><<<384, 256, 0, st>>>(wh, xf, old, n_in/2, n_out, T);
++            const bool ok = cudaPeekAtLastError() == cudaSuccess && cudaStreamSynchronize(st) == cudaSuccess &&
++                cudaMemcpy(actual.data(), y, bytes, cudaMemcpyDeviceToHost) == cudaSuccess &&
++                cudaMemcpy(reference.data(), old, bytes, cudaMemcpyDeviceToHost) == cudaSuccess;
++            if (cudaFree(old) != cudaSuccess || !ok || std::memcmp(actual.data(), reference.data(), bytes))
++                throw std::runtime_error("GSQ F16 T=1 reference mismatch");
++            for (float v : actual) {
++                if (!std::isfinite(v)) throw std::runtime_error("GSQ F16 non-finite projection");
++            }
++        }
+         if (gsq.checking) gsq_check_result(x.f32, w, y, n_in, T, false, site, stream);
+         return;

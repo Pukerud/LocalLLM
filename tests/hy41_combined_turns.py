@@ -1,0 +1,74 @@
+"""Additional High follow-up qualification. Import only, no launch, text logs or saved history."""
+import math
+import secrets
+
+from nano95_live_client import need
+
+
+def dialogue(api, run, *, paired, randbelow):
+    """Use the foreground trial's existing guard/run function and loopback client.
+
+    Answer a different second question, omitting prior reasoning as in a default
+    chat. Compare with a forced full read of exactly that extended conversation.
+    Neither the random challenge, the answer nor reasoning leaves this scope.
+    """
+    count = 2 if paired else 1
+    setup, follow, expected = [], [], []
+    for i in range(count):
+        first = str(10_000_000 + i * 10_000_000 + randbelow(10_000_000))
+        second = str(50_000_000 + i * 10_000_000 + randbelow(10_000_000))
+        filler = ''.join(f'Archive row {j}: ordinary paper and blue ink.\n' for j in range(240 if paired else 784))
+        prompt = (f'Batch identifier: {first}.\n{filler}Dispatch code: {second}.\n'
+                  'What is the batch identifier from the header? Reply with only its eight digits.')
+        setup.append(dict(messages=[{'role': 'user', 'content': prompt}], conversation_id=secrets.token_hex(24)))
+        expected.append((first, second))
+
+    def ask(data, name):
+        def one(i):
+            def call():
+                r = api.chat(**data[i], cap=768, stream=True, deadline=150, cache_prompt=name != 'cold',
+                             chat_template_kwargs={'reasoning_effort': 'high'})
+                t, u = r['timings'], r['usage']
+                g = t['gsq']
+                row = dict(total=u['prompt_tokens'], read=t['prompt_n'], cached=t['cache_n'], output=t['predicted_n'],
+                           slot=g['slot'], overlap=g['overlap_steps'], ttft_s=r['ttft_s'], wall_s=r['wall_s'])
+                counts = [row[k] for k in ('total', 'read', 'cached', 'output', 'slot', 'overlap')]
+                counts.extend((g['cold'], g['ignore_eos'], g['greedy921'], g['emissions'],
+                               u['completion_tokens'], u['prompt_tokens_details']['cached_tokens']))
+                need(all(type(x) is int and x >= 0 for x in counts)
+                     and row['slot'] in (0, 1) and row['total'] == row['read'] + row['cached']
+                     and 0 < row['read'] and row['cached'] == u['prompt_tokens_details']['cached_tokens']
+                     and row['output'] == g['emissions'] == u['completion_tokens'] > 1
+                     and g['ignore_eos'] == 0 and g['greedy921'] == 1 and g['cold'] == int(name == 'cold')
+                     and (name == 'warm' or row['cached'] == 0) and r['finish'] == g['finish'] == 'stop'
+                     and all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in
+                             (r['ttft_s'], r['wall_s'], t['prompt_ms'], g['interval_ms']))
+                     and r['ttft_s'] < r['wall_s'] and r['reasoning'].strip()
+                     and r['content'].strip() == expected[i][int(name != 'setup')], 'turn answer or accounting differs')
+                return dict(row, _answer=r['content'], _thought=r['reasoning'])
+            return call
+        observation = run(*(one(i) for i in range(count)))
+        rows = observation['rows']
+        need(len(rows) == count and (not paired or
+             (observation['peak'] == 2 and {r['slot'] for r in rows} == {0, 1} and min(r['overlap'] for r in rows) > 0)),
+             'missing simultaneous checkpoint clients')
+        return rows
+
+    initial = ask(setup, 'setup')
+    questions = ('What is the dispatch code? Only its eight digits.', 'Return the dispatch code as eight digits.')
+    for data, row, question in zip(setup, initial, questions):
+        lo, hi = (2400, 3100) if paired else (8300, 9300)
+        need(lo <= row['total'] <= hi, 'unexpected checkpoint test length')
+        follow.append(dict(data, messages=data['messages'] + [
+            {'role': 'assistant', 'content': row['_answer']},
+            {'role': 'user', 'content': question}]))
+    warm = ask(follow, 'warm')
+    for a, b in zip(initial, warm):
+        need(b['total'] > a['total'] and b['cached'] == (a['total'] - 1) // 32 * 32 and
+             a['slot'] == b['slot'] and 1 <= b['read'] <= 96, 'checkpoint missing or wrong slot')
+    cold = ask(follow, 'cold')
+    for b, d in zip(warm, cold):
+        need(all(b[k] == d[k] for k in ('_answer', '_thought', 'output', 'total')), 'extended replay mismatch')
+    fields = ('total', 'read', 'cached', 'output', 'slot', 'overlap', 'ttft_s', 'wall_s')
+    return {key: [{k: row[k] for k in fields} for row in rows]
+            for key, rows in [('setup', initial), ('warm', warm), ('cold', cold)]}

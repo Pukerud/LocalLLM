@@ -73,6 +73,9 @@ def placement(native, path):
 
 def compile_mock(native, dest):
     import host_review as review
+    if (native / 'gsq_replay.inc').exists():
+        from hy41_combined import compile_combined
+        return compile_combined(native, dest)
     require(review.c.sha(native / 'gsq_dual.inc') == '93c85247ec8b8318485f6769ebbf1f3280297370aba3a16e341f1318b8587058'
             and all(review.c.sha(review.INPUT_DIR / name) == pin for name, pin in review.INPUTS.items()),
             'candidate loop or host inputs differ')

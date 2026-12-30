@@ -53,7 +53,7 @@ def overlay(tree, package, dest, enabled):
           {n: http.kit.sha(dest / n) for n in (*PINS, 'gsq_turn.inc') if (dest / n).is_file()})
 
 
-def protocol(exe):
+def protocol(exe, *, preflight=False):
     protocol_checks(exe)
     for key in ('TURN_NO_BANK', 'TURN_BAD_RING', 'TURN_BAD_INDEX', 'MOCK_GSQ_CHUNK'):
         failed = sp.run([exe], input=b'', env={**os.environ, key: '64'}, capture_output=True, timeout=5)
@@ -135,12 +135,22 @@ def protocol(exe):
                     done.add(b)
         require(resumed == 2 and got == [32, 32], 'missing paired checkpoint or emissions')
         print('TURN_OVERLAP_OK: two independent 3072-token restores, both decoding')
-    for fault in ('TURN_COPY_ERROR', 'TURN_TRUNCATE_ERROR', 'TURN_REWIND_ERROR'):
+    faults = ('TURN_COPY_ERROR', 'TURN_TRUNCATE_ERROR', 'TURN_REWIND_ERROR')
+    if preflight:
+        # The combined build exercises both stores and both restores before READY.
+        for fault in (*faults, 'TURN_BAD_LOGITS', 'TURN_NAN_LOGITS'):
+            p = sp.run([exe], env={**os.environ, 'TURN_FAST_FIXTURE': '1', fault: '1'},
+                       input=b'', capture_output=True, timeout=5)
+            require(p.returncode == 2 and not p.stdout, 'accepted failed replay primer: ' + fault)
+        print('TURN_PRIMER_REJECTION_OK: copy, truncation, rewind, changed and nonfinite logits')
+    for fault in faults:
+        if preflight:
+            fault = 'AFTER_' + fault
         with sp.Popen([exe], stdin=sp.PIPE, stdout=sp.PIPE, text=True,
                       env={**os.environ, 'TURN_FAST_FIXTURE': '1', fault: '1'}) as p:
             p.stdin.write(cmd(0, 2051, 13) + '\n')
             p.stdin.flush()
-            if fault != 'TURN_COPY_ERROR':
+            if not fault.endswith('TURN_COPY_ERROR'):
                 for _ in range(8):  # INFO, READY, DONE, BADM, 3 BT, BDONE
                     f = p.stdout.readline().split()
                 require(f[:4] == ['BDONE', '0', '3', 'length'], 'lost first prompt')
