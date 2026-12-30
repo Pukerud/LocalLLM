@@ -8,15 +8,19 @@ INSTALL="$ROOT/install-hive-llm-miner.sh"
 scratch="$(mktemp -d)";trap 'rm -rf -- "$scratch"' EXIT
 for script in "$HOST" "$MENU" "$INSTALL" "$ROOT/uninstall-hive-llm-miner.sh";do bash -n "$script";done
 PYTHONDONTWRITEBYTECODE=1 python3 "$ROOT/tests/menu_render_fixture.py" > "$scratch/rendered-menu"
-for expected in '[1] Swift 1.5 Uncensored' '[7] SC117 Q8 PLE' '[9] Stop owned' '[12] Swift' '[18] SC117 Q8 PLE' '[24] Unsloth' '[25] Qwen4' '[26] NemoChonk' '[27] Muse Glimmer' '[28] Hy4.1-Flash 220B GSQ-RCO' 'LOCKED';do grep -Fq "$expected" "$scratch/rendered-menu";done
-! grep -Eq '\[(21|22|23)\]' "$scratch/rendered-menu"
-for retired in 2 3 4 5 6 8 13 14 15 16 17 19;do ! grep -Eq "^[[:space:]]*echo .*\\[$retired\\]" "$HOST";done
-grep -Fq '12|18)' "$HOST"
+for expected in 'HIVE MODELS' '[9] Stop owned' '[12] Swift 1.5 Uncensored' '[18] SC117 Q8 PLE' '[24] Unsloth' '[25] Qwen4' '[26] NemoChonk' '[27] Muse Glimmer' '[28] Hy4.1-Flash 220B GSQ-RCO' 'LOCKED';do grep -Fq "$expected" "$scratch/rendered-menu";done
+if grep -Eq 'LOCAL HOSTING|\[([1-8]|1[3-7]|19|2[0-3])\]' "$scratch/rendered-menu"; then
+    echo 'Retired HostLLM entry still visible' >&2; exit 1
+fi
+# These IDs belong to the separate, next-start Hive selector.
+grep -Fq '1|swift15u-q8)' "$MENU"
+grep -Fq '8|iq3_s-sc117-abliterated-ple-q8-2slot-v0146)' "$MENU"
 ! grep -Fq 'TensorSharp' "$HOST"
 grep -Fq 'sc117_two_slot_command --stop' "$HOST"
 ! grep -Fq 'heretic_profile_command --stop' "$HOST"
 ! grep -Fq 'sc117_trial_command --stop' "$HOST"
-grep -Fq 'set_next_hive_profile "$hive_profile"' "$HOST"
+grep -Fq '12) set_next_hive_profile swift15u-q8' "$HOST"
+grep -Fq '18) set_next_hive_profile iq3_s-sc117-abliterated-ple-q8-2slot-v0146' "$HOST"
 grep -Fq 'initial_profile=swift15u-q8' "$INSTALL"
 grep -Fq -- '--publish-retained-profiles' "$INSTALL"
 grep -Fq -- '--add-ple-q8-profiles' "$INSTALL"

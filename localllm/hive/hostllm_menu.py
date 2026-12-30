@@ -314,7 +314,7 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     live = state == 'API LIVE'
     badge = ('● ' if unicode else '') + state
     p.edge('top')
-    p.columns(p.ink('HostLLM', 'title') + '  ' + p.ink('LOCAL AI / HIVE', 'muted'), p.ink(badge, 'ok' if live else 'warn'))
+    p.columns(p.ink('HostLLM', 'title') + '  ' + p.ink('HiveOS', 'muted'), p.ink(badge, 'ok' if live else 'warn'))
     p.edge('mid')
     p.row(p.ink('RUNNING ', 'muted') + p.ink(data['running'], 'ok' if live else 'muted'))
     p.row(p.ink('HIVE    ', 'muted') + p.ink(PROFILES.get(data['selected'], 'unrecognized selection')))
@@ -384,17 +384,6 @@ def render_menu(data, *, width=80, color=False, unicode=True):
     note = ('SELECTED / ' if selected else '') + f'{Hy41.SLOTS}x1M / vision / ' + ('Q4 KV' if allowed else 'LOCKED')
     p.option(28, f'Hy4.1-Flash 220B GSQ-RCO {Hy41.A.QUANT} + GCSA', note, selected=selected, locked=not allowed)
     p.edge('mid')
-    p.section('LOCAL HOSTING', 'manual session')
-    direct = []
-    for number, (_, label, _, key) in zip((1, 7), choices):
-        suffix = p.ink(' (missing)', 'warn') if key in missing else ''
-        direct.append(p.ink(f'[{number}]', 'accent') + ' ' + label + suffix)
-    if cells('   '.join(direct)) <= p.width - 6:
-        p.row('   '.join(direct))
-    else:
-        for choice in direct:
-            p.row(choice)
-    p.edge('mid')
     if p.width >= 70:
         p.row(p.ink('[9]', 'accent') + ' Stop owned LLM  ' + p.ink('[10]', 'accent') + ' Update  ' + p.ink('[d]', 'accent') + ' Details  ' + p.ink('[11]', 'accent') + ' Exit')
     else:
@@ -406,9 +395,9 @@ def render_menu(data, *, width=80, color=False, unicode=True):
 
 
 def details():
-    print('HostLLM / profile details (read-only)')
-    print('  [1]/[12] Swift: llama.cpp, Q8_K_XL, BF16 vision, MTP, xhigh.')
-    print('  [7]/[18] SC117: Strata .46, Q8 PLE, CPU vision, solo MTP; trial.')
+    print('HostLLM / Hive profile details (read-only)')
+    print('  [12] Swift: llama.cpp, Q8_K_XL, BF16 vision, MTP, xhigh.')
+    print('  [18] SC117: Strata .46, Q8 PLE, CPU vision, solo MTP; trial.')
     print('  [24] Unsloth V3.1 .66: 524288 per chat via YaRN2 (trained 262144); UI output 65536.')
     print('       Separate long-context state; native state retained. API default unlimited.')
     print('  [25] Qwen4 Heretic Q8_0 / Q8 Engram / BF16 CPU vision / q4_lite.')
@@ -428,9 +417,8 @@ def details():
     print(f'  [28] Hy4.1-Flash GSQ-RCO + GCSA: {Hy41.SLOTS} x {Hy41.CTX} native, {Hy41.KV_TYPE.upper()} KV, Q8 CPU vision.')
     print(f'       llama.cpp {Hy41.COMMIT[:7]} tiled / 220B {Hy41.A.QUANT} + BF16 Engram / GPU experts')
     print('       ' + (llama_authorized(Hy41) or 'LOCKED'))
-    print('  Hive switching verifies ownership; rentals/manual sessions never stop.')
+    print('  Hive switches leave rentals and independently started sessions alone.')
     print('  Admission stays running. Key-free API: trusted, firewalled LAN only.')
-    print('  Stable IDs: local [1]/[7], Hive [12]/[18]/[24]/[25]/[26]/[27]/[28].')
 
 
 def main():

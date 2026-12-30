@@ -1,16 +1,15 @@
 # Refresh the HostLLM menu image
 
-The image at `docs/assets/hostllm-menu.png` is a color capture from the actual read-only menu, displayed in a simple terminal frame. It is a snapshot, not a status monitor. Create it on a prepared worker as the normal operator, from the repository root:
+The [README image](assets/hostllm-menu.png) uses the real Hive menu renderer with [example data](../tests/menu_render_fixture.py), not a live worker. From the repository root on Linux:
 
 ```bash
 preview=$(mktemp -d)
-env -u NO_COLOR TERM=xterm-256color LANG=C.UTF-8 \
-  script -qec 'stty cols 84 rows 28; exec ./HostLLM.sh --show-menu' /dev/null \
-  > "$preview/hostllm-menu.ansi"
-python3 docs/tools/render_menu_preview.py < "$preview/hostllm-menu.ansi" \
-  > "$preview/hostllm-menu.html"
+python3 -B tests/menu_render_fixture.py --preview \
+  | python3 -B docs/tools/render_menu_preview.py > "$preview/hostllm-menu.html"
 ```
 
-Open the HTML locally in Chromium. Capture the full `#capture` element as a PNG at 2× resolution (for example, use **Capture node screenshot** in DevTools). Review the image for clipping and private information, then replace `docs/assets/hostllm-menu.png`. Commit the image, not the raw terminal capture. No profile selection, model request, or service restart is needed.
+Open the HTML locally in Chromium and capture the full `#capture` element at 2× resolution. Check the model numbers, status badges and borders for clipping, then replace `docs/assets/hostllm-menu.png`. Commit only the PNG, not the generated HTML.
+
+For a read-only view of a prepared worker, use `./HostLLM.sh --show-menu` or add `--plain` for ASCII. No switch, chat request or service restart is needed.
 
 [Documentation index](README.md)

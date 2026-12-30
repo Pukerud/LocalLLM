@@ -1,5 +1,7 @@
 """Offline UI regressions; no real lifecycle operation or model generation."""
+from contextlib import redirect_stdout
 import copy
+import io
 import json
 import os
 from pathlib import Path
@@ -35,19 +37,32 @@ class Menu(unittest.TestCase):
                     with self.subTest(width=width, color=color, unicode=unicode):
                         text = M.render_menu(DATA, width=width, color=color, unicode=unicode)
                         self.assertTrue(all(M.cells(line) == width for line in text.splitlines()))
+                        self.assertIn('HIVE MODELS', text)
+                        for removed in ('LOCAL HOSTING', 'manual session', '[1]', '[7]'):
+                            self.assertNotIn(removed, text)
                         if not color:
                             self.assertNotIn('\x1b', text)
 
     def test_all_stable_ids_and_clear_lock_are_visible(self):
         for width in (54, 80, 92):
             text = M.render_menu(DATA, width=width, color=False, unicode=False)
-            for n in (1, 7, 9, 10, 11, 12, 18, 24, 25, 26, 27, 28):
-                self.assertIn(f'[{n}]', text)
+            for n in (9, 10, 11, 12, 18, 24, 25, 26, 27, 28):
+                self.assertEqual(text.count(f'[{n}]'), 1)
             for n in (21,22,23):
                 self.assertNotIn(f'[{n}]', text)
             self.assertIn('LOCKED', text)
             self.assertIn('SELECTED', text)
             self.assertNotIn('0.1.46/source/engine', text)
+
+    def test_details_list_only_hive_profiles(self):
+        with patch.object(M, 'qwen4_authorized', return_value=None), \
+                patch.object(M, 'llama_authorized', return_value=None), redirect_stdout(io.StringIO()) as out:
+            M.details()
+        text = out.getvalue()
+        self.assertIn('[12] Swift', text)
+        self.assertIn('[18] SC117', text)
+        self.assertNotIn('[1]', text)
+        self.assertNotIn('[7]', text)
 
     def test_selected_is_hive_selection_not_claim_about_running_model(self):
         d = copy.deepcopy(DATA)
@@ -132,16 +147,16 @@ class Menu(unittest.TestCase):
             self.assertEqual(self.snapshot('unmanaged', profile)['api_state'], 'CHECK')
             self.assertEqual(self.snapshot('unmanaged', profile, docker='renter')['api_state'], 'CHECK')
 
-    def test_missing_legacy_files_mark_both_shortcuts_without_renumbering(self):
+    def test_missing_legacy_files_mark_only_the_two_hive_rows(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(M, 'DATA', Path(tmp)), \
                 patch.object(M.status.swift, 'model', return_value=Path(tmp) / 'absent'):
             missing = M.missing_assets()
         self.assertEqual(set(missing), {M.status.SWIFT, M.SC117.HIVE_PROFILE})
         text = M.render_menu({**DATA, 'missing_assets': missing}, width=80)
         self.assertEqual(text.count('MISSING FILES'), 2)
-        self.assertEqual(text.count('(missing)'), 2)
-        for n in (1, 7, 12, 18, 28):
-            self.assertIn(f'[{n}]', text)
+        self.assertNotIn('(missing)', text)
+        self.assertRegex(text, r'\[12\] Swift .*MISSING FILES')
+        self.assertRegex(text, r'\[18\] SC117 .*MISSING FILES')
 
     def test_hy41_selected_locked_and_active_are_separate(self):
         data = {**DATA, 'selected': M.HY41, 'hy41_case': None}

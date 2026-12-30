@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# HostLLM: retained-model picker with stable IDs and independently gated candidates.
+# HostLLM: Hive profile picker. Explicit CLI tools are separate from the menu.
 # Owned lifecycle only; rental admission remains running.
 # Rental containers/unidentified GPU workloads are never stopped.
 set -uo pipefail
@@ -733,55 +733,25 @@ run_q4ks141_parity() {
 }
 
 main() {
-    local active choice profile hive_profile
-    trap 'release_menu_lease_on_exit || true' EXIT
+    local choice
     while true; do
         [[ -t 1 ]] && clear 2>/dev/null || true
-        active="$(detect_engine)"
-        show_menu "$active"
+        show_menu "$(detect_engine)"
         read -r -p '  Select: ' choice || return 0
         choice="${choice//[[:space:]]/}"
         case "$choice" in
-            1)
-                profile=swift15u-q8
-                if [[ "$active" == qwen38 ]] && ! hosting managed-qwen; then
-                    echo 'A manual Qwen hosting session is already running; stop it before switching.'
-                    "$SCRIPT_DIR/v1qwen38.sh" --dashboard
-                elif [[ "$active" != none ]] && ! hosting managed-qwen; then
-                    echo 'Another/unmanaged LLM is running. Stop it in its own verified lifecycle first.'
-                else
-                    run_selected v1qwen38.sh --quickstart --profile "$profile"
-                fi
-                ;;
-            7)
-                profile=sc117-q8-2slot
-                if [[ "$active" == strata ]]; then
-                    sc117_two_slot_command --status
-                    echo 'The running Strata model was left alone. Stop it only through its verified owner.'
-                elif [[ "$active" != none ]] && ! hosting managed-qwen; then
-                    echo 'Another/manual LLM is running; no session was stopped.'
-                else
-                    STRATA_SC117_IQ3S_TRIAL=1 STRATA_RUNTIME=0.1.46 STRATA_PARALLEL=2 STRATA_BATCH_GROUPS=2 \
-                        STRATA_HOST=0.0.0.0 STRATA_PORT=8080 \
-                        run_selected v1strata.sh --quickstart --profile "$profile" --runtime 0.1.46 --parallel 2 --batch-groups 2
-                fi
-                ;;
-            21|22|23) echo 'Retired menu number; nothing changed.' ;;
+            1|7|21|22|23) echo 'Retired menu number; nothing changed.' ;;
+            12) set_next_hive_profile swift15u-q8 ;;
+            18) set_next_hive_profile iq3_s-sc117-abliterated-ple-q8-2slot-v0146 ;;
             24) set_next_hive_profile unsloth-v31-iq4xs-q8-cvec-2slot-v0166 ;;
             25) set_next_hive_profile qwen4-35b-a3b-heretic-q8 ;;
             26) set_next_hive_profile nemochonk-nano-95b-heretic-mxfp4 ;;
             27) set_next_hive_profile muse-glimmer-1.5-30b-uncensored ;;
             28) set_next_hive_profile hy4.1-flash-gsq-rco-q3_k_s-gcsa ;;
-            d|D) show_profile_details ;;
-            q|Q) return 0 ;;
             9) stop_owned_engines ;;
             10) check_update ;;
-            11|x|X) return 0 ;;
-            12|18)
-                hive_profile=swift15u-q8
-                [[ "$choice" == 18 ]] && hive_profile=iq3_s-sc117-abliterated-ple-q8-2slot-v0146
-                set_next_hive_profile "$hive_profile"
-                ;;
+            d|D) show_profile_details ;;
+            11|q|Q|x|X) return 0 ;;
         esac
         if [[ -t 0 ]]; then
             read -r -p 'Press Enter to return to the menu...' _ || return 0

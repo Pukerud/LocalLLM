@@ -62,7 +62,8 @@ class Contract(unittest.TestCase):
             self.assertFalse(any(n in l for l in rows),n)
         for n in ('[3] Swift 1.5 Heretic RE','[14] Set next Hive miner - Swift 1.5 Heretic RE','[17] Set next Hive miner - SC117','[4] SC117'):
             self.assertNotIn(n,text)
-        self.assertIn('[7] SC117 Q8 PLE',text);self.assertIn('[18] SC117 Q8 PLE',text)
+        self.assertNotIn('[7]', text)
+        self.assertIn('[18] SC117 Q8 PLE', text)
 
     def test_runtime_and_slots_refused_before_preparation(self):
         for version,parallel in [('0.1.45',1),('0.1.51',1),('0.1.46',2)]:

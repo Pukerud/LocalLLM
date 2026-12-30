@@ -1640,7 +1640,7 @@ choose_profile() {
         index="${#menu_profiles[@]}"
         say "  [$index] $description"
     done
-    say "  SC117 Q8 two-user is a separate engine: HostLLM [7], Hive [18]."
+    say "  For SC117 Q8 two-user, choose HostLLM [18] under Hive models."
     say "  Hauhau and Heretic were retired; removed model routes do not auto-download."
     say "  [q] Cancel"
     read -r -p "Select [1]: " choice || { say "Cancelled."; exit 0; }

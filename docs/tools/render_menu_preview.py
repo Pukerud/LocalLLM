@@ -59,7 +59,7 @@ PAGE = '''<!doctype html>
   .dots { display: flex; gap: 7px; } .dots i { width: 9px; height: 9px; border-radius: 50%; background: #617486; }
   .dots i:first-child { background: #69c5be; }
   header small { justify-self: end; color: #a6b5c4; font: 500 12px system-ui, sans-serif; }
-  pre { margin: 0; padding: 15px 18px 17px; font: 400 16px/22px "DejaVu Sans Mono", monospace;
+  pre { margin: 0; padding: 15px 18px 17px; font: 400 16px/22px "DejaVu Sans Mono", "Cascadia Mono", Consolas, monospace;
     font-variant-ligatures: none; tab-size: 4; }
 </style>
 <div id="capture"><div class="window">

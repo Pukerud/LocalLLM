@@ -73,7 +73,7 @@ args=" ${SERVER_ARGS[*]} "
 [[ "$args" == *' --spec-draft-n-max 3 '* && "$args" == *' --mmproj '* ]]
 [[ "$(grep -c '^  \[[12]\]' "$scratch/menu")" == 1 ]]
 ! grep -qE 'Hauhau|TURBO|UkisAI|Uncensored BF16|\[3\] Swift|GSQ-RCO' "$scratch/menu"
-grep -q 'HostLLM \[7\], Hive \[18\]' "$scratch/menu"
+grep -Fq 'HostLLM [18]' "$scratch/menu"
 (choose_profile <<< 2 > "$scratch/invalid-menu")
 grep -q 'Cancelled.' "$scratch/invalid-menu"
 source "$root/HostLLM.sh"
@@ -82,8 +82,6 @@ show_menu() { :; }
 exit_lease_trace="$scratch/exit-lease.trace"
 (
   detect_engine() { echo none; }
-  show_workload_status() { :; }
-  host_gpu_summary() { :; }
   hosting() { printf '%s\n' "$*" >> "$exit_lease_trace"; }
   HOSTLLM_ACTIVE_LEASE_ID=''
   main < <(printf '11\n') > /dev/null
@@ -91,13 +89,11 @@ exit_lease_trace="$scratch/exit-lease.trace"
 [[ ! -s "$exit_lease_trace" ]]  # An unrelated menu exit cannot release another operation's lease.
 (
   detect_engine() { echo none; }
-  show_workload_status() { :; }
-  host_gpu_summary() { :; }
   hosting() { echo 'unexpected-quit-lease' >> "$exit_lease_trace"; }
   run_selected() { echo 'unexpected-quit-start' >> "$exit_lease_trace"; }
   main < <(printf 'q\n') > /dev/null
 )
-[[ ! -s "$exit_lease_trace" ]]  # q is a quit shortcut, never an alias for model 1.
+[[ ! -s "$exit_lease_trace" ]]  # q exits without touching a session.
 (
   HOSTLLM_ACTIVE_LEASE_ID="$(printf 'c%.0s' {1..64})"
   hosting() { printf '%s\n' "$*" >> "$exit_lease_trace"; }
@@ -188,9 +184,6 @@ if [[ "$EUID" -ne 0 ]]; then
   grep -Eq '^release --lease-id [a-f0-9]{64}$' "$parity_trace"
 fi
 PYTHONDONTWRITEBYTECODE=1 python3 "$root/tests/menu_render_fixture.py" > "$scratch/rendered-menu"
-grep -Fq '[1] Swift 1.5 Uncensored Q8' "$scratch/rendered-menu"
-for retired in 2 3 4 5 6 8 13 14 15 16 17 19; do ! grep -Eq "\\[$retired\\]" "$scratch/rendered-menu"; done
-grep -Fq '[7] SC117 Q8 PLE' "$scratch/rendered-menu"
 grep -Fq '[12] Swift 1.5 Uncensored Q8' "$scratch/rendered-menu"
 grep -Fq '[18] SC117 Q8 PLE' "$scratch/rendered-menu"
 ! grep -q 'TensorSharp' "$root/HostLLM.sh"
@@ -208,35 +201,36 @@ grep -q -- '--validate-orca-q4ks-141-native' "$root/v1strata.sh"
 grep -q -- '--verify-q4ks141-parity' "$root/HostLLM.sh"
 ! grep -q '\[4\].*probes passed' "$root/HostLLM.sh"
 ! grep -qE '^[[:space:]]*(pkill|killall)[[:space:]]' "$root/HostLLM.sh"
-trace="$scratch/maintrace"
-(
-  detect_engine() { echo none; }
-  show_workload_status() { :; }
-  host_gpu_summary() { :; }
-  hosting() { :; }  # Never invoke real service operations from this test.
-  run_selected() {
-    printf '%s\n' "$*" >> "$trace"
-    printf '%s|%s|%s\n' "${STRATA_SC117_IQ3S_TRIAL-unset}" "${STRATA_HOST:-unset}" "${STRATA_PORT:-unset}" >> "$trace.env"
-  }
-  unset STRATA_HOST STRATA_PORT STRATA_SC117_IQ3S_TRIAL
-  main < <(printf '1\n 2 \n3\n4\n5\n6\n7\n8\n19\n11\n') > /dev/null
-)
-grep -qx 'v1qwen38.sh --quickstart --profile swift15u-q8' "$trace"
-grep -qx 'v1strata.sh --quickstart --profile sc117-q8-2slot --runtime 0.1.46 --parallel 2 --batch-groups 2' "$trace"
-grep -qx '1|0.0.0.0|8080' "$trace.env"
-[[ "$(wc -l < "$trace")" -eq 2 ]]
-# Original Hive routes are [14]/[15]; Q8_0 PLE variants are [16]/[17].
+# Old keystrokes must not open a dashboard, inspect a lease, launch or switch.
+for engine in none qwen38 strata unmanaged unknown; do
+  (
+    SCRIPT_DIR="$scratch"
+    detect_engine() { echo "$engine"; }
+    hosting() { exit 1; }
+    sc117_two_slot_command() { exit 1; }
+    run_selected() { exit 1; }
+    stop_owned_engines() { exit 1; }
+    set_next_hive_profile() { exit 1; }
+    main < <(printf '%s\n' ' 1 ' 2 3 4 5 6 ' 7 ' 8 19 21 22 23 11) > /dev/null
+  )
+done
+# The seven remaining model keys each reach exactly one Hive switch.
 hive_target_trace="$scratch/hive-target-trace"
 (
   detect_engine() { echo none; }
-  show_workload_status() { :; }
-  host_gpu_summary() { :; }
+  run_selected() { exit 1; }
   set_next_hive_profile() { printf '%s\n' "$1" >> "$hive_target_trace"; }
-  main < <(printf '12\n13\n14\n15\n16\n17\n18\n19\n11\n') > /dev/null
+  main < <(printf '%s\n' 12 13 14 15 16 17 18 24 25 26 27 28 11) > /dev/null
 )
-grep -qx 'swift15u-q8' "$hive_target_trace"
-grep -qx 'iq3_s-sc117-abliterated-ple-q8-2slot-v0146' "$hive_target_trace"
-[[ "$(wc -l < "$hive_target_trace")" -eq 2 ]]
+diff -u - "$hive_target_trace" <<'PROFILES'
+swift15u-q8
+iq3_s-sc117-abliterated-ple-q8-2slot-v0146
+unsloth-v31-iq4xs-q8-cvec-2slot-v0166
+qwen4-35b-a3b-heretic-q8
+nemochonk-nano-95b-heretic-mxfp4
+muse-glimmer-1.5-30b-uncensored
+hy4.1-flash-gsq-rco-q3_k_s-gcsa
+PROFILES
 # Only an explicit yes in the outer menu reaches the gated switch helper.
 confirmation_trace="$scratch/hive-confirm.trace"
 (
@@ -325,8 +319,6 @@ done
     done
   }
   detect_engine() { echo none; }
-  show_workload_status() { :; }
-  host_gpu_summary() { :; }
   main < <(printf '%s\n' 12 18 11) > /dev/null
 )
 grep -qx -- '--profile swift15u-q8' "$hive_menu_trace"
@@ -339,29 +331,6 @@ else
   [[ "$(wc -l < "$hive_sudo_trace")" -eq 3 ]]
   grep -Fq -- '-- ' "$hive_sudo_trace"
 fi
-# Root-side lifecycle identity can prove a Qwen session managed even if user-side /proc reports unmanaged.
-(
-  detect_engine() { echo unmanaged; }
-  hosting() { [[ "$1" == managed-qwen ]]; }
-  run_selected() { printf '%s\n' "$*" >> "$trace"; }
-  main < <(printf '7\n11\n') > /dev/null
-)
-[[ "$(tail -n1 "$trace")" == 'v1strata.sh --quickstart --profile sc117-q8-2slot --runtime 0.1.46 --parallel 2 --batch-groups 2' ]]
-[[ "$(wc -l < "$trace")" -eq 3 ]]
-# Choosing Heretic while Strata runs must not call the launch/pause/stop path.
-(
-  SCRIPT_DIR="$scratch/live-menu"
-  mkdir -p "$SCRIPT_DIR"
-  printf '#!/bin/bash\nexit 0\n' > "$SCRIPT_DIR/v1strata.sh"
-  chmod +x "$SCRIPT_DIR/v1strata.sh"
-  detect_engine() { echo strata; }
-  show_workload_status() { :; }
-  host_gpu_summary() { :; }
-  hosting() { :; }
-  run_selected() { echo 'unexpected-start' >> "$trace"; }
-  main < <(printf '7\n11\n') > /dev/null
-)
-[[ "$(wc -l < "$trace")" -eq 3 ]]
 # An unprepared historical explicit Q4 request must use its readiness gate, before any service/engine mutation.
 ready_trace="$scratch/readiness.trace"
 export ready_trace
@@ -524,4 +493,4 @@ grep -qx -- '--check-ready --profile iq3_s --runtime 0.1.39 --parallel 2 --batch
 )
 grep -qx -- '--check-ready --profile orca-iq3_xxs' "$ready_trace"
 [[ "$(wc -l < "$ready_trace")" -eq 5 ]]
-echo 'Retained Swift [1]/[12] and SC117 [7]/[18], retired TensorSharp menu removed, removed-route rejection, exact leases/reservations/preflight and live-Strata preservation: PASS'
+echo 'Hive-only HostLLM: seven profile mappings, inactive retired keys, explicit CLI lease and preflight checks: PASS'

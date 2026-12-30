@@ -4,21 +4,23 @@ The `llm-hosting` custom miner starts the selected LocalLLM profile through ordi
 
 ## On a prepared worker
 
-From the repository checkout, run the menu as the regular operator:
+From the repository checkout, run the Hive profile menu as the regular operator:
 
 ```bash
 ./HostLLM.sh
 ```
 
-**[28]** (low **[16]**) is the [Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA](../docs/profiles/HY41_STRATA_RECOVERY_20261230.md) recipe. The [tuned four-GPU Strata build](../docs/profiles/HY41_STRATA_MATCHED_20261230.md) requires its own exact normal grant, an unclaimed genuine Hive RUN, offline-merged backbone, BF16 Engram and Q8_0 CPU vision. Loopback success does not authorize LAN serving. Do not edit an attempt marker or force a restart. The previous Unbound assets and permissions are retired. Do not infer readiness from the selection, change the running sealed source or restore a historical grant.
+Every model choice uses Hive supervision. Choose **[12]** for Swift or **[18]** for the SC117 two-slot trial. The former standalone shortcuts are retired. Press `d` for details, `11` or `q` to exit, or `9` to request an owned stop. Use `10` to update only an inactive checkout, never a running sealed one.
 
-Strata shares one model across four GPUs with two independent Q4_0 caches, each limited to 1,048,576 positions. Use API model ID `hy4.1-flash-gsq-rco-q3_k_s-gcsa`. Choose **Reasoning → Off** or send `"reasoning_effort":"none"` for direct answers. The sealed chat template is required. The commissioning endpoint on loopback is not a LAN permission. The [memory measurement and combined candidate](../docs/profiles/HY41_STRATA_COMBINED_20261230.md) describe two different builds. The reference worker is [offline after a supplemental checkpoint check stopped](../docs/profiles/HY41_STRATA_COMMISSION_20261230.md). The fourth build is installed, not approved for LAN use.
+### Hy4.1-Flash
 
-The reference worker served the tuned build under stock Hive and recovered after an independent OctaSpace stop/start. Each genuine RUN can claim one attempt and must verify the inputs in full. The boot-bound normal approval survived that restart but was later withdrawn during supervised idle maintenance. Do not issue miner commands, change markers or pause admission to obtain another attempt.
+**[28]** (Hive selector **[16]**) is the [Hy4.1-Flash 220B GSQ-RCO Q3_K_S + GCSA](../docs/profiles/HY41_STRATA_RECOVERY_20261230.md) recipe. The [tuned four-GPU Strata build](../docs/profiles/HY41_STRATA_MATCHED_20261230.md) requires its own exact normal grant, an unclaimed genuine Hive RUN, offline-merged backbone, BF16 Engram and Q8_0 CPU vision. Loopback success does not authorize LAN serving. Do not edit an attempt marker or force a restart. The previous Unbound assets and permissions are retired. Do not infer readiness from the selection, change the running sealed source or restore a historical grant.
+
+Strata shares one model across four GPUs with two independent Q4_0 caches, each limited to 1,048,576 positions. Use API model ID `hy4.1-flash-gsq-rco-q3_k_s-gcsa`. Choose **Reasoning → Off** or send `"reasoning_effort":"none"` for direct answers. The sealed chat template is required.
+
+On 30 December 2026, the reference worker [returned to the tuned build under stock Hive](../docs/profiles/HY41_STRATA_COMMISSION_20261230.md#tuned-restoration). The combined and native trial builds remain unapproved for LAN use. Normal approval is boot-bound. Each genuine RUN can claim one attempt and must verify the inputs in full. Do not issue miner commands, change markers or pause admission to obtain another attempt.
 
 Only the [normal HY4 guard](../localllm/models/hy41/audio.py) and its pre-grant checks recognized one specific OctaSpace audio runner, including its start time, image and configuration. That instance was gone after the restart. A replacement or restarted runner does **not** qualify. The runner could see all four GPUs, so independent GPU ownership and resource checks are essential. The generic menu can withhold readiness when Docker is nonempty; this is not proof the normal API is down. Switches, commissioning, publication and other profiles retain the empty-Docker rule.
-
-The reference worker retired [26] and [27] weights and approvals on 29 December. On independently prepared and approved hosts, use **[27]** (low **[15]**) for [Muse Glimmer 1.5 30B Uncensored Q8_0](../docs/profiles/MUSE_GLIMMER_15_DUAL_20261219.md) with two independent native 1M slots, BF16 vision and `xhigh` reasoning, **[25]** for the verified four-slot Qwen4 profile, **[24]** for Unsloth V3.1 with 524,288 context via YaRN2, or **[26]** (low **[14]**) for [NemoChonk Nano 95B Heretic](../docs/profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) with two fixed 524,288-position F16 slots and no MTP. [9] requests an owned stop, [d] shows details, and [11] exits.
 
 ### Switching a running Hive miner
 
@@ -32,10 +34,11 @@ For a read-only view without entering the menu:
 
 ```bash
 ./HostLLM.sh --show-menu --plain
+./HostLLM.sh --details
 sudo /hive/miners/custom/llm-hosting/profile-menu.sh --list
 ```
 
-The low-level selector changes only the next-start choice on an idle, rental-free host. It does not launch or restart a miner. Use HostLLM for an authorized switch of a running, verified Hive-owned instance.
+The low-level selector uses [different numbers](../README.md#profiles): for example, Swift is **[1]** there but **[12]** in HostLLM. It changes only the next-start choice on an idle, rental-free host. It does not launch or restart a miner. Use HostLLM for an authorized switch of a running, verified Hive-owned instance.
 
 ## Install or refresh the package
 

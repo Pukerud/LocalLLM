@@ -1,18 +1,10 @@
 # Flash-Next Q8_0 PLE-only variants
 
-2026-10-30, `.69`. The operator normally runs **SC117 .46**. Initial preparation/publication added the options **without stopping, switching, reloading or reconfiguring the running miner**. After explicit live-test authorization, all four new menu routes passed bounded functional checks; the original SC117 .46/IQ4_NL Hive selection and active OctaSpace were restored. Existing IQ4_NL routes remain available. This is not quality/speed or production qualification.
+The [current HostLLM menu](../../README.md#profiles) offers the [two-slot SC117 Q8 PLE preset](SC117_Q8_2SLOT.md) through Hive at **[18]** (low-level selector **[8]**). The other PLE variants below are historical. Their old menu numbers are not operating instructions.
 
-## Menu map
+## Original comparison · 30 October 2026
 
-| Model / PLE | Direct HostLLM | Hive HostLLM | Runtime |
-|---|---:|---:|---|
-| Heretic RE / original IQ4_NL | **3** | **14** | .46 + the existing isolated BF16-gate engine |
-| SC117 IQ3_S / original IQ4_NL | **4** | **15** | Direct .45; Hive .46 |
-| Heretic RE / **Q8_0** | **5** | **16** | Same .46/BF16-gate engine |
-| SC117 IQ3_S / **Q8_0** | **6** | **17** | Direct .45; Hive .46 |
-| SC117 Q8_0 / **two-user preset** | **7** | **18** | **.46**, two pipelined slots, 16 GiB/eight histories |
-
-Old Hive SC117 [17] becomes [15]; [17] now deliberately names **SC117 with Q8_0 PLE**. This does not change the selected Hive profile. The low-level Hive selector keeps [1]–[5], adds **[6] Heretic Q8_0** and **[7] SC117 .46 Q8_0**, and later **[8] SC117 Q8 two-user**. See [the separate two-user profile](SC117_Q8_2SLOT.md) for its exact .46/2-slot/2-group policy, isolated state and operator-requested activation; the original choices remain one-slot. Swift/Hauhau and the menu's existing Swift installation default are unchanged.
+The single-slot comparison covered Heretic RE (.46 with an isolated BF16-gate engine) and SC117 IQ3_S (.45 standalone, .46 under Hive). Both kept their original IQ4_NL tables alongside the Q8_0 variants. Initial preparation did not interrupt the miner; after the authorized functional checks the original SC117 .46/IQ4_NL selection and active OctaSpace were restored.
 
 **Q8_0 here describes only the learned PLE/n-gram table.** It does not turn the IQ3_S experts, Heretic's mixed-quantized experts, or INT8 KV into a different model quantization. No runtime upgrade, retraining, new routing shortcut, YaRN or context extension is involved.
 
@@ -54,9 +46,9 @@ The separate API model IDs end in `-ple-q8_0`; existing model aliases remain acc
 
 Original IQ4_NL state/configuration and conversation histories are not rewritten or adopted. Native conversation snapshots are process-local; any file-tier compatibility key also includes the PLE input identity. Never reuse KV computed with another PLE table for a quality comparison. Q8-specific stop commands and Hive supervision require the recorded variant marker and exact process identity; a wrong PLE variant is not an authorized stop target. SC117 remains unqualified/trial-only, including the new variants.
 
-## Preparation and no-stop package addition
+## Historical preparation and package addition
 
-If the root-owned parent prevents creation of this **new** directory, create only that directory administratively, then perform downloads/preparation as the normal operator:
+For current installation instructions, see the [HiveOS guide](../../hive-llm-miner/README.md#install-or-refresh-the-package). These commands document the original preparation of the table and the inactive bundles:
 
 ```bash
 sudo install -d -o "$USER" -g "$(id -gn)" -m 700 \
@@ -74,7 +66,7 @@ The downloader is resumable, size/SHA-pinned, serialized and low-priority. No mo
 
 The **add-only** installer serializes against HostLLM/Hive selection, refuses rentals or a pending lease/journal, checks both .46 candidates as unprivileged `user`, publishes only missing complete inactive Q8 profile directories (including the later two-user choice) and atomically replaces the selector. It refuses to overwrite a differing existing Q8 profile. It verifies that `current`, stable entrypoint links, active profile files and miner markers stay unchanged. It does **not** rewrite rig/wallet files, active wrappers/configs, service state or the selected profile, and contains no stop/start/switch operation.
 
-The ordinary full installer still refuses active workloads and is **not** the no-stop command. Reopen HostLLM after updates; existing shells retain their old menu functions. Merely adding/listing the options does not choose them. A future explicit Hive [16]/[17] selection invokes the existing ownership/rental-checked switching workflow; direct [5]/[6] refuse to replace an already-running Strata instance.
+The ordinary full installer is idle-only. Publishing bundles does not select a profile.
 
 ## Later .46 concurrency/cache experiment
 

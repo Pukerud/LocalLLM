@@ -122,17 +122,17 @@ class Profile(unittest.TestCase):
             self.assertIn(needle,wrapper)
         self.assertNotIn('--quickstart --ple-q8',wrapper)
 
-    def test_actual_menu_dispatch_7_and_18_preserves_other_entries(self):
-        for choice,expected in [('7','--profile sc117-q8-2slot --runtime 0.1.46 --parallel 2 --batch-groups 2'),('18',T.HIVE_PROFILE)]:
-            command='''source "$1/HostLLM.sh"
-detect_engine() { echo none; }; show_menu() { python3 "$SCRIPT_DIR/tests/menu_render_fixture.py"; }
-run_selected() { printf 'DISPATCH %s\\n' "$*"; }; set_next_hive_profile() { printf 'DISPATCH %s\\n' "$*"; }
-main < <(printf '%s\\n11\\n' "$2")
+    def test_sc117_menu_dispatches_only_the_hive_profile(self):
+        command = r'''source "$1/HostLLM.sh"
+detect_engine() { echo none; }
+show_menu() { :; }
+run_selected() { echo 'unexpected local launch'; }
+set_next_hive_profile() { echo "$1"; }
+main < <(printf '7\n18\n11\n')
 '''
-            p=subprocess.run(['/bin/bash','-c',command,'test',str(REPO),choice],text=True,capture_output=True,timeout=5)
-            self.assertEqual(p.returncode,0,p.stderr);self.assertIn(expected,p.stdout)
-            self.assertNotIn('[17] Set next Hive miner - SC117 IQ3_S | Q8_0',p.stdout)
-            self.assertIn('[12] Swift',p.stdout)
-            self.assertIn('[18] SC117 Q8 PLE',p.stdout)
+        p = subprocess.run(['/bin/bash', '-c', command, 'test', str(REPO)],
+                           text=True, capture_output=True, timeout=5)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual(p.stdout.splitlines(), ['Retired menu number; nothing changed.', T.HIVE_PROFILE])
 
 if __name__=='__main__':unittest.main()

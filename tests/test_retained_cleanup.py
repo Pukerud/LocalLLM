@@ -24,8 +24,8 @@ class Retained(unittest.TestCase):
  def test_removed_menu_numbers_are_absent(self):
   result=subprocess.run([sys.executable,str(ROOT/'tests/menu_render_fixture.py')],capture_output=True,text=True)
   self.assertEqual(result.returncode,0,result.stderr);text=result.stdout
-  for n in (*range(2,7),8,*range(13,18),19,21,22,23):self.assertNotIn(f'[{n}]',text)
-  for n in (1,7,9,10,11,12,18,24,25):self.assertIn(f'[{n}]',text)
+  for n in (*range(1,9),*range(13,18),*range(19,24)):self.assertNotIn(f'[{n}]',text)
+  for n in (9,10,11,12,18,24,25,26,27,28):self.assertIn(f'[{n}]',text)
  def test_retired_switches_fail_before_inspection_or_action(self):
   for name in RETIRED:
    with self.subTest(name=name),patch.object(S,'inspect_owned_workload') as inspect,patch.object(S,'run') as run:
@@ -67,8 +67,8 @@ class Retained(unittest.TestCase):
    self.assertFalse((ROOT/name).exists(),name)
   self.assertIn('TensorSharp.Server.Host', (ROOT/'localllm/core/engine_safety.py').read_text())
   self.assertIn('TensorSharp.Server.Host', (ROOT/'localllm/hive/hive_profile_switch.py').read_text())
- def test_removed_tensor_choices_never_launch_pause_or_switch(self):
-  for choice in ('8','19'):
-   command='source "$1/HostLLM.sh"; detect_engine(){ echo none; };show_menu(){ :; };run_selected(){ echo UNSAFE; };set_next_hive_profile(){ echo UNSAFE; };main < <(printf "%s\\n11\\n" "$2")'
+ def test_removed_choices_never_launch_pause_or_switch(self):
+  for choice in ('1','7','8','19'):
+   command='source "$1/HostLLM.sh"; detect_engine(){ echo none; };show_menu(){ :; };hosting(){ echo UNSAFE; };run_selected(){ echo UNSAFE; };set_next_hive_profile(){ echo UNSAFE; };main < <(printf "%s\\n11\\n" "$2")'
    p=subprocess.run(['bash','-c',command,'test',str(ROOT),choice],text=True,capture_output=True,timeout=5)
    self.assertEqual(p.returncode,0,p.stderr);self.assertNotIn('TensorSharp',p.stdout);self.assertNotIn('UNSAFE',p.stdout)

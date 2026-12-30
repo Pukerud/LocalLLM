@@ -190,7 +190,7 @@ class Contracts(unittest.TestCase):
         self.assertNotIn('heretic_profile_command --stop --ple-q8', text)
         result=subprocess.run([sys.executable,str(REPO/'tests/menu_render_fixture.py')],capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
-        self.assertIn('[7] SC117 Q8 PLE', result.stdout)
+        self.assertNotIn('[7]', result.stdout)
         self.assertIn('[18] SC117 Q8 PLE', result.stdout)
         self.assertIn('--prepare-ple-q8', (REPO / 'v1strata.sh').read_text())
 
