@@ -1,4 +1,4 @@
-"""Offline four-release test. Read sealed packages; mutate only disposable CPU copies."""
+"""Offline five-release test. Read sealed packages; mutate only disposable CPU copies."""
 import argparse
 from contextlib import ExitStack
 from pathlib import Path
@@ -17,10 +17,11 @@ import seal
 
 def check(args, scratch):
     retained = []
-    require([pin[:8] for _, pin in seal.RETAINED] == ['4a784b40', '1f1905f4', 'd412d005'] and
+    require([pin[:8] for _, pin in seal.RETAINED] == ['4a784b40', '1f1905f4', 'd412d005', 'da6b2001'] and
             service.PIN == seal.host_review.PIN and service.PIN.startswith('199b3749'), 'wrong release roles')
     seal.check_payload(service.PIN, args.tuned, args.deps, args.cuda)
-    for (root, pin), source in zip(seal.RETAINED, (args.original, args.asynchronous, args.combined), strict=True):
+    for (root, pin), source in zip(seal.RETAINED, (args.original, args.asynchronous, args.combined, args.native),
+                                   strict=True):
         require(m.c.sha(source / 'offline.json') == pin, 'wrong retained input')
         home = scratch / root.name
         for name, src in (('runtime', source), ('deps310', args.deps)):
@@ -54,7 +55,9 @@ def check(args, scratch):
         seal.host_review.compare(retained[1][0], args.tuned)
         seal.check_retained()
         first = seal.retained_stamp()
-        require(first == seal.retained_stamp(), 'unstable retained seal')
+        require(first == seal.retained_stamp() and len(seal.installation_ids()) == 15, 'unstable retained seal')
+        with patch.object(seal, 'RETAINED', retained[:-1]), refused():
+            seal.retained_stamp()  # old four-installation layout cannot qualify
         (tuned / 'normal-hive.json').touch()
         require(first == seal.retained_stamp(), 'grant creation invalidated physical identity')
         for root, _ in retained:
@@ -86,9 +89,9 @@ def check(args, scratch):
             native.chmod(0o555)
         require(seal.retained_stamp() != first, 'metadata replacement went unnoticed')
         targets = [root / 'runtime/strata-hy4' for root, _ in retained]
-        combined = retained[-1][0]
-        targets.extend((combined / 'runtime/offline.json', combined / 'runtime/terminal/serve/server.py',
-                        next(p for p in (combined / 'deps310').rglob('*') if p.is_file())))
+        for candidate, _ in retained[-2:]:
+            targets.extend((candidate / 'runtime/offline.json', candidate / 'runtime/terminal/serve/server.py',
+                            next(p for p in (candidate / 'deps310').rglob('*') if p.is_file())))
         for path in targets:
             mode = path.stat().st_mode & 0o777
             before = seal.retained_stamp()
@@ -106,19 +109,20 @@ def check(args, scratch):
                 f.write(byte)
             path.chmod(mode)
         seal.check_retained()
-        try:
-            seal.check_payload(retained[-1][1], args.combined, args.deps, args.cuda)
-        except RuntimeError as error:
-            require(str(error) == 'not the reviewed host inventory', 'unexpected inventory rejection')
-        else:
-            raise RuntimeError('combined package admitted as tuned')
-    print('RETAINED_OK: four real inventories; metadata, conflicts, router, binary, dependency and role refusals')
+        for candidate, pin in retained:
+            try:
+                seal.check_payload(pin, candidate / 'runtime', candidate / 'deps310', args.cuda)
+            except RuntimeError as error:
+                require(str(error) == 'not the reviewed host inventory', 'unexpected inventory rejection')
+            else:
+                raise RuntimeError('inactive package admitted as tuned')
+    print('RETAINED_OK: five real inventories; metadata, conflicts, router, binary, dependency and role refusals')
 
 
 if __name__ == '__main__':
     m.c.offline()
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('original', 'asynchronous', 'tuned', 'combined', 'deps', 'cuda'):
+    for name in ('original', 'asynchronous', 'tuned', 'combined', 'native', 'deps', 'cuda'):
         parser.add_argument(name, type=Path)
     with tempfile.TemporaryDirectory() as temp:
         check(parser.parse_args(), Path(temp))

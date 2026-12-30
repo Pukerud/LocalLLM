@@ -14,8 +14,9 @@ import lan_http as http
 
 
 def review_boundary():
-    other = {fixed.BASE, fixed.ASYNC, fixed.BASE.with_name(fixed.BASE.name + '-d412d005')}
-    require(len(set(fixed.OTHER_RECORDS)) == 6 and fixed.STRATA_APPROVAL.parent == m.seal.HOME and
+    other = {fixed.BASE, fixed.ASYNC, fixed.BASE.with_name(fixed.BASE.name + '-d412d005'),
+             fixed.BASE.with_name(fixed.BASE.name + '-da6b2001')}
+    require(len(set(fixed.OTHER_RECORDS)) == 8 and fixed.STRATA_APPROVAL.parent == m.seal.HOME and
             fixed.TRIAL_RECORD == m.seal.AUTH and {root for root, _ in m.seal.RETAINED} == other and
             set(fixed.OTHER_RECORDS) == {root / name for root in other for name in
                                          ('normal-hive.json', 'hive-commissioning.json')}, 'unexpected authority set')
@@ -155,8 +156,9 @@ def authority(root):
         with refused():
             service.contract(dict(proof, retained=bad))
     proof['retained'] = 'd'*64
-    with patch.object(service, 'PIN', dict(m.seal.RETAINED)[fixed.COMBINED]), refused():
-        service.contract(proof)
+    for _, pin in m.seal.RETAINED:
+        with patch.object(service, 'PIN', pin), refused():
+            service.contract(proof)
     data = service.contract(proof)
     require(data['schema'] == 2 and data['inventory_sha256'] == m.seal.host_review.PIN and
             data['retained_sha256'] == proof['retained'] and data['phase'] == 'normal-hive' and

@@ -30,7 +30,8 @@ PREVIOUS_AUTH = PREVIOUS / 'hive-commissioning.json'
 # Inactive installations are audit inputs, never alternative executable paths.
 RETAINED = ((PREVIOUS, '4a784b40b78b488e8ee00b11556e6b5d8f17505d7ca3f313f47160aace31a42a'),
             (ASYNC, host_review.CONTROL),
-            (fixed.COMBINED, 'd412d005ccf03717a6cd0d4d2e56b4946897ac390d717ea91b0a8c14e181092e'))
+            (fixed.COMBINED, 'd412d005ccf03717a6cd0d4d2e56b4946897ac390d717ea91b0a8c14e181092e'),
+            (fixed.NATIVE_TRIAL, 'da6b20018f31c1c2f252c8d75fe8113d0ce5904c0f3932f780a9a4f2352262a9'))
 
 
 def stamp(st):
@@ -74,12 +75,12 @@ def installation_ids():
             root_dir(folder)
             st = folder.lstat()
             ids.append((st.st_dev, st.st_ino))
-    need(len(ids) == len(set(ids)) == 12, 'aliased GSQ releases')
+    need(len(ids) == len(set(ids)) == 15, 'missing or aliased GSQ releases')
     return ids
 
 
 def retained_stamp():
-    """Bind the other three read-only trees to the normal grant and every live check."""
+    """Bind all four inactive trees to the normal grant and every live check."""
     ids = installation_ids()
     stamps = {}
     for root, pin in RETAINED:
@@ -87,7 +88,7 @@ def retained_stamp():
         files = _stamps(root, payload, deps, payload / 'strata-hy4', retained=True)
         need(len(files) == 695 and set(root.iterdir()) == {payload, deps}, 'unexpected retained release')
         stamps[pin] = inventory(files)
-    need(len(stamps) == 3 and ids == installation_ids(), 'changed GSQ installation')
+    need(len(stamps) == 4 and ids == installation_ids(), 'changed GSQ installation')
     return inventory([ids, stamps])
 
 

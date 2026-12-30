@@ -33,8 +33,9 @@ BASE = Path('/var/lib/localllm-hy41-strata-trial')
 ASYNC = BASE.with_name(BASE.name + '-1f1905f4')
 REVIEW = BASE.with_name(BASE.name + '-199b3749')
 COMBINED = BASE.with_name(BASE.name + '-d412d005')  # retained, never a launch target
+NATIVE_TRIAL = BASE.with_name(BASE.name + '-da6b2001')  # likewise, no authority here
 STRATA_APPROVAL = REVIEW / 'normal-hive.json'
-OTHER_RECORDS = tuple(folder / name for folder in (BASE, ASYNC, COMBINED)
+OTHER_RECORDS = tuple(folder / name for folder in (BASE, ASYNC, COMBINED, NATIVE_TRIAL)
                       for name in ('normal-hive.json', 'hive-commissioning.json'))
 TRIAL_RECORD = REVIEW / 'hive-commissioning.json'
 SERVICE = [*ISOLATED, '-c', "import sys;sys.path.insert(0,'/home/user/LocalLLM/scripts/hy41-strata');"
