@@ -1,0 +1,66 @@
+--- a/engine/cmake/hy4_flash_gguf.cmake
++++ b/engine/cmake/hy4_flash_gguf.cmake
+@@ -99,3 +99,4 @@
+                                   src/hy4flash_gguf/sampler.cpp src/hy4flash_gguf/conversation_cache.cpp src/hy4flash_gguf/serve.cpp src/hy4flash_gguf/mtp.cu
++                                  src/hy4flash_gguf/gsq_draw.cpp
+                                   src/hy4flash_gguf/dfly.cu src/hy4flash_gguf/dfly_loop.cpp src/hy4flash_gguf/dfly_policy.cpp)
+ target_include_directories(strata_hy4_flash PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
+--- a/engine/src/hy4flash_gguf/gsq_dual.inc
++++ b/engine/src/hy4flash_gguf/gsq_dual.inc
+@@ -3,3 +3,4 @@
+ // Host interleaving, NOT a two-row GEMM (adjacent rows would attend to each other).
++#include "gsq_row.inc"
+ struct GsqSlot {
+     KvCache* kv = nullptr;
+@@ -39,3 +40,3 @@
+ // check of state switching, not model quality, long-context or kernel parity.
+-static bool gsq_prime(const ServeState& s, GsqSlot* slots, int chunk) {
++static bool gsq_prime(const ServeState& s, GsqSlot* slots, int chunk, GsqRow& row) {
+     int reference[2][2]{};
+@@ -51,16 +52,13 @@
+             if (phase == 0) seq[i].assign(chunk, i + 13);
+-            const std::vector<int32_t> input(seq[i].begin() + kv.len, seq[i].end());
++            row.input.assign(seq[i].begin() + kv.len, seq[i].end());
+             auto opt = *s.fo;
+             opt.cache = &kv;
+             opt.history = &seq[i];
+             opt.want_logits = opt.logits_last_only = true;
+-            opt.device_logits_out = nullptr;
+-            std::vector<float> scores;
+             std::string error;
+             const bool probe = pass == 0 && b == 0;
+             if (probe) gsq_probe_begin();
+-            if (!forward_prefill(*s.gguf, *s.g, *s.pack, input, scores, error, opt) ||
+-                (probe && !gsq_probe_end()) || kv.len != chunk + phase || scores.size() != std::size_t(s.vocab))
++            if (!row.forward(s, opt, error, true) || (probe && !gsq_probe_end()) || kv.len != chunk + phase)
+                 return false;
+-            const auto next = Sampler(greedy).pick(scores.data(), s.vocab, seq[i]);
++            const auto next = Sampler(greedy).pick(row.data(), s.vocab, seq[i]);
+             if (next < 0 || next >= s.vocab || (pass && reference[i][phase] != next)) return false;
+@@ -125,3 +123,4 @@
+     };
+-    if (!headroom() || !gsq_prime(s, slots, chunk) || !headroom()) return 2;
++    GsqRow row;
++    if (!headroom() || !row.init(s.vocab, chunk) || !gsq_prime(s, slots, chunk, row) || !headroom()) return 2;
+     auto in = Lines::start();
+@@ -243,17 +242,14 @@
+             const bool emit = end == static_cast<int>(q.history.size());
+-            const std::vector<int32_t> input(q.history.begin() + at, q.history.begin() + end);
+-            std::vector<float> logits;
++            row.input.assign(q.history.begin() + at, q.history.begin() + end);
+             auto opt = *s.fo;
+             opt.cache = q.kv;
+             opt.picture = q.picture.get();
+             opt.history = &q.history;
+             opt.rope_delta = 0;
+             opt.want_logits = emit;
+             opt.logits_last_only = true;
+-            opt.device_logits_out = nullptr;
+-            if (!forward_prefill(*s.gguf, *s.g, *s.pack, input, logits, error, opt) || q.kv->len != end) return 3;
++            if (!row.forward(s, opt, error) || q.kv->len != end) return 3;
+             if (!emit) continue;
+-            if (logits.size() != std::size_t(s.vocab)) return 3;
+-            const auto id = q.sampler->pick(logits.data(), s.vocab, q.history);
++            const auto id = q.sampler->pick_draw(row.data(), s.vocab, q.history);
+             if (id < 0 || id >= s.vocab) { q.finish(b, "nonfinite"); return 3; }
+             const auto now = std::chrono::steady_clock::now();
