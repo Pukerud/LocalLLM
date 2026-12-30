@@ -65,6 +65,33 @@ def route():
     require(http.inline_image('data:image/png;base64,YQ==') == b'a', 'bad image decoding')
 
 
+def normal_gates():
+    with patch.object(m.Q.A, 'hardware') as hardware, patch.object(service.audio, 'docker_clear') as check, \
+            patch.object(m.E, 'docker_empty', side_effect=m.E.SafetyError('strict')):
+        b.normal_health()
+        hardware.assert_called_once_with()
+        check.assert_called_once_with()
+        with refused():
+            b.running()  # commissioning is still Docker-empty
+        with patch.object(m.Q, 'STOP_REQUESTED', True), refused():
+            b.normal_health()
+        with patch.object(m.H, 'gpu_jobs', return_value=[object()]), patch.object(service.socket, 'socket', side_effect=no), refused():
+            service.launch_gate(8080)
+        with patch.object(m.H, 'gpu_jobs', return_value=[]), patch.object(service.socket, 'socket') as sock:
+            check.side_effect = [None, m.E.SafetyError('new rental')]
+            with refused():
+                service.launch_gate(8080)
+            sock.return_value.__enter__.return_value.bind.assert_called_once_with(('0.0.0.0', 8080))
+    with patch.object(m.sp, 'run') as run, patch.object(m, 'parent_link'):
+        for normal in (False, True):
+            m.audit(service.PIN, normal=normal)
+            argv, options = run.call_args.args[0], run.call_args.kwargs
+            require(argv[-1] == ('normal' if normal else 'trial') and options['user'] == 1000 and
+                    options['env']['CUDA_VISIBLE_DEVICES'] == '' and options['env']['NVIDIA_VISIBLE_DEVICES'] == 'void',
+                    'wrong audit policy or identity')
+    print('NORMAL_GUARDS_OK: separate trial, hardware, GPU job, rental during bind, hidden owner audit')
+
+
 def authority(root):
     proof = dict(boot='a'*64, release='b'*64, policies='c'*64, model={'trunk': 1}, mark=((1,), (2,)))
     data = service.contract(proof)
@@ -103,11 +130,12 @@ def authority(root):
             mock(m, 'processes', return_value=None); mock(m, 'empty_port', return_value=None)
             mock(m, 'resources', return_value=None); mock(m, 'audit', return_value=None)
             mock(service, 'claim', return_value=(approval, m.seal.stamp(approval.lstat())))
-            mock(m.E, 'docker_empty', side_effect=m.E.SafetyError('rental'))
+            mock(service.audio, 'docker_clear', side_effect=m.E.SafetyError('rental'))
             mock(m.signal, 'signal', return_value=None)
-            mock(m, 'spawn_owned', side_effect=no); mock(m.E, 'launch_gate', side_effect=no)
+            mock(m, 'spawn_owned', side_effect=no); mock(service, 'launch_gate', side_effect=no)
             with refused():
                 service.coordinate(worker)
+            m.audit.assert_called_once_with(service.PIN, normal=True)
 
 
 if __name__ == '__main__':
@@ -115,6 +143,7 @@ if __name__ == '__main__':
     review_boundary()
     require(fixed.TRIAL_ONLY is False, 'wrong review stage')
     route()
+    normal_gates()
     with tempfile.TemporaryDirectory() as temp:
         authority(Path(temp))
     print('NORMAL_HIVE_OK: exclusive routing, sealed permission, admission, restart boundary and replay refusal')
