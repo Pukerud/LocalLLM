@@ -532,6 +532,8 @@ def receive(policy, guard, mode, child, a, deadline, states):
         while True:
             need(time.monotonic() < deadline, 'trial measurement timeout')
             msg = a.recv(16385) if select.select([a], [], [], 1)[0] else None
+            if msg is not None and msg.startswith(b'edge '):
+                raise trial_results.BoundaryMismatch.unpack(mode, msg)
             if msg is not None and msg.startswith(b'failed ') and len(msg) < 128:
                 raise ProbeFailure(msg[7:])
             if msg is not None and msg.startswith(b'report '):

@@ -7,8 +7,15 @@ from nano95_live_client import need
 
 def boundary(api, run, mode, randbelow):
     """Private High dialogue, no network outside the existing guarded client."""
+    from trial_results import BoundaryMismatch, EdgeCheck as Check
     edge = mode == 'resident_edge'
     need(edge or mode == 'carry_edges', 'unexpected supplemental mode')
+    step = 0
+
+    def verify(condition, check):
+        if not condition:
+            raise BoundaryMismatch(mode, step, check)
+
     records = []
     for index, size in enumerate((64762,) if edge else (2690, 2691)):
         scope = secrets.token_hex(24)
@@ -26,6 +33,9 @@ def boundary(api, run, mode, randbelow):
         offset = (size - 1) // 32 * 32
 
         def ask(messages, answer, total, cached, *, cold=False):
+            nonlocal step
+            step += 1  # The single action below is joined before advancing.
+
             def request():
                 r = api.chat(messages=messages, conversation_id=scope, cap=768, stream=True,
                              deadline=560 if edge else 90, cache_prompt=not cold,
@@ -36,16 +46,24 @@ def boundary(api, run, mode, randbelow):
                 counts = (n, t['cache_n'], t['prompt_n'], u['completion_tokens'], u['prompt_tokens'],
                           u['prompt_tokens_details']['cached_tokens'], g['emissions'], g['overlap_steps'],
                           g['slot'], g['greedy921'], g['ignore_eos'], g['cold'])
-                need(all(type(x) is int and x >= 0 for x in counts) and g['slot'] in (0, 1) and
-                     not g['overlap_steps'] and g['greedy921'] == 1 and g['cold'] == int(cold) and
-                     g['ignore_eos'] == 0 and 1 < n == g['emissions'] == u['completion_tokens'] <= 768 and
-                     t['cache_n'] == u['prompt_tokens_details']['cached_tokens'] == cached and
-                     total == u['prompt_tokens'] == t['prompt_n'] + cached and r['finish'] == g['finish'] == 'stop'
-                     and r['reasoning'].strip() and r['content'].strip() == answer and
-                     all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in
-                         (r['ttft_s'], r['wall_s'], t['prompt_ms'], g['interval_ms'])) and
-                     r['ttft_s'] < r['wall_s'] and g['interval_ms'] <= r['wall_s'] * 1000 + 1,
-                     'incorrect, truncated, overlapping or misaccounted boundary turn')
+                verify(all(type(x) is int and x >= 0 for x in counts), Check.COUNTERS)
+                verify(g['slot'] in (0, 1), Check.SLOT)
+                verify(not g['overlap_steps'], Check.OVERLAP)
+                verify(g['greedy921'] == 1, Check.SAMPLER)
+                verify(g['cold'] == int(cold), Check.COLD_FLAG)
+                verify(g['ignore_eos'] == 0, Check.EOS_FLAG)
+                verify(1 < n == g['emissions'] == u['completion_tokens'] <= 768, Check.EMISSIONS)
+                verify(t['cache_n'] == u['prompt_tokens_details']['cached_tokens'], Check.CACHE_REPORTS)
+                verify(t['cache_n'] == cached, Check.CACHE_EXPECTED)
+                verify(total == u['prompt_tokens'], Check.TOTAL)
+                verify(total == t['prompt_n'] + cached, Check.READ)
+                verify(r['finish'] == g['finish'] == 'stop', Check.FINISH)
+                verify(r['reasoning'].strip(), Check.REASONING)
+                verify(r['content'].strip() == answer, Check.ANSWER)
+                verify(all(type(x) in (int, float) and math.isfinite(x) and x > 0 for x in
+                           (r['ttft_s'], r['wall_s'], t['prompt_ms'], g['interval_ms'])), Check.DURATIONS)
+                verify(r['ttft_s'] < r['wall_s'], Check.FIRST_DELTA)
+                verify(g['interval_ms'] <= r['wall_s'] * 1000 + 1, Check.DECODE_INTERVAL)
                 return (dict(total=total, cached=cached, read=t['prompt_n'], output=n, slot=g['slot'],
                              cold=g['cold'], ttft_s=r['ttft_s'], wall_s=r['wall_s']),
                         (r['content'], r['reasoning'], n))
@@ -53,11 +71,11 @@ def boundary(api, run, mode, randbelow):
             return row
 
         setup, _ = ask(initial, first, size, 0)
-        need(size + setup['output'] - 1 <= 65536, 'setup crossed the boundary')
+        verify(size + setup['output'] - 1 <= 65536, Check.SETUP_LIMIT)
         # Resend only the verified visible eight digits; no hidden history.
         follow = initial + [dict(role='assistant', content=first), dict(role='user', content=pad + question)]
         warm, reference = ask(follow, second, target, offset)
-        need(setup['slot'] == warm['slot'], 'wrong checkpoint owner')
+        verify(setup['slot'] == warm['slot'], Check.OWNER)
         record = dict(setup=setup, warm=warm)
         if edge:
             # Prior prompt ended on the final hot row, and decoding crossed it.
@@ -65,7 +83,9 @@ def boundary(api, run, mode, randbelow):
             over = follow + [dict(role='assistant', content=second), dict(role='user', content=question)]
             record['over'], _ = ask(over, second, 65561, 0)
         record['cold'], replay = ask(follow, second, target, 0, cold=True)
-        need(replay == reference, 'cold and warm boundary streams differ')
+        verify(replay[0] == reference[0], Check.REPLAY_ANSWER)
+        verify(replay[1] == reference[1], Check.REPLAY_REASONING)
+        verify(replay[2] == reference[2], Check.REPLAY_COUNT)
         records.append(record)
     return {'records': records}
 

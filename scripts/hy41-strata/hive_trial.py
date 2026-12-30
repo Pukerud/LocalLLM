@@ -134,6 +134,8 @@ def refusal(exc):
         detail.update(idle=exc.idle, scheduler=exc.counters)
     if type(exc) is m.ProbeFailure:
         detail.update(probe=exc.lines, label=exc.label)
+    if type(exc) is m.trial_results.BoundaryMismatch:
+        detail.update(edge_step=exc.step, edge_check=int(exc.check))
     need(m.numeric_report(detail), 'invalid refusal')
     return ['hold', detail]
 

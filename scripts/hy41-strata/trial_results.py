@@ -3,11 +3,63 @@
 Only the sealed UID1000 client compares private answers. The supervisor can
 independently verify the shape, coverage and accounting of its measurements.
 """
+from enum import IntEnum
 import json
 import math
 from statistics import median
 
-from handoff import BENCH_MODES, QUALITY_MODES, need
+from handoff import BENCH_MODES, QUALITY_MODES, E, need
+
+
+class EdgeCheck(IntEnum):
+    COUNTERS = 1
+    SLOT = 2
+    OVERLAP = 3
+    SAMPLER = 4
+    COLD_FLAG = 5
+    EOS_FLAG = 6
+    EMISSIONS = 7
+    CACHE_REPORTS = 8
+    CACHE_EXPECTED = 9
+    TOTAL = 10
+    READ = 11
+    FINISH = 12
+    REASONING = 13
+    ANSWER = 14
+    DURATIONS = 15
+    FIRST_DELTA = 16
+    DECODE_INTERVAL = 17
+    SETUP_LIMIT = 18
+    OWNER = 19
+    REPLAY_ANSWER = 20
+    REPLAY_REASONING = 21
+    REPLAY_COUNT = 22
+
+
+class BoundaryMismatch(E.SafetyError):
+    """Failure only. Two fixed bytes; never transmit observed values or exception text."""
+    def __init__(self, mode, step, check):
+        # One-based ordinal within the group. The mode is independently known
+        # to the parent and is never supplied by the measurement child.
+        phases = {'carry_edges': ('setup', 'warm', 'cold') * 2,
+                  'resident_edge': ('setup', 'warm', 'over', 'cold')}
+        need(mode in phases and type(step) is int and 1 <= step <= len(phases[mode]) and
+             type(check) is EdgeCheck, 'bad boundary refusal')
+        phase = phases[mode][step - 1]
+        need((check != EdgeCheck.OWNER or phase == 'warm') and
+             (check != EdgeCheck.SETUP_LIMIT or phase == 'setup') and
+             (check < EdgeCheck.REPLAY_ANSWER or phase == 'cold'), 'bad boundary phase')
+        super().__init__('boundary measurement refused')
+        self.step, self.check = step, check
+
+    def packet(self):
+        return b'edge ' + bytes((self.step, self.check))
+
+    @classmethod
+    def unpack(cls, mode, msg):
+        need(len(msg) == 7 and msg.startswith(b'edge ') and msg[6] in tuple(EdgeCheck),
+             'bad boundary packet')
+        return cls(mode, msg[5], EdgeCheck(msg[6]))
 
 
 def _fields(obj, names):

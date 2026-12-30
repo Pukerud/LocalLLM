@@ -205,6 +205,105 @@ def packets():
     print('TRIAL_REPORT_OK: incomplete, duplicate, mismatched and private packets cannot pass')
 
 
+def edge_failures():
+    """Exercise the private child, executor, refusal packet and foreground HOLD with synthetic data."""
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+    import hive_trial
+    from trial_results import BoundaryMismatch, EdgeCheck as C
+
+    class Fixture:
+        def __init__(self, chunk):
+            self.calls = 0
+
+        def idle(self):
+            pass
+
+        def occupancy(self):
+            return 0, 0
+
+        def chat(self, *, messages, cache_prompt, **kwargs):
+            self.calls += 1
+            edge = mode == 'resident_edge'
+            setup = len(messages) == 1
+            warm = len(messages) == 3 and cache_prompt
+            size = 64762 if edge else 2690 + (self.calls > 3)
+            cached = (64736 if edge else 2688) if warm else 0
+            total = size if setup else size + 25 if not edge else 65536 if len(messages) == 3 else 65561
+            g = dict(slot=0, cold=int(not cache_prompt), ignore_eos=0, greedy921=1, finish='stop',
+                     emissions=55, overlap_steps=0, interval_ms=1000.)
+            u = dict(prompt_tokens=total, completion_tokens=55, prompt_tokens_details={'cached_tokens': cached})
+            t = dict(gsq=g, prompt_n=total - cached, cache_n=cached, predicted_n=55, prompt_ms=100.)
+            r = dict(timings=t, usage=u, reasoning='private', content='10000123' if setup else '50000123',
+                     ttft_s=.1, wall_s=1.1, finish='stop')
+            if self.calls == step:
+                if check == C.CACHE_EXPECTED:
+                    t['cache_n'] = u['prompt_tokens_details']['cached_tokens'] = cached + 1
+                    t['prompt_n'] -= 1
+                elif check == C.REPLAY_COUNT:
+                    t['predicted_n'] = g['emissions'] = u['completion_tokens'] = 54
+                else:
+                    obj, key, bad = {
+                        C.COUNTERS: (t, 'prompt_n', True), C.SLOT: (g, 'slot', 2), C.OVERLAP: (g, 'overlap_steps', 1),
+                        C.SAMPLER: (g, 'greedy921', 0), C.COLD_FLAG: (g, 'cold', int(cache_prompt)),
+                        C.EOS_FLAG: (g, 'ignore_eos', 1), C.EMISSIONS: (g, 'emissions', 54),
+                        C.CACHE_REPORTS: (t, 'cache_n', 7), C.TOTAL: (u, 'prompt_tokens', total + 1),
+                        C.READ: (t, 'prompt_n', 0), C.FINISH: (r, 'finish', 'length'),
+                        C.REASONING: (r, 'reasoning', ' '), C.ANSWER: (r, 'content', 'private'),
+                        C.DURATIONS: (t, 'prompt_ms', float('nan')), C.FIRST_DELTA: (r, 'ttft_s', 1.1),
+                        C.DECODE_INTERVAL: (g, 'interval_ms', 1102.), C.OWNER: (g, 'slot', 1),
+                        C.REPLAY_REASONING: (r, 'reasoning', 'other'), C.REPLAY_ANSWER: (r, 'content', ' 50000123'),
+                    }[check]
+                    obj[key] = bad
+            return r
+
+    def guard(idle):
+        return dict(ram_mib=24576, vram_free_mib=[4096]*4, temp_c=[78]*4, disk_bytes=128 << 30)
+
+    count = 0
+    with patch.object(tests, 'TrialAPI', Fixture), patch.object(tests, 'secrets', SimpleNamespace(randbelow=lambda _: 123)), \
+            ThreadPoolExecutor(1) as pool:
+        for mode, steps in (('carry_edges', 6), ('resident_edge', 4)):
+            for step in range(1, steps + 1):
+                for check in C:
+                    # The setup length + 767 cannot exceed the resident bound with this cap.
+                    if check == C.SETUP_LIMIT or (check == C.OWNER and step not in (2, 5)) or (
+                            check >= C.REPLAY_ANSWER and step not in ((3, 6) if steps == 6 else (4,))):
+                        continue
+                    a, b = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+                    with a, b:
+                        policy = SimpleNamespace(passed=set())
+                        job = pool.submit(tests.private_client, b.detach(), mode, 32)
+                        child = SimpleNamespace(poll=lambda: None if not job.done() else 1)
+                        try:
+                            m.receive(policy, guard, mode, child, a, time.monotonic() + 4, [])
+                        except BoundaryMismatch as exc:
+                            tag, data = hive_trial.refusal(exc)
+                            lines = data.pop('lines')
+                            require(tag == 'hold' and lines and m.numeric_report(lines) and
+                                    data == dict(edge_step=step, edge_check=int(check)), 'wrong or private refusal')
+                            expected = b'edge ' + bytes((step, check))
+                            require(exc.packet() == expected == job.exception(timeout=1).packet() and not policy.passed,
+                                    'private detail, partial success or lost failure')
+                            count += 1
+                        else:
+                            raise RuntimeError('accepted bad boundary response')
+    require(count == 182, 'incomplete boundary fault coverage')
+    for mode, msg in (('solo', b'edge \x01\x01'), ('carry_edges', b'edge \x00\x01'),
+                      ('resident_edge', b'edge \x05\x01'), ('carry_edges', b'edge \x01\xff'),
+                      ('carry_edges', b'edge \x01\x13'), ('resident_edge', b'edge \x03\x15'),
+                      ('resident_edge', b'edge \x01'), ('carry_edges', b'edge \x02\x01private')):
+        try:
+            BoundaryMismatch.unpack(mode, msg)
+        except BoundaryMismatch:
+            raise RuntimeError('credited malformed failure detail')
+        except m.E.SafetyError:
+            pass
+        else:
+            raise RuntimeError('accepted malformed failure detail')
+    print('BOUNDARY_REFUSALS_OK:', count, 'injected failures, no private fields or partial credit')
+
+
 def timing():
     import hy41_strata_bench as bench
     def reject(call):
@@ -248,4 +347,5 @@ if __name__ == '__main__':
         transaction(Path(folder))
     quality()
     packets()
+    edge_failures()
     timing()

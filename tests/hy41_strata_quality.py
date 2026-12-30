@@ -17,6 +17,7 @@ import traceback
 from hy41_strata_bench import TrialAPI, handoff, series, lookup_prompt
 from llama_balance_client import correct, tasks
 from nano95_live_client import need, png, SPEED
+from trial_results import BoundaryMismatch
 
 MODES = handoff.MODES
 
@@ -194,6 +195,9 @@ def private_client(fd, mode, chunk):
                 need(inventory(handoff.candidate.manifest(DEPENDENCIES)) == DEP_PIN, 'wrong private image dependency')
                 sys.path.insert(0, str(DEPENDENCIES))
             data = exercise(mode, guard, chunk=chunk)
+        except BoundaryMismatch as exc:
+            channel.sendall(exc.packet())
+            raise
         except Exception as exc:
             # No exception messages, filenames, prompt text, codes or replies cross this boundary.
             detail = [f.lineno for f in traceback.extract_tb(exc.__traceback__)[-6:]]
