@@ -46,8 +46,14 @@ def capacity(pre_spawn, *, qualification=False):
     rows=[tuple(int(s.strip()) for s in l.split(',')) for l in nvidia.splitlines()]
     with open('/proc/meminfo') as f:
         available=next(int(l.split()[1])//1024 for l in f if l.startswith('MemAvailable:'))
-    if qualification and (any(not 0 < temp < 79 for _, temp in rows) or (pre_spawn and available < 112*1024)):
-        raise E.SafetyError('Qwen4 .99 trial temperature or startup RAM guard refused')
+    if qualification:
+        if not pre_spawn:
+            from localllm.qwen4 import cuda99_telemetry
+            cuda99_telemetry.runtime(available, [mem for mem, _ in rows], [temp for _, temp in rows],
+                                     report=lambda message: print(message, flush=True))
+            return
+        if any(not 0 < temp < 79 for _, temp in rows) or available < 112*1024:
+            raise E.SafetyError('Qwen4 .99 trial temperature or startup RAM guard refused')
     if len(rows)!=4 or any(mem < (23700 if pre_spawn else 768) or temp>=80 for mem,temp in rows) or available < (96*1024 if pre_spawn else 12*1024):
         raise E.SafetyError('Qwen4 memory/temperature headroom guard refused; no hardware settings changed')
 

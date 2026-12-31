@@ -63,6 +63,8 @@ class Cuda99(unittest.TestCase):
                 self.assertEqual(grant['phase'], 'hive-commissioning')
                 self.assertEqual(grant['configurations'], {V.CASE: P.configuration(V.CASE, trial=True)})
                 self.assertIn('localllm/qwen4/qwen4_cuda99.py', grant['policy'])
+                self.assertIn('localllm/qwen4/cuda99_telemetry.py', grant['policy'])
+                self.assertNotIn('localllm/qwen4/cuda99_telemetry.py', reference['policy'])
                 self.assertNotEqual(V.claim_path(grant), V.claim_path(dict(grant, boot='other')))
                 with patch.object(P, 'authorize_activation', return_value=grant):
                     with self.assertRaises(P.SafetyError):

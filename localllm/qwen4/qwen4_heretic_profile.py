@@ -278,7 +278,7 @@ def commissioning_contract(case,deadline,*,boot_id):
     # Ordinary Hive owns this one bounded launch, but no unverified LAN service or data reuse.
     if case == C99.CASE:
         policies = (*POLICIES, 'localllm/qwen4/qwen4_cuda99.py', 'localllm/qwen4/qwen4_release_compare.py',
-                    'localllm/hive/switch_status.py')
+                    'localllm/qwen4/cuda99_telemetry.py', 'localllm/hive/switch_status.py')
         reference = checked_json(APPROVAL, 0)
         C99.require(reference.get('phase') == 'normal-hive' and reference.get('case') == C74.OVERLAP and
                     reference.get('manifest_sha256') == F.digest(MANIFEST) and
