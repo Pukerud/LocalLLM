@@ -1,6 +1,16 @@
 # Qwen4 Heretic Q8_0: 0.1.74 baseline, 0.1.99 not measured
 
-**Keep HostLLM [25] / Hive [13] on Strata 0.1.74.** Two interruptions occurred before the candidate could launch. There is no 0.1.99 GPU speed, answer-quality or reliability result. The signed candidate is staged separately, not serving or queued.
+**Keep HostLLM [25] / Hive [13] on Strata 0.1.74.** The [newly approved window](#31-december-fresh-window) ended during the reference benchmark, without stopping chat. There is no 0.1.99 GPU speed, answer-quality or reliability result. The signed candidate is staged separately, not serving or queued.
+
+## 31 December: fresh window
+
+At 00:40:14 UTC, fresh checks passed for the stock owner, idle API, four GPUs, admission, original approval, rollback files, signed release, trial bundle and offline CPU controls. The 0.1.74 benchmark started at 00:40:19 with a new request set. About 11 seconds later the [benchmark resource check](https://github.com/Pukerud/LocalLLM/blob/32c68dc79a07bbbc06f4622b6e0d8d5a42de2db7/localllm/hive/llama_supervisor.py#L93-L102) stopped the client. **No scored round was recorded.** Neither arm produced a timing or final result file. The five rounds below belong to the previous window only.
+
+The failed check required at least 24,576 MiB of available RAM, at least 4,096 MiB free on each GPU and a peak GPU temperature **below** 79 °C. The traceback identifies the combined check, not which limit failed. The worker journal had no matching readings and the monitor retained only 60 one-second samples. At 00:42:40 the worker had 27,564 MiB available RAM, at least 6,587 MiB free per GPU and a peak of 43 °C. These later readings cannot identify the trigger.
+
+No miner command, service signal, controller change, trial permission or candidate launch followed. At 00:50:34 the LAN UI and `/v1/status` returned HTTP 200, with 0.1.74 loaded, four slots and 1,048,576 configured positions. At 00:51:17 the same idle four-GPU owner, approval and detached `32c68dc` were verified, with active admission and empty Docker. No further generation test or retry was run.
+
+For any separately authorized comparison, record the **failing sample itself** before propagating the refusal. A local, offline diagnostic was checked with eight synthetic cases against the pinned guard. It was not deployed and cannot recover the lost sample. Keep all thresholds unchanged.
 
 ## What 0.1.74 measured
 

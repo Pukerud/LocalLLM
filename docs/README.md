@@ -29,7 +29,7 @@ The reference worker retired profiles 26 and 27. Dated reports describe the conf
 
 - **Qwen4 0.1.74:** [Four-GPU comparison](profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md) · [Benchmark and LAN verification](profiles/QWEN4_HERETIC_20261204_CUDA74_RETRY.md) · [MTP trial](profiles/QWEN4_HERETIC_20261204_CUDA74_MTP.md)
 - **Qwen4 0.1.89:** [Comparison with 0.1.74](profiles/QWEN4_HERETIC_20261221_CUDA89.md) · [First two settings](profiles/QWEN4_HERETIC_20261221_TUNING89.md) · [Five follow-up settings and return to 0.1.74](profiles/QWEN4_HERETIC_20261221_FINISH89.md)
-- **Qwen4 0.1.99:** [0.1.74 baseline and interrupted handoffs — no candidate GPU measurements](profiles/QWEN4_HERETIC_20261231_CUDA99.md)
+- **Qwen4 0.1.99:** [0.1.74 baseline and interrupted handoffs](profiles/QWEN4_HERETIC_20261231_CUDA99.md) · [Fresh reference stopped by resource guard — no candidate GPU measurements](profiles/QWEN4_HERETIC_20261231_CUDA99.md#31-december-fresh-window)
 - **QEngine 1.7.1:** [Qwen4 asset intake, benchmark audit and dashboard preview](profiles/QWEN4_QENGINE_20261205.md)
 - **NemoChonk:** [Checkpoint intake](profiles/NEMOCHONK_NANO95_HERETIC_20261218.md) · [Context, shared 1M and MTP3 comparison](profiles/NEMOCHONK_NANO95_CONTEXT_TUNING_20261218.md)
 - **Glimmer:** [Conversion, vision and Q4/Q8 comparison](profiles/MUSE_GLIMMER_15_20261219.md) · [Single-slot Q8_0 and DFlash-2 tuning](profiles/MUSE_GLIMMER_15_Q8_20261219.md)

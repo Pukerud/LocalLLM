@@ -92,5 +92,43 @@
     "loaded": true,
     "post_reload_generation_tested": false,
     "retry_scheduled": false
+  },
+  "fresh_window": {
+    "status": "reference_resource_hold",
+    "audit_passed_utc": "2026-12-31T00:40:14Z",
+    "reference_started_utc": "2026-12-31T00:40:19Z",
+    "reference_engine": "0.1.74",
+    "reference_scored_rounds_recorded": 0,
+    "reference_performance": null,
+    "prior_rounds_reused": false,
+    "guard": {
+      "min_available_ram_mib": 24576,
+      "min_free_vram_mib_per_gpu": 4096,
+      "exclusive_max_gpu_c": 79,
+      "failed_limits": null,
+      "failed_sample": null
+    },
+    "later_idle_sample": {
+      "utc": "2026-12-31T00:42:40Z",
+      "available_ram_mib": 27564,
+      "min_free_vram_mib": 6587,
+      "peak_gpu_c": 43
+    },
+    "miner_commands": 0,
+    "trial_permission_issued": false,
+    "candidate_gpu_launches": 0,
+    "candidate_scored_rounds": 0,
+    "paired_speedup_pct": null,
+    "lan_get_utc": "2026-12-31T00:50:34Z",
+    "ui_http_status": 200,
+    "model_status_http_status": 200,
+    "loaded_engine": "0.1.74",
+    "slots": 4,
+    "configured_positions": 1048576,
+    "ownership_verified_utc": "2026-12-31T00:51:17Z",
+    "same_stock_owner": true,
+    "original_approval_preserved": true,
+    "serving_checkout_unchanged": true,
+    "retry_scheduled": false
   }
 }
