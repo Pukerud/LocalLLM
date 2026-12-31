@@ -377,7 +377,7 @@ class Operations(unittest.TestCase):
         files.worker_guard.assert_not_called()
         self.assertTrue(all(a.path.exists() for a in self.model.assets))
 
-    def test_receipt_changes_after_preview_or_during_hash_abort_deletion(self):
+    def test_receipt_changes_after_preview_or_at_commit_abort_deletion(self):
         self.approved_model(28)
         records = lib.deletion_records(self.model)
         self.model.approvals[1].unlink()
@@ -467,17 +467,41 @@ class Operations(unittest.TestCase):
         self.assertEqual(self.asset.path.read_bytes(), b'other')
         self.assertFalse(self.support.path.exists())
 
-    def test_all_hashes_before_any_deletion(self):
+    def test_delete_checks_metadata_only_even_with_wrong_content_before_preview(self):
         self.model = replace(self.model, assets=(self.asset, replace(self.support, removable=True)))
         self.write(self.asset.path)
         self.write(self.support.path, b'x' * len(self.payload))
-        with self.assertRaises(SafetyError):
+        with patch.object(files.hashlib, 'sha256', side_effect=AssertionError('delete hashed data')), \
+                patch.object(files.os, 'fdopen', side_effect=AssertionError('delete opened a stream')), \
+                patch.object(files.os, 'read', side_effect=AssertionError('delete read data')):
             self.run_action('delete')
-        self.guard.ask.assert_not_called()
-        self.assertTrue(self.asset.path.exists())
-        self.assertTrue(self.support.path.exists())
+        self.guard.ask.assert_called_once_with(b'C', b'COMMIT\n')
+        self.assertNotIn('SHA-256', self.out.getvalue())
+        self.assertFalse(self.scan().present)
 
-    def test_changed_after_preview_or_after_hash_never_deleted(self):
+    def test_online_three_file_delete_skips_download_verification(self):
+        self.approved_model(28)
+        ui.menu.H.RUN.touch()
+        with patch.object(files, 'online_stamp', return_value=('run', 'selection', 'grant')), \
+                patch.object(files, 'prepare_download', side_effect=AssertionError), \
+                patch.object(files.hashlib, 'sha256', side_effect=AssertionError), \
+                patch.object(files, 'progress', side_effect=AssertionError):
+            self.choose('x', 'DELETE 28')
+        self.guard.ask.assert_called_once_with(b'C', b'COMMIT\n')
+        self.assertEqual(self.guard.live.call_count, 3)
+        self.assertEqual(len(self.scan().missing), 3)
+        files.response.assert_not_called()
+
+    def test_locked_last_file_prevents_any_deletion(self):
+        self.approved_model(28)
+        with self.model.assets[-1].path.open('rb') as last:
+            files.fcntl.flock(last, files.fcntl.LOCK_EX)
+            with self.assertRaises(BlockingIOError):
+                self.choose('x', 'DELETE 28')
+        self.assertTrue(all(a.path.exists() for a in self.model.assets))
+        self.guard.live.assert_not_called()
+
+    def test_changed_after_preview_or_at_commit_never_deleted(self):
         self.write(self.asset.path)
         original = self.scan()
         self.asset.path.unlink()

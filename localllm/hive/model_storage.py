@@ -149,41 +149,34 @@ def checked_stamp(fd):
     return lib.identity(info)
 
 
-def prepare(asset, original, download, guard):
-    path = asset.part if download else asset.path
+def prepare_download(asset, original, guard):
+    path = asset.part
     print('  ' + asset.path.name, flush=True)
-    with directory(path.parent, create=download) as parent:
-        flags = os.O_NOFOLLOW | os.O_NONBLOCK | (os.O_RDWR if download else os.O_RDONLY)
+    with directory(path.parent, create=True) as parent:
+        flags = os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDWR
         if original is None:
-            need(download, 'Missing deletion target.')
             flags |= os.O_CREAT | os.O_EXCL
         fd = os.open(path.name, flags, 0o600, dir_fd=parent)
-        with os.fdopen(fd, 'r+b' if download else 'rb', buffering=0) as stream:
+        with os.fdopen(fd, 'r+b', buffering=0) as stream:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             first = checked_stamp(fd)
             need(original is None or original == first, 'File changed since preview.')
-            if download:
-                need(stat.S_IMODE(first[-1]) == 0o600 and first[2] <= asset.length, 'Invalid partial file.')
-                if first[2] < asset.length:
-                    stream.seek(first[2])
-                    transfer(asset, stream, first[2], guard)
+            need(stat.S_IMODE(first[-1]) == 0o600 and first[2] <= asset.length, 'Invalid partial file.')
+            if first[2] < asset.length:
+                stream.seek(first[2])
+                transfer(asset, stream, first[2], guard)
             before = checked_stamp(fd)
             need(before[2] == asset.length, 'Wrong length.')
             stream.seek(0)
             digest = hashlib.sha256()
             started = time.monotonic()
-            if not download:
-                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_SEQUENTIAL)
             while block := stream.read(BLOCK):
                 guard.tick()
                 need(stream.tell() <= asset.length, 'Input grew during verification.')
                 digest.update(block)
-                if not download and stream.tell() % (64 << 20) == 0:
-                    # Don't displace the serving model's cache with hundreds of GiB of verified data.
-                    os.posix_fadvise(fd, stream.tell() - (64 << 20), 64 << 20, os.POSIX_FADV_DONTNEED)
                 progress('SHA-256 ', stream.tell(), asset.length, started)
             need(digest.hexdigest() == asset.sha256 and checked_stamp(fd) == before,
-                 f'SHA-256 or identity mismatch. Nothing published or removed; inspect {path}.')
+                 f'SHA-256 or identity mismatch. Nothing published; inspect {path}.')
             return before
 
 
@@ -204,7 +197,7 @@ def commit(checked, download, guard):
             fd = os.open(path.name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
             stack.callback(os.close, fd)
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            need(checked_stamp(fd) == stamp, 'File changed after verification.')
+            need(checked_stamp(fd) == stamp and stamp[2] == asset.length, 'File changed before commit.')
             if download:
                 need(lib.metadata(asset.path) is None, 'Final file appeared; no overwrite.')
             else:
@@ -278,11 +271,15 @@ def execute(item, action, selected, *, reviewed=None, online=None):
             if download:
                 need(all(a.source for a, _ in targets) and (lib.free_space() or 0) >= lib.FLOOR + item.remaining,
                      'No pinned source or insufficient disk space.')
-            checked = []
-            for i, (asset, original) in enumerate(targets, 1):
-                print(f'\n  File {i} of {len(targets)}', flush=True)
-                guard.tick(force=True)
-                checked.append((asset, prepare(asset, original, download, guard)))
+                checked = []
+                for i, (asset, original) in enumerate(targets, 1):
+                    print(f'\n  File {i} of {len(targets)}', flush=True)
+                    guard.tick(force=True)
+                    checked.append((asset, prepare_download(asset, original, guard)))
+            else:
+                # Delete by reviewed identity. commit locks and rechecks the entire
+                # set before the first rename; no weight contents need to be read.
+                checked = targets
             guard.ask(b'C', b'COMMIT\n')
             fresh = lib.scan(item.model)
             need(not fresh.invalid and fresh.present == item.present and fresh.setup == item.setup and
