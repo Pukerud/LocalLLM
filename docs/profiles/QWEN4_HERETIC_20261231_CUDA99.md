@@ -10,7 +10,23 @@ The failed check required at least 24,576 MiB of available RAM, at least 4,096 M
 
 No miner command, service signal, controller change, trial permission or candidate launch followed. At 00:50:34 the LAN UI and `/v1/status` returned HTTP 200, with 0.1.74 loaded, four slots and 1,048,576 configured positions. At 00:51:17 the same idle four-GPU owner, approval and detached `32c68dc` were verified, with active admission and empty Docker. No further generation test or retry was run.
 
-For any separately authorized comparison, record the **failing sample itself** before propagating the refusal. A local, offline diagnostic was checked with eight synthetic cases against the pinned guard. It was not deployed and cannot recover the lost sample. Keep all thresholds unchanged.
+A local, offline diagnostic was checked with eight synthetic cases against the pinned guard. It was not deployed and cannot recover the lost sample.
+
+## Benchmark correction
+
+At 00:56:45–00:56:48 UTC the LAN status and stock GPU owner both confirmed **0.1.74**, not 0.1.99. No service or worker files were changed. The operator requested a fix to the benchmark restrictions, not a deployment.
+
+The revised paired client uses the [Qwen4 sampler](https://github.com/Pukerud/LocalLLM/blob/2ab8b7ab0968aad9cb9e1409f8bb7dfa01063092/localllm/qwen4/cuda99_telemetry.py) on **both** measured arms instead of HY4.1 commissioning checks. The [isolated trial launcher](https://github.com/Pukerud/LocalLLM/blob/2ab8b7ab0968aad9cb9e1409f8bb7dfa01063092/localllm/qwen4/qwen4_heretic_strata_launcher.py#L44-L59) uses the same policy during inference. The sample that triggers a warning or refusal is logged with the affected metrics.
+
+| During measurement | Warning only | Existing service stop |
+|---|---:|---:|
+| Available RAM | 12,288–24,575 MiB | below 12,288 MiB |
+| Free VRAM on any card | 768–4,095 MiB | below 768 MiB |
+| GPU temperature | 79 °C | 80 °C or higher |
+
+Startup requirements, four-card telemetry validation, disk reserve, hardware fault, owner, client and rental checks remain separate. The historical result and shared HY4.1 policy are unchanged. No controller or grant from a previous window is reusable.
+
+Offline: 742 Python tests ran (six skipped, no failures) and eight shell suites passed. Synthetic client checks on both controllers continued through all three warnings together and stopped on the service limit or a simulated rental. No new GPU benchmark, qualification or promotion.
 
 ## What 0.1.74 measured
 
