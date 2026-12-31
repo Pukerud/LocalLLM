@@ -688,8 +688,14 @@ def qwen4_release_family(state):
     # drift from the family contract. This is not approval or a child allowance.
     if state.get('profile')!='qwen4-35b-a3b-heretic-q8':
         return False
-    from localllm.qwen4 import qwen4_cuda74, qwen4_cuda89
+    from localllm.qwen4 import qwen4_cuda74, qwen4_cuda89, cuda74_pair
     allowed=state['allowed_executables']
+    case=state.get('recipe')
+    if case in cuda74_pair.CASES:
+        from localllm.qwen4 import qwen4_heretic_profile as profile
+        return (state.get('runtime_version') == cuda74_pair.VERSION and state.get('source_commit') == cuda74_pair.SOURCE
+                and state.get('hive_commissioning') is True and state.get('port') == profile.BENCH_PORT
+                and allowed == [str(profile.PYTHON.resolve()),str(cuda74_pair.engine(case)),str(profile.VISION)])
     return len(allowed)==3 and any(
         state.get('runtime_version')==release.VERSION and state.get('source_commit')==release.SOURCE
         and state.get('recipe') in release.CASES and allowed[1]==str(release.ENGINE)

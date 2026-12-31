@@ -43,6 +43,19 @@ def coordinate():
         pending=True
     for s in (signal.SIGTERM,signal.SIGINT,signal.SIGHUP):signal.signal(s,signal_request)
     if not pending and not H.STOP.exists():
+        if case in P.Pair.CASES:
+            from localllm.qwen4.qwen4_release_compare import stock_screen
+            until=time.monotonic()+15
+            while not os.path.lexists(S.CUR_MINER) and time.monotonic()<until and not pending:
+                time.sleep(.15)
+            wrappers=S.inspect_owned_workload()
+            if (pending or not commissioning or P.authorize_activation()!=grant or not stock_screen(wrappers)
+                    or not S.belongs_to_wrapper(E.proc(os.getpid()),wrappers)):
+                raise E.SafetyError('Missing exact Qwen4 source-pair commissioning owner')
+            E.launch_gate(8080)
+            P.Pair.attempt(grant,signed,create=True)
+            if pending or os.path.lexists(H.STOP):
+                raise E.SafetyError('Source-pair launch cancelled; no second attempt')
         job=subprocess.Popen(base+['--start'],env=env)
     else:
         return 0

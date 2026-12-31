@@ -14,7 +14,9 @@ from localllm.qwen4 import qwen4_heretic_overlay as O
 
 from localllm.qwen4 import cuda74_frontend as FO, qwen4_cuda74 as C74, qwen4_cuda89 as C89
 
-RELEASE_CASES = (*C74.CASES, *C89.CASES)
+from localllm.qwen4 import cuda74_pair as Pair
+
+RELEASE_CASES = (*C74.CASES, *C89.CASES, *Pair.CASES)
 
 PROFILE = F.PROFILE
 HIVE_PROFILE = PROFILE
@@ -43,8 +45,10 @@ CUDA89_HOME = STATE_BASE/(PROFILE+'-v0189')
 CUDA89_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0189-qualification')
 ENGINE89_HOME = STATE_BASE/(PROFILE+'-v0189-engine')
 ENGINE89_TRIAL_HOME = STATE_BASE/(PROFILE+'-v0189-engine-qualification')
+PAIR_STATES = {case: STATE_BASE/(PROFILE+'-v0174-sm86-'+arm) for case, arm in Pair.ARMS.items()}
 ALL_STATES = (STATE_HOME, TRIAL_HOME, CUDA74_HOME, CUDA74_TRIAL_HOME, CUDA89_HOME, CUDA89_TRIAL_HOME,
-              ENGINE89_HOME, ENGINE89_TRIAL_HOME)
+              ENGINE89_HOME, ENGINE89_TRIAL_HOME, STATE_BASE/(PROFILE+'-v0199-qualification-20261230'),
+              *PAIR_STATES.values())
 APPROVAL = Path('/var/lib/localllm-strata/approvals/qwen4-heretic-q8.json')
 TRIAL_APPROVAL = APPROVAL.with_name('qwen4-heretic-q8-qualification-20261204.json')
 BENCH_PORT = 18080
@@ -90,12 +94,16 @@ for _name,(_slots,_groups,_cuts,_gpu) in QUICK_LAYOUTS.items():
 
 
 def case_recipe(case):
+    if case in Pair.CASES:
+        return case_recipe(C74.OVERLAP)
     if case in C89.CASES:
         return C89.recipe(case_recipe(C74.OVERLAP), case)
     return C74.recipe(CASES[C74.BASE],case) if case in C74.CASES else CASES[case]
 
 
 def case_runtime(case):
+    if case in Pair.CASES:
+        return Pair.VERSION, Pair.SOURCE, Pair.engine(case)
     if case in RELEASE_CASES:
         release = C89 if case in C89.CASES else C74
         return release.VERSION, release.SOURCE, release.ENGINE
@@ -103,6 +111,9 @@ def case_runtime(case):
 
 
 def case_state(case, isolated):
+    if case in Pair.CASES:
+        Pair.require(isolated is True, 'no normal state')
+        return PAIR_STATES[case]
     if case in C89.ENGINE_ONLY:
         return ENGINE89_TRIAL_HOME if isolated else ENGINE89_HOME
     if case == C89.OVERLAP:
@@ -133,6 +144,9 @@ def state_check(state):
 
 
 def configuration(case, *, trial=False):
+    if case in Pair.CASES:
+        Pair.require(trial is True, 'no LAN profile')
+        return Pair.configure(case, configuration(C74.OVERLAP,trial=True))
     if case in C89.CASES:
         return C89.configure(configuration(C74.OVERLAP,trial=trial),case)
     if case in C74.CASES:
@@ -240,6 +254,8 @@ def ready(*, full=False, manifest=None):
 
 
 def contract(case, *, trial=False, lease=None, boot_id=None):
+    if case in Pair.CASES:
+        raise SafetyError('No standalone or normal profile for this source-build comparison')
     if trial and case not in CASES:
         raise SafetyError('The CUDA12 release is only evaluated through ordinary Hive commissioning')
     cases = list(CASES) if trial else [case]
@@ -260,6 +276,8 @@ def contract(case, *, trial=False, lease=None, boot_id=None):
 
 def commissioning_contract(case,deadline,*,boot_id):
     # Ordinary Hive owns this one bounded launch, but no unverified LAN service or data reuse.
+    if case in Pair.CASES:
+        return Pair.commissioning(case,deadline,boot_id)
     c=contract(case)
     c.update(phase='hive-commissioning',boot=boot_id,deadline_monotonic=deadline,
              configurations={case:configuration(case,trial=True)})
@@ -268,12 +286,19 @@ def commissioning_contract(case,deadline,*,boot_id):
 
 def authorize_activation(*, trial=False, lease=None):
     path = TRIAL_APPROVAL if trial else APPROVAL
+    if os.path.lexists(Pair.PERMISSION):
+        Pair.require(not trial and not os.path.lexists(Pair.OTHER), 'conflicting trial')
+        path = Pair.PERMISSION
     try:
         for parent in path.parents:
             info = parent.lstat()
             if not stat.S_ISDIR(info.st_mode) or info.st_uid or info.st_mode&0o022:
                 raise SafetyError('Unsafe Qwen4 approval parent')
         grant = checked_json(path,0)
+        if path == Pair.PERMISSION:
+            return Pair.verify(grant)
+        if grant.get('case') in Pair.CASES:
+            raise SafetyError('Dedicated .74 source-build permission required')
         if (not trial and grant.get('case') not in (*CASES,*RELEASE_CASES)) or (trial and (not lease or grant.get('boot')!=boot())):
             raise SafetyError('Qwen4 approval scope differs')
         if not trial and grant.get('phase')=='hive-commissioning':
@@ -292,7 +317,12 @@ def authorize_activation(*, trial=False, lease=None):
 
 def case_ready(case, *, full=False):
     ready(full=full)
-    if case in C89.CASES:
+    if case in Pair.CASES:
+        C74.checked_payload(full=full)
+        FO.verify(SOURCE,C74.FRONTEND)
+        Pair.require(C89.fingerprint(C74.FRONTEND)==C89.RETAINED_CONTROL, 'retained Control changed')
+        Pair.checked_payload(full=full)
+    elif case in C89.CASES:
         C89.checked_payload(full=full)
         if case in C89.ENGINE_ONLY:
             FO.verify(SOURCE,C74.FRONTEND)
