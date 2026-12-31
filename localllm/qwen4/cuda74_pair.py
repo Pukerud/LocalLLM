@@ -13,7 +13,8 @@ from localllm.qwen4 import qwen4_cuda74 as stock
 
 VERSION, SOURCE = stock.VERSION, stock.SOURCE
 BUNDLE = '87311dd3375f5405abe5b1a028767b67528667f7fa5e35907ce416fef901c80f'
-ROOT = stock.ROOT.parent / ('qwen4-74-sm86-' + BUNDLE[:16])
+# Never change permissions on (or write through) the stock runtimes directory.
+ROOT = Path('/home/user/.local/share') / ('qwen4-74-sm86-' + BUNDLE[:16])
 REFERENCE, EXPERIMENT = CASES = ('quad-4-cuda74-reference', 'quad-4-cuda74-direct')
 ARMS = {REFERENCE: 'reference', EXPERIMENT: 'experiment'}
 ENGINES = {
@@ -65,6 +66,10 @@ def _check(path, mode, size=None, digest=None):
 
 
 def checked_payload(*, full=False):
+    for parent in ROOT.parents:
+        st = parent.lstat()
+        require(stat.S_ISDIR(st.st_mode) and st.st_uid in (0, 1000) and not st.st_mode & 0o022,
+                'unsafe package parent')
     _check(ROOT, stat.S_IFDIR | 0o700)
     require({p.name for p in ROOT.iterdir()} == set(NOTICES) | set(ARMS.values()) | {'pair.json'}, 'inventory')
     manifest = ROOT/'pair.json'

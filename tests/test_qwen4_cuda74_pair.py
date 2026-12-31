@@ -160,6 +160,17 @@ class Authorization(unittest.TestCase):
 class Payload(unittest.TestCase):
     def test_closed_inventory(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(M,'ROOT',Path(tmp)):
+            if any(p.lstat().st_mode & 0o022 for p in M.ROOT.parents):
+                with self.assertRaisesRegex(E.SafetyError, 'unsafe package parent'):
+                    M.checked_payload(full=True)
+            original = Path.lstat
+            def parent_stat(path):
+                if path in M.ROOT.parents:
+                    return SimpleNamespace(st_uid=0, st_mode=stat.S_IFDIR | 0o755)
+                return original(path)
+            fixture = patch.object(Path,'lstat',parent_stat)
+            fixture.start()
+            self.addCleanup(fixture.stop)
             # A changed/symlinked payload must be refused before any native invocation.
             with patch.object(M.subprocess,'run',side_effect=AssertionError('never run fixture bytes')):
                 with self.assertRaises(E.SafetyError):M.checked_payload(full=True)
