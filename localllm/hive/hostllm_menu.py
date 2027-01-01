@@ -494,7 +494,7 @@ def details():
         assistant = f'DFlash-2 Q4_K, {sampling}, up to {drafts} proposals' if drafts else 'off'
         print(f'       Target: {quant}; assistant: {assistant}.')
     print('  [29] Ajax 9B Q8_0 + LoRA / F16 vision / one GPU, 262144 positions, one slot.')
-    print('       Odysseus Agent (login) :7011, private CPU tool + thinking routers, API :8080.')
+    print('       Odysseus Agent (login) :7011, tool + thinking routers share GPU 0, API :8080.')
     print(f'  [28] Hy4.1-Flash GSQ-RCO + GCSA: {Hy41.SLOTS} x {Hy41.CTX} native, {Hy41.KV_TYPE.upper()} KV, Q8 CPU vision.')
     print(f'       220B {Hy41.A.QUANT} + BF16 Engram / GPU experts')
     print('       ' + ('Strata: separate boot-bound approval required.' if hy41_strata() else

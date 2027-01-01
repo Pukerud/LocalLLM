@@ -16,7 +16,7 @@ Use [HostLLM](../README.md#profiles) to switch Hive profiles or [manage model fi
 | 27 | 15 | Muse Glimmer 1.5 30B Uncensored | [Two fixed 1M slots and Q8_0 performance](profiles/MUSE_GLIMMER_15_DUAL_20261219.md) |
 | 28 | 16 | Hy4.1-Flash 220B GSQ-RCO + GCSA | [Hive recovery and LAN client](profiles/HY41_STRATA_RECOVERY_20261230.md) · [Tuned restoration](profiles/HY41_STRATA_COMMISSION_20261230.md#tuned-restoration) |
 
-**Candidate, not live:** [Ajax 9B + Odysseus Agent, HostLLM 29 / Hive 17](profiles/AJAX_ODYSSEUS_20270101.md). [All 19 model files verified](profiles/AJAX_ODYSSEUS_20270101.md#guarded-ajax-download); the runtime and Hive deployment are still pending. The worker remains on [25].
+**Candidate, not live:** [Ajax 9B + Odysseus Agent, HostLLM 29 / Hive 17](profiles/AJAX_ODYSSEUS_20270101.md). [All 19 model files verified](profiles/AJAX_ODYSSEUS_20270101.md#guarded-ajax-download) and [CUDA runtime staged](profiles/AJAX_ODYSSEUS_20270101.md#gpu-routing-and-runtime-staging). Ajax and Jeff must share GPU 0. No Hive deployment or fit test yet; the worker remains on [25].
 
 The reference worker retired profiles 26 and 27. Dated reports describe the configuration at the time of measurement, not current availability or permission to start a model.
 

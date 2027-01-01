@@ -86,6 +86,12 @@ def get(endpoint, path):
         connection.close()
 
 
+def ajax_router_ready(reply):
+    return (reply.get('status') == 'ready' and reply.get('checkpoint') == str(Ajax.DATA / 'base') and
+            'merged_adapter' in reply and reply['merged_adapter'] is None and
+            isinstance(reply.get('adapters'), dict) and set(reply['adapters']) == {'ajax-router', 'ajax-think-router'})
+
+
 def ready(want):
     if want.version:
         status = get(want.endpoint, '/v1/status')
@@ -115,9 +121,8 @@ def ready(want):
         if not agent or not router:
             return False
         if not (agent.get('configured') is True and agent.get('authenticated') is False and
-                agent.get('signup_enabled') is False and router.get('status') == 'ready' and
-                set(router.get('adapters', {})) == {'ajax-router', 'ajax-think-router'}):
-            raise E.SafetyError('Odysseus login or Ajax Router unavailable')
+                agent.get('signup_enabled') is False and ajax_router_ready(router)):
+            raise E.SafetyError('Odysseus login or shared Ajax Router unavailable')
     return True
 
 

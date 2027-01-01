@@ -31,16 +31,29 @@ def capacity(startup=False, *, returning=False):
          (not startup or readings['ram_mib'] >= minimum) and
          shutil.disk_usage(A.ROOT).free > (130 if startup else 128) << 30,
          'Ajax resource inventory refused')
+    return readings
 
 
-def gpu(model, loaded):
+def router_capacity(readings):
+    # Before starting a second CUDA context: ~1.67 GiB of Jeff files, driver/workspace
+    # allowance and the existing 768 MiB service floor. Not proof of fit under load.
+    need(readings['vram_free_mib'][0] >= 3072, 'Insufficient GPU 0 headroom for Jeff; no CPU fallback')
+
+
+def gpu(children, *, loading=None):
+    """Only the current direct child may still be waiting for its CUDA context."""
+    minima = {'model': 8192, 'router': 1536}
+    expected = {str(children[r]['pid']): r for r in minima if r in children}
+    need(len(expected) == len(children.keys() & minima.keys()) and
+         ('router' not in children or 'model' in children) and
+         (loading is None or loading in children), 'Invalid Ajax GPU child identities')
     text = E.command_output(['nvidia-smi', '--query-compute-apps=gpu_uuid,pid,used_gpu_memory', '--format=csv,noheader,nounits'])
-    jobs = list(csv.reader(text.splitlines(), skipinitialspace=True))
-    if not jobs and not loaded:
-        return
-    need(len(jobs) == 1 and len(jobs[0]) == 3 and jobs[0][0] == GPUS[0] and
-         jobs[0][1] == str(model['pid']) and int(jobs[0][2]) >= (8192 if loaded else 0),
-         'Expected only the Ajax model on GPU 0')
+    for row in csv.reader(text.splitlines(), skipinitialspace=True):
+        need(len(row) == 3 and row[0] == GPUS[0] and row[1] in expected and row[2].isascii() and row[2].isdigit(),
+             'Unexpected GPU process, device or memory reading')
+        role = expected.pop(row[1])
+        need(role == loading or int(row[2]) >= minima[role], 'Ajax GPU allocation missing: ' + role)
+    need(not set(expected.values()) - {loading}, 'Ajax CUDA owner absent; no CPU fallback')
 
 
 def owner():
@@ -78,7 +91,7 @@ def checks(run, children):
     for endpoint in (A.LAN, A.UI):
         L.listener(children['gateway'], endpoint)
     need(W.ready(W.target(A.PROFILE)), 'Ajax API or authenticated agent not ready')
-    gpu(children['model'], True)
+    gpu(children)
     stats = local(run / 'broker/status', '/')
     need(all(type(stats.get(k)) is int and stats[k] >= 0 for k in
              ('active', 'agent_requests', 'ajax-router', 'ajax-think-router', 'last_work_ns')), 'Agent activity unavailable')
@@ -169,10 +182,8 @@ def wait_for(role, run, job):
             return False
         L.listener(job.live(), endpoint)
         if role == 'router':
-            need(reply.get('status') == 'ready' and set(reply['adapters']) == {'ajax-router', 'ajax-think-router'},
-                 'Jeff did not load both adapters')
+            need(W.ajax_router_ready(reply), 'Jeff did not load both adapters on the shared base')
         else:
-            gpu(job.live(), True)
             need(W.ready(W.Target('private', A.PROFILE, 1, A.CTX, endpoint=A.BACKEND)), 'Private Ajax not ready')
             props = W.get(endpoint, '/props')
             meta = W.get(endpoint, '/v1/models')['data'][0]['meta']
@@ -195,9 +206,10 @@ def start_role(role, run, jobs, gate, cleanup):
     jobs[role] = job
     until = time.monotonic() + 180
     while not wait_for(role, run, job):
-        gate()
+        gate(loading=role)
         need(time.monotonic() < until, 'Ajax component load deadline')
         time.sleep(1)
+    gate()  # Health alone cannot establish CUDA residency. Check before exposing the next role.
     print('[Ajax] ' + role + ' ready', flush=True)
 
 
@@ -243,21 +255,20 @@ def supervise():
                 folder.mkdir(mode=0o700)
                 os.chown(folder, 1000, 1000)
 
-            def gate():
+            def gate(*, loading=None):
                 need(not cancelled() and proof == owner() and (permission(), P.stamps()) == assets,
                      'Hive run or inputs changed')
-                capacity()
-                for job in jobs.values():
-                    job.live()
-                if jobs:
-                    gpu(jobs['model'].live(), len(jobs) > 1)
+                readings = capacity()
+                gpu({r: j.live() for r, j in jobs.items()}, loading=loading)
+                if loading is None and jobs.keys() == {'model'}:
+                    router_capacity(readings)
 
             for role in P.ROLES:
                 start_role(role, run, jobs, gate, cleanup)
             gate()
             checks(run, {r: j.live() for r, j in jobs.items()})
             receipt = create(RECORD, {'proof': proof[0], 'name': run.name, 'roles': {r: j.state for r, j in jobs.items()}})
-        print('[Ajax] Odysseus ready / authenticated / one GPU / 262144 positions', flush=True)
+        print('[Ajax] Odysseus ready / authenticated / model + Jeff on GPU 0 / 262144 positions', flush=True)
         try:
             while not cancelled():
                 gate()

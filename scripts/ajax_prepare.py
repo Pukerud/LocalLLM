@@ -21,10 +21,27 @@ from localllm.models.glimmer import profile as G
 UV = 'https://files.pythonhosted.org/packages/82/2e/71128f4d8235d7d82560f0c9ab305f26880a2122e4402f464dff7aae14f1/uv-0.14.0-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl'
 BWRAP = 'https://archive.ubuntu.com/ubuntu/pool/main/b/bubblewrap/bubblewrap_0.6.1-1ubuntu0.3_amd64.deb'
 LOCKS = {'app': '348cc900a89afc67c3fa11894cd732608bccff5cd3ffd3d61383ebd23a13de10',
-         'router': '8ac9e911c4e7828cc387ff9abfa93e3a2559e4c7f011be67e7268c5429d48901'}
+         'router': P.ROUTER_LOCK}
 RT = P.RT
 BROWSER = 'b7a28c3a43a7008dd02585e2e60c391c08983f7a099149caed63c9f13f57b752'
 CHROME_TREE = 'e0c22ef65335c0251dabab292bbd743cee16223b6f9d822acc8fdf4bd5592310'
+
+
+# Import only. No availability query, CUDA context, checkpoint or server during preparation.
+ROUTER_PROBE = '''
+from pathlib import Path
+import os, sys
+rt = Path(sys.argv[1])
+assert os.environ['CUDA_VISIBLE_DEVICES'] == '' and os.environ['NVIDIA_VISIBLE_DEVICES'] == 'void'
+assert sys.version_info[:3] == (3, 12, 12) and Path(sys.prefix) == rt / 'router'
+sys.path.insert(0, str(rt / 'jeff/src'))
+import jeff.server, jeff.models, jeff.lora, peft, torch, torchvision, transformers
+assert Path(jeff.server.__file__).resolve().is_relative_to(rt / 'jeff/src')
+assert all(Path(m.__file__).resolve().is_relative_to(rt / 'router') for m in (torch, torchvision, transformers, peft))
+assert torch.__version__ == '2.14.0+cu130' and torchvision.__version__ == '0.29.0+cu130'
+assert torch.version.cuda == '13.0' and 'sm_86' in torch._C._cuda_getArchFlags().split()
+assert not torch.cuda.is_initialized() and jeff.server.service.model is None
+'''
 
 
 def check_browser(folder):
@@ -96,13 +113,12 @@ def build():
     for name in LOCKS:
         run(uv, 'venv', '--python', interpreter, RT / name)
         py = RT / name / 'bin/python'
-        extra = ['--torch-backend', 'cpu'] if name == 'router' else []
+        extra = ['--torch-backend', 'cu130'] if name == 'router' else []
         run(uv, 'pip', 'sync', '--require-hashes', '--only-binary', ':all:', '--python', py, *extra,
             P.MENU / 'scripts/ajax' / (name + '.lock'))
         run(uv, 'pip', 'check', '--python', py)
         print(name + ' dependencies verified', flush=True)
-    run(RT / 'router/bin/python', '-IB', '-c',
-        'import sys;sys.path.insert(0,sys.argv[1]);import jeff.server,torch;assert torch.version.cuda is None', RT / 'jeff/src')
+    run(RT / 'router/bin/python', '-IB', '-c', ROUTER_PROBE, RT)
     run(RT / 'app/bin/python', '-IB', RT / 'odysseus/scripts/install_agent_browser.py', tmp / 'browser')
     shutil.copy2(tmp / 'browser/0.35.0/agent-browser-linux-x64', RT / 'agent-browser')
     need(F.digest(RT / 'agent-browser') == BROWSER, 'Agent browser changed')
@@ -118,7 +134,7 @@ def build():
                 shutil.copy2(f, copy)
                 copy.replace(f)
             f.chmod(0o755 if f.is_dir() or st.st_mode & 0o111 else 0o644)
-    print(json.dumps({'tree': P.tree(RT, owner=1000), 'odysseus': P.ODY, 'jeff': P.JEFF, 'cuda': P.CUDA}), flush=True)
+    print(json.dumps(P.runtime_seal(P.tree(RT, owner=1000))), flush=True)
 
 
 if __name__ == '__main__':

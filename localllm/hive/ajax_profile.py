@@ -11,12 +11,13 @@ from localllm.hive import ajax_assets as A, install_ple_q8_profiles as hive, lla
 from localllm.hive.llama_files import need
 from localllm.strata.strata_v0213_activation import GPUS
 
-MENU = Path('/opt/hostllm-ajax1')
+MENU = Path('/opt/hostllm-ajax2')
 RT = A.ROOT / 'runtime'
 SEAL = A.ROOT / 'runtime.json'
 WORK = A.ROOT / 'work'
 ENGINE = RT / 'cuda' / 'llama-server'
-CASE = 'q8-f16-256k-agent-v1'
+CASE = 'q8-f16-256k-agent-cuda-router-v2'
+ROUTER_LOCK = '4487ce7f87c74293a370338d96ba4a35f6765d011334449a1c8ee474a6442fea'
 RECIPE_KEY = 'case'
 PROFILE = A.PROFILE
 BUNDLE = MENU / 'hive-llm-miner/profiles' / PROFILE
@@ -94,7 +95,7 @@ class Service:
         if self.role == 'router':
             return [str(RT / 'router/bin/python'), '-IB', '-m', 'uvicorn', 'jeff.server:app',
                     '--app-dir', str(RT / 'jeff/src'), '--host', A.ROUTER[0], '--port', str(A.ROUTER[1]),
-                    '--no-access-log', '--no-proxy-headers']
+                    '--workers', '1', '--lifespan', 'on', '--no-access-log', '--no-proxy-headers']
         if self.role == 'agent':
             return agent_args(self.run)
         return [str(RT / 'app/bin/python'), '-IB', str(MENU / 'scripts/ajax_gateway.py'), str(self.run)]
@@ -102,12 +103,15 @@ class Service:
     def environment(self, *, token):
         env = {'HOME': '/nonexistent', 'PATH': '/usr/bin:/bin', 'LANG': 'C.UTF-8', 'CUDA_VISIBLE_DEVICES': '',
                'NVIDIA_VISIBLE_DEVICES': 'void', 'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1', self.TOKEN_KEY: token}
+        if self.role in ('model', 'router'):
+            env.update(CUDA_VISIBLE_DEVICES=GPUS[0], NVIDIA_VISIBLE_DEVICES=GPUS[0], CUDA_DEVICE_ORDER='PCI_BUS_ID')
         if self.role == 'model':
-            env.update(CUDA_VISIBLE_DEVICES=GPUS[0], NVIDIA_VISIBLE_DEVICES=GPUS[0], CUDA_DEVICE_ORDER='PCI_BUS_ID',
-                       LD_LIBRARY_PATH=f'{RT}/cuda:/usr/local/cuda-12.9/lib64')
+            env['LD_LIBRARY_PATH'] = f'{RT}/cuda:/usr/local/cuda-12.9/lib64'
         elif self.role == 'router':
-            env.update(JEFF_CHECKPOINT=str(A.DATA / 'base'), JEFF_ADAPTERS=str(A.DATA / 'router'), JEFF_DEVICE='cpu',
-                       JEFF_QUEUE_MS='3000', OMP_NUM_THREADS='6', MKL_NUM_THREADS='6', TOKENIZERS_PARALLELISM='false')
+            # Jeff raises on unavailable explicit CUDA. Use the wheel's own libraries, not llama.cpp's.
+            env.update(JEFF_CHECKPOINT=str(A.DATA / 'base'), JEFF_ADAPTERS=str(A.DATA / 'router'), JEFF_DEVICE='cuda',
+                       JEFF_BACKEND='pytorch', JEFF_ADAPTER_MODE='shared', JEFF_LORA_PRECISION='model',
+                       JEFF_QUEUE_MS='3000', TOKENIZERS_PARALLELISM='false')
         return env
 
 
@@ -135,7 +139,9 @@ def contract():
              *(BUNDLE / n for n in hive.FILES), SEAL]
     for p in files:
         F.checked_file(p, 0)
-    return {'schema': 1, 'profile': PROFILE, 'phase': 'normal-hive', 'case': CASE, 'argv': model_args(),
+    need(F.digest(MENU / 'scripts/ajax/router.lock') == ROUTER_LOCK, 'Unexpected GPU router dependencies')
+    return {'schema': 2, 'profile': PROFILE, 'phase': 'normal-hive', 'case': CASE, 'argv': model_args(),
+            'router': {'gpu': GPUS[0], 'device': 'cuda', 'base': A.JEFF, 'lock': ROUTER_LOCK},
             'gpu': GPUS[0], 'odysseus': ODY, 'jeff': JEFF, 'cuda': CUDA, 'browser': CHROME,
             'assets': {n: list(t) for n, t in A.PINS.items()},
             'policy': {str(p): F.digest(p) for p in files}}
@@ -171,12 +177,16 @@ def stamps():
     return result
 
 
+def runtime_seal(digest):
+    return {'tree': digest, 'cuda': CUDA, 'odysseus': ODY, 'jeff': JEFF, 'router_lock': ROUTER_LOCK}
+
+
 def verify_bytes():
     need(os.getuid() == os.geteuid() == 1000 and os.environ.get('CUDA_VISIBLE_DEVICES') == '' and
          os.environ.get('NVIDIA_VISIBLE_DEVICES') == 'void', 'Need GPU-hidden model owner')
     before = stamps()
     need(all(F.digest(A.DATA / n) == h for n, (_, h) in A.PINS.items()) and stamps() == before, 'Ajax asset changed')
-    need(F.checked_json(SEAL) == {'tree': tree(RT), 'cuda': CUDA, 'odysseus': ODY, 'jeff': JEFF}, 'Runtime seal mismatch')
+    need(F.checked_json(SEAL) == runtime_seal(tree(RT)), 'Runtime seal mismatch')
 
 
 def preflight(*, permission=authorize_activation):

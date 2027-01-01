@@ -12,7 +12,7 @@ PORTS=(8080 18080)
 ajax=ajax-9b-q8-odysseus
 ajax_control() {
     /usr/bin/env -i HOME=/home/user PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/python3.10 -ISB \
-        -X pycache_prefix=/dev/null /opt/hostllm-ajax1/scripts/ajax.py "$@"
+        -X pycache_prefix=/dev/null /opt/hostllm-ajax2/scripts/ajax.py "$@"
 }
 PROFILES=(swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0166 qwen4-35b-a3b-heretic-q8 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored hy4.1-flash-gsq-rco-q3_k_s-gcsa)
 say() { printf '[llm-hosting-profile] %s\n' "$*"; }

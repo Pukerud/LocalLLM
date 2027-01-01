@@ -11,7 +11,7 @@ from unittest.mock import patch
 from localllm.core.engine_safety import SafetyError
 from localllm.hive import ajax_assets as A, ajax_profile as P, ajax_supervisor as V, switch_status as W
 from localllm.hive import hostllm_menu as UI, model_library as lib
-from scripts import ajax as admin, ajax_gateway as net, model_storage
+from scripts import ajax as admin, ajax_gateway as net, ajax_prepare as prep, model_storage
 
 
 class Ajax(unittest.TestCase):
@@ -46,13 +46,37 @@ class Ajax(unittest.TestCase):
             for role in P.ROLES:
                 service = P.Service(role, Path('/run/synthetic'))
                 env = service.environment(token='test')
-                self.assertEqual(env['CUDA_VISIBLE_DEVICES'], P.GPUS[0] if role == 'model' else '')
+                visible = role in ('model', 'router')
+                self.assertEqual(env['CUDA_VISIBLE_DEVICES'], P.GPUS[0] if visible else '')
+                self.assertEqual(env['NVIDIA_VISIBLE_DEVICES'], P.GPUS[0] if visible else 'void')
+                self.assertEqual('LD_LIBRARY_PATH' in env, role == 'model')
+                if role == 'router':
+                    self.assertEqual(env['JEFF_DEVICE'], 'cuda')
+                    self.assertEqual(env['JEFF_BACKEND'], 'pytorch')
+                    self.assertEqual(env['JEFF_ADAPTER_MODE'], 'shared')
+                    self.assertEqual(env['JEFF_CHECKPOINT'], str(A.DATA / 'base'))
+                    self.assertEqual(env['JEFF_ADAPTERS'], str(A.DATA / 'router'))
+                    launch = service.argv(P.CASE, service.LAN)
+                    self.assertEqual(launch[launch.index('--workers') + 1], '1')
+                    self.assertEqual(launch[launch.index('--lifespan') + 1], 'on')
+                else:
+                    self.assertNotIn('JEFF_DEVICE', env)
                 self.assertNotIn('STRATA_API_KEY', env)
                 self.assertFalse(any('PASSWORD' in k for k in env))
                 with self.assertRaises(SafetyError):
                     service.argv('other', service.LAN)
             with self.assertRaises(SafetyError):
                 P.Service('extra', Path('/run/synthetic'))
+
+    def test_router_lock_and_seal(self):
+        lock = Path(prep.__file__).parent / 'ajax/router.lock'
+        self.assertEqual(P.F.digest(lock), prep.LOCKS['router'])
+        self.assertEqual(P.runtime_seal('synthetic')['router_lock'], P.F.digest(lock))
+        for package in ('torch==2.14.0+cu130', 'torchvision==0.29.0+cu130', 'nvidia-cuda-runtime==13.0.96'):
+            self.assertIn(package, lock.read_text())
+        self.assertNotIn('+cpu', lock.read_text())
+        self.assertNotEqual(P.CASE, 'q8-f16-256k-agent-v1')
+        self.assertEqual(P.MENU, Path('/opt/hostllm-ajax2'))
 
     def test_sandbox(self):
         argv = P.agent_args(Path('/run/synthetic'))
@@ -85,7 +109,8 @@ class Ajax(unittest.TestCase):
         responses = {(A.LAN, '/health'): {'status': 'ok'}, (A.LAN, '/v1/models'): {'data': [{'id': A.PROFILE,
                      'meta': {'n_ctx_train': A.CTX}}]}, (A.LAN, '/props'): {'total_slots': 1,
                      'default_generation_settings': {'n_ctx': A.CTX}, 'modalities': {'vision': True}},
-                     (A.ROUTER, '/health'): {'status': 'ready', 'adapters': dict.fromkeys(net.ROUTERS)},
+                     (A.ROUTER, '/health'): {'status': 'ready', 'adapters': dict.fromkeys(net.ROUTERS),
+                                              'checkpoint': str(A.DATA / 'base'), 'merged_adapter': None},
                      (A.UI, '/api/auth/status'): {'configured': True, 'authenticated': False, 'signup_enabled': False}}
         with patch.object(W, 'get', side_effect=lambda endpoint, path: data[endpoint, path]):
             data = copy.deepcopy(responses)
@@ -93,6 +118,9 @@ class Ajax(unittest.TestCase):
             for addr, path, field, value in ((A.UI, '/api/auth/status', 'configured', False),
                                              (A.UI, '/api/auth/status', 'authenticated', True),
                                              (A.ROUTER, '/health', 'adapters', {'ajax-router': 1}),
+                                             (A.ROUTER, '/health', 'checkpoint', 'latest'),
+                                             (A.ROUTER, '/health', 'merged_adapter', 'ajax-router'),
+                                             (A.ROUTER, '/health', 'adapters', list(net.ROUTERS)),
                                              (A.LAN, '/props', 'total_slots', 2),
                                              (A.LAN, '/props', 'default_generation_settings', {'n_ctx': 65536})):
                 data = copy.deepcopy(responses)
@@ -125,14 +153,76 @@ class Ajax(unittest.TestCase):
                 admin.transaction(None, 'switch', admin.QWEN, A.PROFILE)
             cli.assert_not_called()
 
-    def test_no_ownership_change_or_extra_gpu(self):
-        row = f'{P.GPUS[0]}, 123, 15000'
-        with patch.object(V.E, 'command_output', return_value=row) as read:
-            V.gpu({'pid': 123}, True)
-            for wrong in ('', row.replace('123,', '321,'), row + '\n' + row, row.replace(P.GPUS[0], P.GPUS[1])):
+    def test_gpu_owners_and_memory_on_one_card(self):
+        children = {'model': {'pid': 123}, 'router': {'pid': 234}, 'agent': {'pid': 345}, 'gateway': {'pid': 456}}
+        model, router = f'{P.GPUS[0]}, 123, 18600', f'{P.GPUS[0]}, 234, 1900'
+        both = router + '\n' + model
+        with patch.object(V.E, 'command_output', return_value=both) as read:
+            V.gpu(children)
+            V.gpu(children, loading='gateway')
+            with self.assertRaises(SafetyError):
+                V.gpu({**children, 'router': children['model']})
+            for wrong in ('', model, router, both.replace('234,', '345,'), both.replace('234,', '456,'),
+                          both + '\n' + model, both + '\n' + router, both.replace('1900', '1535'),
+                          both.replace('18600', '8191'), both.replace('1900', '[N/A]'), both + ', unknown',
+                          both.replace(P.GPUS[0], P.GPUS[1], 1), both + '\n' + router.replace('234,', '444,')):
                 read.return_value = wrong
+                with self.subTest(reading=wrong), self.assertRaises(SafetyError):
+                    V.gpu(children)
+
+    def test_gpu_loading_only_relaxes_the_new_owner(self):
+        first = {'model': {'pid': 123}}
+        second = {**first, 'router': {'pid': 234}}
+        with patch.object(V.E, 'command_output', return_value='') as read:
+            V.gpu({})
+            V.gpu(first, loading='model')
+            with self.assertRaises(SafetyError):
+                V.gpu(second, loading='router')
+            read.return_value = f'{P.GPUS[0]}, 123, 8192'
+            V.gpu(first)
+            V.gpu(second, loading='router')
+            with self.assertRaises(SafetyError):
+                V.gpu(second)
+            read.return_value += f'\n{P.GPUS[0]}, 234, 12'
+            V.gpu(second, loading='router')
+            for group in ({}, first, second):
                 with self.assertRaises(SafetyError):
-                    V.gpu({'pid': 123}, True)
+                    V.gpu(group)
+            read.return_value = read.return_value.replace('8192', '0')
+            with self.assertRaises(SafetyError):
+                V.gpu(second, loading='router')
+
+    def test_router_requires_free_memory_on_gpu_zero(self):
+        V.router_capacity({'vram_free_mib': [3072, 24000, 24000, 24000]})
+        with self.assertRaisesRegex(SafetyError, 'headroom'):
+            V.router_capacity({'vram_free_mib': [3071, 24000, 24000, 24000]})
+
+    def test_healthy_router_without_cuda_never_completes_startup(self):
+        events = []
+        children = {'model': {'pid': 123}}
+
+        class Router:
+            def __init__(self, *args):
+                pass
+
+            def start(self, log):
+                children['router'] = {'pid': 234}
+
+            def stop(self):
+                events.append('stopped')
+
+        def guard(*, loading=None):
+            events.append(loading)
+            V.gpu(children, loading=loading)
+
+        with TemporaryDirectory() as d, patch.object(V.L, 'Owned', Router), patch.object(V.time, 'sleep'), \
+                patch.object(V, 'wait_for', side_effect=[False, True]), patch.object(Path, 'resolve', lambda self, **kw: self), \
+                patch.object(V.E, 'command_output', return_value=f'{P.GPUS[0]}, 123, 18600'), \
+                self.assertRaisesRegex(SafetyError, 'CUDA owner absent'), ExitStack() as stack:
+            V.start_role('router', Path(d), {}, guard, stack)
+        self.assertEqual(events, [None, 'router', None, 'stopped'])
+
+    def test_no_ownership_change(self):
         with patch.object(admin, 'live', return_value=('new',)), patch.object(admin.stock, 'stock') as cli:
             with self.assertRaises(SafetyError):
                 admin.quiet_stop(None, admin.QWEN, ('original', (), {}), ())

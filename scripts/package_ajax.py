@@ -9,9 +9,9 @@ import sys
 REPO = Path(__file__).resolve().parents[1]
 STOCK = '/home/user/LocalLLM'
 OLD = '/opt/hostllm-ae7df89'
-SIDE = '/opt/hostllm-ajax1'
+SIDE = '/opt/hostllm-ajax2'
 DISPATCH = '8297db1d1b6b63c2e7bbe4e85e3998ebbe1b31484c1a5fb22e875c6e20ac60c9'
-CANDIDATE = '669ef083cf595cdc66f8790096c7e02006e3458b353380fc6f2b538ed04049ff'
+CANDIDATE = 'a39970304327bfb87a21a5a91ac162221e2c9ee2f4af076e24f074475d2ff053'
 PROFILE = 'ajax-9b-q8-odysseus'
 FILES = (
     'HostLLM.sh', 'localllm/__init__.py', 'hive-llm-miner/profile-menu.sh',
@@ -47,7 +47,7 @@ export PYTHONDONTWRITEBYTECODE=1''')
     for script in ('model_storage', 'hy41_to_qwen4'):
         shell = shell.replace(f'"$SCRIPT_DIR/scripts/{script}.py"', f'"$MENU_DIR/scripts/{script}.py"')
     shell = shell[:shell.index('check_update() {')] + '''check_update() {
-    echo 'Pinned operator menu ajax1. Do not update the serving checkout.'
+    echo 'Pinned operator menu ajax2. Do not update the serving checkout.'
 }
 
 ''' + shell[shell.index('stop_owned_engines() {'):]

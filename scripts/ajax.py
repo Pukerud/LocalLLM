@@ -9,7 +9,7 @@ import time
 
 if __name__ == '__main__':
     if not (sys.flags.isolated and sys.flags.no_site and sys.dont_write_bytecode and
-            sys.pycache_prefix == '/dev/null' and Path(__file__).resolve() == Path('/opt/hostllm-ajax1/scripts/ajax.py')):
+            sys.pycache_prefix == '/dev/null' and Path(__file__).resolve() == Path('/opt/hostllm-ajax2/scripts/ajax.py')):
         sys.exit('Use the installed isolated Ajax entrypoint.')
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
