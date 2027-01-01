@@ -11,7 +11,7 @@ Use [HostLLM](../README.md#profiles) to switch Hive profiles or [manage model fi
 | 12 | 1 | Swift 1.5 Uncensored | [Two-slot Q8 profile](profiles/SWIFT15U_2SLOT_2026-09-26.md) |
 | 18 | 8 | SC117 | [Two-slot Q8 PLE trial](profiles/SC117_Q8_2SLOT.md) · [PLE assets](profiles/PLE_Q8.md) |
 | 24 | 12 | Unsloth V3.1 IQ4_XS | [524,288 YaRN2 and browser defaults](profiles/STRATA_V0166_524K_DEFAULTS_20261124.md) |
-| 25 | 13 | Qwen4 Heretic Q8_0 | [Four-slot configuration](profiles/QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) · [0.1.74 streaming tune](profiles/QWEN4_HERETIC_20261204_CUDA74_NIGHT.md) |
+| 25 | 13 | Qwen4 Heretic Q8_0 | [Four-slot configuration](profiles/QWEN4_HERETIC_20261204_FOUR_SLOT_LAN.md) · [0.1.74 streaming tune](profiles/QWEN4_HERETIC_20261204_CUDA74_NIGHT.md) · [Signed 0.1.74 restored after SM86 test](profiles/QWEN4_HERETIC_20261231_SM86.md) |
 | 26 | 14 | NemoChonk Nano 95B Heretic MXFP4 | [512K per slot](profiles/NEMOCHONK_NANO95_512K_LAN_20261218.md) |
 | 27 | 15 | Muse Glimmer 1.5 30B Uncensored | [Two fixed 1M slots and Q8_0 performance](profiles/MUSE_GLIMMER_15_DUAL_20261219.md) |
 | 28 | 16 | Hy4.1-Flash 220B GSQ-RCO + GCSA | [Hive recovery and LAN client](profiles/HY41_STRATA_RECOVERY_20261230.md) · [Tuned restoration](profiles/HY41_STRATA_COMMISSION_20261230.md#tuned-restoration) |
@@ -27,7 +27,7 @@ The reference worker retired profiles 26 and 27. Dated reports describe the conf
 
 ## Other profile benchmarks
 
-- **Qwen4 0.1.74:** [Four-GPU comparison](profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md) · [Benchmark and LAN verification](profiles/QWEN4_HERETIC_20261204_CUDA74_RETRY.md) · [MTP trial](profiles/QWEN4_HERETIC_20261204_CUDA74_MTP.md)
+- **Qwen4 0.1.74:** [SM86 result, native timings and offline experiments](profiles/QWEN4_HERETIC_20261231_SM86.md) · [Four-GPU comparison](profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md) · [Benchmark and LAN verification](profiles/QWEN4_HERETIC_20261204_CUDA74_RETRY.md) · [MTP trial](profiles/QWEN4_HERETIC_20261204_CUDA74_MTP.md)
 - **Qwen4 0.1.89:** [Comparison with 0.1.74](profiles/QWEN4_HERETIC_20261221_CUDA89.md) · [First two settings](profiles/QWEN4_HERETIC_20261221_TUNING89.md) · [Five follow-up settings and return to 0.1.74](profiles/QWEN4_HERETIC_20261221_FINISH89.md)
 - **Qwen4 0.1.99:** [GPU trial: four-slot overlap unconfirmed, 0.1.74 restored](profiles/QWEN4_HERETIC_20261231_CUDA99.md#31-december-gpu-trial) · [Fresh reference and trial status](../results/qwen4-heretic-cuda99-trial-20261231.json)
 - **QEngine 1.7.1:** [Qwen4 asset intake, benchmark audit and dashboard preview](profiles/QWEN4_QENGINE_20261205.md)
