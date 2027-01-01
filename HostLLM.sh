@@ -68,8 +68,15 @@ hy41_handoff_pending() {
     local pending=/run/hostllm-hy41-to-qwen4.pending
     [[ -e "$pending" || -L "$pending" ]]
 }
+ajax_control() {
+    run_as_root /usr/bin/python3.10 -ISB -X pycache_prefix=/dev/null "${MENU_DIR:-$SCRIPT_DIR}/scripts/ajax.py" "$@"
+}
 set_next_hive_profile() {
     local profile="$1" helper="$SCRIPT_DIR/hive_profile_switch.py" answer current route
+    if [[ -e /run/hostllm-ajax.pending || -L /run/hostllm-ajax.pending ||
+          -e /run/hostllm-ajax.commission || -L /run/hostllm-ajax.commission ]]; then
+        echo 'Interrupted Ajax transfer. Inspect the worker before switching.' >&2; return 1
+    fi
     local handoff="$SCRIPT_DIR/scripts/hy41_to_qwen4.py" gsq=0
     # Refresh before offering a switch. Missing or suspect data cannot reach the
     # privileged switch, even after a successful interactive download.
@@ -122,13 +129,18 @@ set_next_hive_profile() {
             echo 'Handoff or selection changed during the wait. No switch requested.' >&2
             return 1
         fi
-        if (( gsq )); then
+        if [[ $profile == ajax-9b-q8-odysseus || $current == profiles/ajax-9b-q8-odysseus ]]; then
+            ajax_control switch "${current#profiles/}" "$profile" || return $?
+        elif (( gsq )); then
             run_as_root /usr/bin/python3.10 -ISB -X pycache_prefix=/dev/null "$handoff" --switch || return $?
         else
             run_as_root /usr/bin/python3 "$helper" --profile "$profile" || return $?
         fi
     fi
-    hive_switch_status --wait-ready "$profile"
+    hive_switch_status --wait-ready "$profile" || return $?
+    if [[ $profile == ajax-9b-q8-odysseus ]]; then
+        echo 'Odysseus Agent: http://192.168.1.69:7011/ (login required)'
+    fi
 }
 
 apply_next_hive_profile() {
@@ -319,6 +331,9 @@ stop_owned_engines() {
     local rc=0
     # Hive owns the launch token; direct llama.cpp and Strata stops cannot adopt it.
     case "$(readlink /hive/miners/custom/llm-hosting/current 2>/dev/null)" in
+        profiles/ajax-9b-q8-odysseus)
+            ajax_control stop
+            return "$?" ;;
         profiles/nemochonk-nano-95b-heretic-mxfp4)
             run_as_root /usr/bin/python3 "$SCRIPT_DIR/hive_profile_switch.py" --stop-owned-nano95
             return "$?" ;;
@@ -800,6 +815,7 @@ main() {
             26) set_next_hive_profile nemochonk-nano-95b-heretic-mxfp4 ;;
             27) set_next_hive_profile muse-glimmer-1.5-30b-uncensored ;;
             28) set_next_hive_profile hy4.1-flash-gsq-rco-q3_k_s-gcsa ;;
+            29) set_next_hive_profile ajax-9b-q8-odysseus ;;
             9) stop_owned_engines ;;
             10) check_update ;;
             d|D) show_profile_details ;;

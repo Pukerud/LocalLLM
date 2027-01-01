@@ -20,7 +20,7 @@ from scripts import model_storage as ui, model_storage_guard as admin
 class Catalog(unittest.TestCase):
     def test_sources_and_shared_file_policy(self):
         rows = lib.catalog()
-        self.assertEqual([m.number for m in rows], [12, 18, 24, 25, 26, 27, 28])
+        self.assertEqual([m.number for m in rows], [12, 18, 24, 25, 26, 27, 28, 29])
         self.assertEqual({m.key for m in rows}, set(lib.status.CHOICES))
         for m in rows:
             for a in m.assets:
@@ -31,7 +31,9 @@ class Catalog(unittest.TestCase):
                     self.assertFalse(a.source)  # no automatic restoration, independent of deletion
                 else:
                     self.assertRegex(a.source, r'^https://huggingface\.co/[^/]+/[^/]+/resolve/[a-f0-9]{40}/')
-        swift, sc, uq, qwen, nano, glimmer, hy = rows
+        swift, sc, uq, qwen, nano, glimmer, hy, ajax = rows
+        self.assertEqual(len(ajax.assets), 19)
+        self.assertEqual(ajax.approvals, (lib.ajax.APPROVAL,))
         self.assertEqual({a.path.name for a in nano.assets if a.removable}, set(lib.switch.nano95.ASSETS))
         self.assertEqual([a.path.name for a in swift.assets if a.removable], [lib.status.swift.MODEL])
         self.assertEqual({a.path for a in sc.assets if a.removable},
@@ -52,7 +54,7 @@ class Catalog(unittest.TestCase):
             shared = {p for other in rows if other != m for p in (*other.setup, *(a.path for a in other.assets))}
             self.assertFalse(shared.intersection(a.path for a in m.assets if a.removable))
         self.assertEqual({a.path.name for a in glimmer.assets}, set(lib.switch.glimmer.assets('q8-p7')))
-        self.assertEqual({a.path.name for a in lib.catalog('q4')[-2].assets}, set(lib.switch.glimmer.assets('q4')))
+        self.assertEqual({a.path.name for a in lib.catalog('q4')[5].assets}, set(lib.switch.glimmer.assets('q4')))
 
     def test_operator_storage_listing_with_qwen_selected(self):
         rows = []
@@ -66,7 +68,8 @@ class Catalog(unittest.TestCase):
                 rows.append(lib.scan(model))
         with patch.object(lib, 'deletion_records', return_value=('receipt',)), redirect_stdout(io.StringIO()) as out:
             ui.summary(rows, ui.menu.QWEN4, 222 * lib.GIB)
-            self.assertEqual(ui.delete_column(rows[-1], None), 'review')
+            self.assertEqual(ui.delete_column(rows[6], None), 'review')
+            self.assertEqual(ui.delete_column(rows[7], None), '-')
         listing = out.getvalue()
         for number, label in ((24, '137.9 GiB'), (25, 'selected'), (28, '184.7 GiB'), (12, '-'),
                               (18, 'shared'), (26, '-'), (27, '-')):
@@ -546,7 +549,7 @@ class Operations(unittest.TestCase):
 
 class Inspection(unittest.TestCase):
     def test_guard_supports_reviewed_offline_build_for_inactive_delete(self):
-        hy = lib.catalog()[-1]
+        hy = lib.catalog()[6]
         current = Mock()
         current.lstat.return_value.st_uid = 0
         selected = ui.menu.QWEN4
@@ -568,12 +571,12 @@ class Inspection(unittest.TestCase):
         current.lstat.return_value.st_uid = 0
         with patch.object(admin.package, 'trusted_layout'), patch.object(admin.switch, 'CURRENT', current), \
                 patch.object(admin, 'online_owner', side_effect=AssertionError), patch.object(lib, 'deletion_records', return_value=()):
-            for chosen, item in ((ui.menu.QWEN4, lib.catalog()[3]), (ui.menu.NATIVE66, lib.catalog()[-1])):
+            for chosen, item in ((ui.menu.QWEN4, lib.catalog()[3]), (ui.menu.NATIVE66, lib.catalog()[6])):
                 with patch.object(admin.os, 'readlink', return_value='profiles/' + chosen), self.assertRaises(SafetyError):
                     admin.baseline(item, 'delete-online', chosen)
 
     def test_online_heartbeat_and_commit_require_same_owner_and_unused_files(self):
-        hy = lib.catalog()[-1]
+        hy = lib.catalog()[6]
         for changed, opened in ((False, False), (True, False), (False, True)):
             with self.subTest(changed=changed, opened=opened), patch.object(admin, 'request', side_effect=[b'?', b'C', b'.']), \
                     patch.object(admin, 'baseline', return_value=({}, 'selection', 'owner', None, ())), \
@@ -591,7 +594,7 @@ class Inspection(unittest.TestCase):
         with patch.object(admin, 'request', return_value=b'.'), patch.object(admin, 'baseline'), \
                 patch.object(admin, 'reservation', side_effect=AssertionError), patch.object(admin, 'unused'), \
                 redirect_stdout(io.StringIO()) as out:
-            admin.serve(lib.catalog()[-1], 'delete-online', ui.menu.QWEN4)
+            admin.serve(lib.catalog()[6], 'delete-online', ui.menu.QWEN4)
             self.assertEqual(out.getvalue(), 'OK\n')
         with patch.object(admin.safety, 'docker_empty', side_effect=SafetyError('rental')), self.assertRaisesRegex(SafetyError, 'rental'):
             admin.online_owner()

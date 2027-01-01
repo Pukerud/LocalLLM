@@ -8,6 +8,7 @@ import re
 import time
 
 from localllm.core import engine_safety as E, hosting_lifecycle as H
+from localllm.hive import ajax_assets as Ajax
 from localllm.hive.hive_profile_switch import CURRENT, JOURNAL, LLAMA_PROFILES
 from localllm.models.hy41 import profile as Hy41, supervisor as hy41_guard
 from localllm.models.sc117 import sc117_q8_2slot_profile as SC117
@@ -16,7 +17,7 @@ from localllm.models.unsloth import unsloth_v31_v0166_profile as Unsloth
 from localllm.qwen4 import qwen4_heretic_profile as Qwen4
 
 SWIFT = 'swift15u-q8'
-CHOICES = (SWIFT, Qwen4.HIVE_PROFILE, Unsloth.HIVE_PROFILE, SC117.HIVE_PROFILE, *LLAMA_PROFILES)
+CHOICES = (SWIFT, Qwen4.HIVE_PROFILE, Unsloth.HIVE_PROFILE, SC117.HIVE_PROFILE, *LLAMA_PROFILES, Ajax.PROFILE)
 LOCAL = ('127.0.0.1', 8080)
 
 
@@ -41,6 +42,8 @@ def hy41_target():
 
 
 def target(profile):
+    if profile == Ajax.PROFILE:
+        return Target(profile, profile, 1, Ajax.CTX, endpoint=Ajax.LAN)
     if profile == Hy41.PROFILE and hy41_strata():
         return hy41_target()
     if profile == Qwen4.HIVE_PROFILE:
@@ -104,6 +107,17 @@ def ready(want):
     if (health.get('status') != 'ok' or [m['id'] for m in models['data']] != [want.model] or
             props['total_slots'] != want.slots or props['default_generation_settings']['n_ctx'] != want.context):
         raise E.SafetyError('llama.cpp model, health, per-slot context or serving slots differ from the selection')
+    if want.profile == Ajax.PROFILE:
+        if props['modalities']['vision'] is not True or models['data'][0]['meta']['n_ctx_train'] != Ajax.CTX:
+            raise E.SafetyError('Ajax vision or native context mismatch')
+        agent = get(Ajax.UI, '/api/auth/status')
+        router = get(Ajax.ROUTER, '/health')
+        if not agent or not router:
+            return False
+        if not (agent.get('configured') is True and agent.get('authenticated') is False and
+                agent.get('signup_enabled') is False and router.get('status') == 'ready' and
+                set(router.get('adapters', {})) == {'ajax-router', 'ajax-think-router'}):
+            raise E.SafetyError('Odysseus login or Ajax Router unavailable')
     return True
 
 
@@ -186,6 +200,8 @@ def listener():
 
 
 def drained(want):
+    if want.profile == Ajax.PROFILE and any(H.active_api_connections(port) for port in (7011, 18080, 8765)):
+        return False
     if H.active_api_connections(8080):
         return False
     if not ready(want):

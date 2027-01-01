@@ -116,6 +116,7 @@ def online_owner():
 
 
 def baseline(model, action, selected):
+    need(absent(status.Ajax.PENDING) and absent(status.Ajax.COMMISSION), 'Unresolved Ajax transfer.')
     need(selected in status.CHOICES and model.key in status.CHOICES and action in ('download', 'delete', 'delete-online'),
          'Unrecognized selection or storage action.')
     need(action != 'download' or not model.manual, 'No automatic download for this model.')
@@ -134,7 +135,11 @@ def baseline(model, action, selected):
         idle()
         hardware()
         owner = inactive_markers()
-    need(switch.package_current(selected), 'Hive package or flight sheet needs review.')
+    if selected == status.Ajax.PROFILE:
+        from localllm.hive import ajax_profile
+        ajax_profile.package()
+    else:
+        need(switch.package_current(selected), 'Hive package or flight sheet needs review.')
     active = package.active_snapshot()
     unchanged(action, owner)
     return (active, status.stamp(switch.CURRENT.lstat()), owner, Path('/proc/sys/kernel/random/boot_id').read_bytes(), records)

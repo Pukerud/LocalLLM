@@ -66,7 +66,8 @@ def preview(item):
         print(f'  {what:<10} {lib.size(left):>10}  {asset.path.name}')
     for paths, label in ((item.invalid, 'CHECK'), (item.setup, 'SETUP')):
         for path in paths:
-            print(f'  {label:<10} {path.relative_to(lib.SHARE)}')
+            name = path.relative_to(lib.SHARE) if path.is_relative_to(lib.SHARE) else path
+            print(f'  {label:<10} {name}')
 
 
 def removal_block(item, selected):
@@ -198,7 +199,7 @@ def route(item, selected, glimmer):
         return 'inspect'
     if key == selected:
         return 'switch'  # existing read-only API check
-    checks = {menu.QWEN4: menu.qwen4_authorized, menu.NATIVE66: menu.native66_authorized,
+    checks = {menu.AJAX: menu.ajax_authorized, menu.QWEN4: menu.qwen4_authorized, menu.NATIVE66: menu.native66_authorized,
               menu.NANO95: lambda: menu.nano95_authorized() is not None, menu.GLIMMER: lambda: glimmer,
               menu.HY41: lambda: menu.hy41_strata() or menu.llama_authorized(menu.Hy41) == menu.Hy41.CASE}
     return 'inspect' if key in checks and not checks[key]() else 'switch'

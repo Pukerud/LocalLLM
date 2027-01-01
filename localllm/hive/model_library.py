@@ -7,7 +7,7 @@ import shutil
 import stat
 
 from localllm.core.engine_safety import SafetyError
-from localllm.hive import hive_profile_switch as switch, switch_status as status
+from localllm.hive import ajax_assets as ajax, hive_profile_switch as switch, switch_status as status
 from localllm.models.sc117 import iq3_s_sc117_abliterated_assets as sc, ple_q8_assets as ple
 from localllm.models.unsloth import unsloth_v31_assets as unsloth
 from localllm.qwen4 import fetch_qwen4_heretic_q8 as q4
@@ -122,6 +122,10 @@ def catalog(glimmer_case=None):
               interlocks=(hy.TRIAL_APPROVAL, guard.TRIAL_RECORD, *guard.OTHER_RECORDS),
               manual='OFFLINE BUILD', guidance='Merged trunk, BF16 Engram and Q8 vision. Original backbone and adapter stay.\n'
               '  Restoring requires offline intake, a new merge and approval review. No automatic download.'),
+        Model(29, ajax.PROFILE, 'Ajax 9B Q8_0 + Odysseus',
+              tuple(Asset(ajax.DATA / name, *pin, ajax.url(name), True) for name, pin in ajax.PINS.items()),
+              setup=(ajax.ROOT / 'runtime.json',), approvals=(ajax.APPROVAL,), interlocks=(ajax.PENDING, ajax.COMMISSION),
+              guidance='Ajax, vision, LoRA, both routers and Jeff v1.3. Agent data and runtime are never removed.'),
     )
 
 

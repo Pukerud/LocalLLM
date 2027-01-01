@@ -31,8 +31,11 @@ QWEN4 = Qwen4.HIVE_PROFILE
 NANO95 = Nano95.PROFILE
 GLIMMER = Glimmer.PROFILE
 HY41 = Hy41.PROFILE
-LLAMA_NAMES = {NANO95: 'NemoChonk Heretic', GLIMMER: 'Muse Glimmer 1.5', HY41: 'Hy4.1-Flash GSQ-RCO + GCSA'}
+AJAX = status.Ajax.PROFILE
+LLAMA_NAMES = {NANO95: 'NemoChonk Heretic', GLIMMER: 'Muse Glimmer 1.5', HY41: 'Hy4.1-Flash GSQ-RCO + GCSA',
+               AJAX: 'Ajax + Odysseus'}
 PROFILES = {
+    AJAX: 'Ajax 9B Q8_0 / Odysseus Agent / 1x256K',
     'swift15u-q8': 'Swift 1.5 Uncensored Q8',
     'iq3_s-sc117-abliterated-ple-q8-2slot-v0146': 'SC117 Q8 PLE / Strata 0.1.46',
     'unsloth-v31-iq4xs-q8-cvec-2slot-v0146': 'Unsloth V3.1 IQ4_XS / Strata 0.1.46',
@@ -162,6 +165,12 @@ def nano95_authorized():
     return llama_authorized(Nano95)
 
 
+def ajax_authorized():
+    # Display hint only. The privileged selector verifies the complete contract again.
+    from localllm.hive import ajax_profile
+    return llama_authorized(ajax_profile)
+
+
 def glimmer_authorized():
     return llama_authorized(Glimmer)
 
@@ -233,7 +242,7 @@ def snapshot(active):
     return {
         'active': active, 'running': running, 'selected': selected, 'api_state': api_state,
         'inventory': library.inventory(glimmer), 'free': library.free_space(), 'hy41_strata': strata_route,
-        'api': api, 'glimmer_case': glimmer, 'hy41_case': llama_authorized(Hy41),
+        'api': api, 'glimmer_case': glimmer, 'hy41_case': llama_authorized(Hy41), 'ajax_case': ajax_authorized(),
         'docker': 'UNKNOWN' if containers is None else ('BUSY' if containers else 'clear'),
         'admission': octa if octa in ('active', 'inactive', 'failed', 'activating', 'deactivating') else 'unknown',
         'compute': compute_summary(query(['nvidia-smi', '--query-compute-apps=pid,process_name', '--format=csv,noheader,nounits'])),
@@ -350,6 +359,8 @@ def model_note(item, data):
         note = '2x512K / ' + (f'MTP{drafts}' if drafts else 'MTP off')
     elif key == GLIMMER and data.get('glimmer_case'):
         note = '2x1M / ' + data['glimmer_case']
+    elif key == AJAX and data.get('ajax_case'):
+        note = '1x256K / Agent :7011'
     elif key == HY41:
         if data.get('hy41_strata'):
             note = '2x1M / Strata'
@@ -482,6 +493,8 @@ def details():
         quant, drafts, sampling = Glimmer.recipe(case)
         assistant = f'DFlash-2 Q4_K, {sampling}, up to {drafts} proposals' if drafts else 'off'
         print(f'       Target: {quant}; assistant: {assistant}.')
+    print('  [29] Ajax 9B Q8_0 + LoRA / F16 vision / one GPU, 262144 positions, one slot.')
+    print('       Odysseus Agent (login) :7011, private CPU tool + thinking routers, API :8080.')
     print(f'  [28] Hy4.1-Flash GSQ-RCO + GCSA: {Hy41.SLOTS} x {Hy41.CTX} native, {Hy41.KV_TYPE.upper()} KV, Q8 CPU vision.')
     print(f'       220B {Hy41.A.QUANT} + BF16 Engram / GPU experts')
     print('       ' + ('Strata: separate boot-bound approval required.' if hy41_strata() else

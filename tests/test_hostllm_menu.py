@@ -46,7 +46,7 @@ class Menu(unittest.TestCase):
     def test_all_stable_ids_and_clear_lock_are_visible(self):
         for width in (54, 80, 92):
             text = M.render_menu(DATA, width=width, color=False, unicode=False)
-            for n in (9, 10, 11, 12, 18, 24, 25, 26, 27, 28):
+            for n in (9, 10, 11, 12, 18, 24, 25, 26, 27, 28, 29):
                 self.assertEqual(text.count(f'[{n}]'), 1)
             for n in (21,22,23):
                 self.assertNotIn(f'[{n}]', text)
@@ -154,8 +154,8 @@ class Menu(unittest.TestCase):
         for width in (32, 42, 54, 64, 80, 92):
             text = M.render_menu(d, width=width, unicode=False)
             self.assertTrue(all(M.cells(line) == width for line in text.splitlines()))
-            expected = ['ON DISK (3)', '[24]', '[25]', '[28]', 'NEEDS DOWNLOAD (2)', '[12]',
-                        'SELECTED', 'DOWNLOAD', '[18]', 'LOW SPACE', 'UNAVAILABLE', '[26]', '[27]']
+            expected = ['ON DISK (3)', '[24]', '[25]', '[28]', 'NEEDS DOWNLOAD (3)', '[12]',
+                        'SELECTED', 'DOWNLOAD', '[18]', 'LOW SPACE', '[29]', 'UNAVAILABLE', '[26]', '[27]']
             positions = [text.index(word, text.index('[12]') if word == 'DOWNLOAD' else 0) for word in expected]
             self.assertEqual(positions, sorted(positions))
             for label in ('[s] Storage / delete', '[r] Refresh', '[11] Exit', '30.2 GiB', 'RETIRED'):
@@ -195,7 +195,7 @@ class Menu(unittest.TestCase):
     def test_approvals_cannot_hide_missing_and_no_fake_download_for_a_merged_model(self):
         text = M.render_menu({**DATA, 'inventory': fixture_inventory(set()), 'hy41_case': M.Hy41.CASE})
         self.assertNotIn('ON DISK', text)
-        self.assertIn('NEEDS DOWNLOAD (5)', text)
+        self.assertIn('NEEDS DOWNLOAD (6)', text)
         self.assertIn('MISSING / OFFLINE BUILD', text)
         self.assertNotIn('Q4 KV', text)
 
@@ -204,7 +204,7 @@ class Menu(unittest.TestCase):
                     qwen4_case='quad-4-cuda74-overlap', hy41_strata=True)
         for width, height in ((80, 24), (92, 32)):
             text = M.render_menu(data, width=width, height=height, unicode=False)
-            disk, missing = text.split('NEEDS DOWNLOAD (3)')
+            disk, missing = text.split('NEEDS DOWNLOAD (4)')
             missing, retired = missing.split('UNAVAILABLE (2)')
             self.assertIn('ON DISK (2)', disk)
             self.assertNotIn('[28]', disk)

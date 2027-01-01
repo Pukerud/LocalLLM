@@ -9,6 +9,11 @@ CURRENT_LINK="$CUSTOM_DIR/current"
 LOCK_FILE='/run/llm-hosting-profile-menu.lock'
 LLM_ROOT='/home/user/LocalLLM'
 PORTS=(8080 18080)
+ajax=ajax-9b-q8-odysseus
+ajax_control() {
+    /usr/bin/env -i HOME=/home/user PATH=/usr/sbin:/usr/bin:/sbin:/bin /usr/bin/python3.10 -ISB \
+        -X pycache_prefix=/dev/null /opt/hostllm-ajax1/scripts/ajax.py "$@"
+}
 PROFILES=(swift15u-q8 iq3_s-sc117-abliterated-ple-q8-2slot-v0146 unsloth-v31-iq4xs-q8-cvec-2slot-v0166 qwen4-35b-a3b-heretic-q8 nemochonk-nano-95b-heretic-mxfp4 muse-glimmer-1.5-30b-uncensored hy4.1-flash-gsq-rco-q3_k_s-gcsa)
 say() { printf '[llm-hosting-profile] %s\n' "$*"; }
 fail() { say "ERROR: $*" >&2; exit 1; }
@@ -31,6 +36,12 @@ assert_secure_layout() {
 profile_label() {
     case "$1" in
         swift15u-q8) printf '%s' 'Swift 1.5 Uncensored Q8 - DEFAULT' ;;
+        ajax-9b-q8-odysseus)
+            if ajax_control check >/dev/null 2>&1; then
+                printf '%s' 'Ajax 9B Q8 + Odysseus / 1x256K / AUTHORIZED'
+            else
+                printf '%s' 'Ajax 9B Q8 + Odysseus / LOCKED'
+            fi ;;
         iq3_s-sc117-abliterated-ple-q8-2slot-v0146) printf '%s' 'SC117 Q8 PLE - Strata .46 / unqualified' ;;
         qwen4-35b-a3b-heretic-q8)
             if /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
@@ -77,6 +88,7 @@ read_current_profile() {
     target="$(readlink -- "$CURRENT_LINK")"
     case "$target" in
         profiles/swift15u-q8|profiles/iq3_s-sc117-abliterated-ple-q8-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0146|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0159-tuned|profiles/unsloth-v31-iq4xs-q8-cvec-2slot-v0166|profiles/qwen4-35b-a3b-heretic-q8|profiles/nemochonk-nano-95b-heretic-mxfp4|profiles/muse-glimmer-1.5-30b-uncensored|profiles/hy4.1-flash-gsq-rco-q3_k_s-gcsa) printf '%s' "${target#profiles/}" ;;
+        profiles/ajax-9b-q8-odysseus) printf '%s' "$ajax" ;;
         # Recognize an existing retired pointer only to allow a guarded migration away from it.
         profiles/hy4.1-flash-unbound-iq2_m) printf '%s' "${target#profiles/}" ;;
         *) return 1 ;;
@@ -107,6 +119,7 @@ show_profiles() {
     printf ' [14] %s\n' "$(profile_label nemochonk-nano-95b-heretic-mxfp4)"
     printf ' [15] %s\n' "$(profile_label muse-glimmer-1.5-30b-uncensored)"
     printf ' [16] %s\n' "$(profile_label hy4.1-flash-gsq-rco-q3_k_s-gcsa)"
+    printf ' [17] %s\n' "$(profile_label "$ajax")"
 }
 check_selected_profile_ready() {
     local effective="$1"
@@ -154,11 +167,20 @@ case "${1:-}" in
             14|nemochonk-nano-95b-heretic-mxfp4) target=nemochonk-nano-95b-heretic-mxfp4 ;;
             15|muse-glimmer-1.5-30b-uncensored) target=muse-glimmer-1.5-30b-uncensored ;;
             16|hy4.1-flash-gsq-rco-q3_k_s-gcsa) target=hy4.1-flash-gsq-rco-q3_k_s-gcsa ;;
+            17|ajax-9b-q8-odysseus) target=$ajax ;;
             q|Q|'') exit 0 ;;
             *) fail 'invalid/retired selection; no files changed' ;;
         esac ;;
     *) fail 'unknown option' ;;
 esac
+for marker in /run/hostllm-ajax.pending /run/hostllm-ajax.commission; do
+    if [[ -L $marker || -e $marker ]]; then fail 'unresolved Ajax transaction'; fi
+done
+current=$(read_current_profile)
+if [[ $target == "$ajax" || $current == "$ajax" ]]; then
+    ajax_control select "$current" "$target"
+    exit $?
+fi
 if [[ "$target" == qwen4-35b-a3b-heretic-q8 ]]; then
     /usr/bin/env -i HOME=/home/user USER=root LOGNAME=root PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
       /usr/bin/python3 -c 'import sys;sys.path.insert(0,"/home/user/LocalLLM");import qwen4_heretic_profile as C;C.authorize_activation()' || fail 'Qwen4 locked; no pointer/marker/process/service action'
