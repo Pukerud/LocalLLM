@@ -27,7 +27,7 @@ The reference worker retired profiles 26 and 27. Dated reports describe the conf
 
 ## Other profile benchmarks
 
-- **Qwen4 0.1.74:** [Four-GPU comparison](profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md) · [Benchmark and LAN verification](profiles/QWEN4_HERETIC_20261204_CUDA74_RETRY.md) · [MTP trial](profiles/QWEN4_HERETIC_20261204_CUDA74_MTP.md)
+- **Qwen4 0.1.74:** [Eight-piece transfer test: stock restored](../archive/reports/qwen4/QWEN4_HERETIC_20270101_HANDOFF.md) · [Four-GPU comparison](profiles/QWEN4_HERETIC_20261204_QUICK_SLOTS.md) · [Benchmark and LAN verification](profiles/QWEN4_HERETIC_20261204_CUDA74_RETRY.md) · [MTP trial](profiles/QWEN4_HERETIC_20261204_CUDA74_MTP.md)
 - **Qwen4 0.1.89:** [Comparison with 0.1.74](profiles/QWEN4_HERETIC_20261221_CUDA89.md) · [First two settings](profiles/QWEN4_HERETIC_20261221_TUNING89.md) · [Five follow-up settings and return to 0.1.74](profiles/QWEN4_HERETIC_20261221_FINISH89.md)
 - **Qwen4 0.1.99:** [GPU trial: four-slot overlap unconfirmed, 0.1.74 restored](profiles/QWEN4_HERETIC_20261231_CUDA99.md#31-december-gpu-trial) · [Fresh reference and trial status](../results/qwen4-heretic-cuda99-trial-20261231.json)
 - **QEngine 1.7.1:** [Qwen4 asset intake, benchmark audit and dashboard preview](profiles/QWEN4_QENGINE_20261205.md)
