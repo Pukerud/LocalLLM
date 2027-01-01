@@ -11,7 +11,7 @@ STOCK = '/home/user/LocalLLM'
 OLD = '/opt/hostllm-ae7df89'
 SIDE = '/opt/hostllm-ajax2'
 DISPATCH = '8297db1d1b6b63c2e7bbe4e85e3998ebbe1b31484c1a5fb22e875c6e20ac60c9'
-CANDIDATE = 'a39970304327bfb87a21a5a91ac162221e2c9ee2f4af076e24f074475d2ff053'
+CANDIDATE = '4be33639032bfed527a1ea5565c8614111a4170356ef5d38872a8640f974eac0'
 PROFILE = 'ajax-9b-q8-odysseus'
 FILES = (
     'HostLLM.sh', 'localllm/__init__.py', 'hive-llm-miner/profile-menu.sh',

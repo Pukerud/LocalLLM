@@ -15,21 +15,25 @@ import time
 
 from localllm.core import engine_safety as E, hosting_lifecycle as H
 from localllm.hive import ajax_assets as A, ajax_profile as P, hive_profile_switch as S
-from localllm.hive import llama_files as F, llama_supervisor as L, switch_status as W
+from localllm.hive import llama_supervisor as L, switch_status as W
 from localllm.hive.llama_files import need
 from localllm.qwen4.qwen4_release_compare import stock_screen
 from localllm.strata.strata_v0213_activation import hardware, GPUS
+from scripts import model_storage_guard as guard
 
 RECORD = A.STATE / 'server.json'
 OLD_PENDING = Path('/run/hostllm-hy41-to-qwen4.pending')
 
 
-def capacity(startup=False, *, returning=False):
+def capacity(startup=False, *, loading=False, returning=False):
+    # Only pre-spawn requires empty cards; retain startup disk, RAM and temperature limits
+    # until every child has been checked, including while Jeff is loading.
     readings = L.resources(startup=startup)
+    preparing = startup or loading
     minimum = 112 * 1024 if returning else 24576
-    need(min(readings['temp_c']) > 0 and max(readings['temp_c']) < (79 if startup else 80) and
-         (not startup or readings['ram_mib'] >= minimum) and
-         shutil.disk_usage(A.ROOT).free > (130 if startup else 128) << 30,
+    need(min(readings['temp_c']) > 0 and max(readings['temp_c']) < (79 if preparing else 80) and
+         (not preparing or readings['ram_mib'] >= minimum) and
+         shutil.disk_usage(A.ROOT).free > (130 if preparing else 128) << 30,
          'Ajax resource inventory refused')
     return readings
 
@@ -62,7 +66,7 @@ def owner():
     run = H.RUN.lstat()
     need(proof and S.CURRENT.lstat().st_uid == 0 and run.st_uid == 0 and stat.S_ISREG(run.st_mode) and
          run.st_nlink == 1 and not run.st_mode & 0o022 and W.stamp(run) == proof[1] and
-         not L.present(OLD_PENDING) and not S.CUR_MINER.is_symlink() and
+         guard.absent(H.ROOT / 'pause.json') and not L.present(OLD_PENDING) and not S.CUR_MINER.is_symlink() and
          S.CUR_MINER.read_text().strip() == 'custom', 'Hive marker or transfer changed')
     P.package()
     wraps = S.owned_wrappers()
@@ -85,6 +89,14 @@ def local(sock, path):
         client.close()
 
 
+def activity(run):
+    stats = local(run / 'broker/status', '/')
+    keys = {'active', 'agent_requests', 'ajax-router', 'ajax-think-router', 'last_work_ns'}
+    need(type(stats) is dict and stats.keys() == keys and all(type(n) is int and n >= 0 for n in stats.values()),
+         'Agent activity unavailable')
+    return stats
+
+
 def checks(run, children):
     L.listener(children['model'], A.BACKEND)
     L.listener(children['router'], A.ROUTER)
@@ -92,24 +104,35 @@ def checks(run, children):
         L.listener(children['gateway'], endpoint)
     need(W.ready(W.target(A.PROFILE)), 'Ajax API or authenticated agent not ready')
     gpu(children)
-    stats = local(run / 'broker/status', '/')
-    need(all(type(stats.get(k)) is int and stats[k] >= 0 for k in
-             ('active', 'agent_requests', 'ajax-router', 'ajax-think-router', 'last_work_ns')), 'Agent activity unavailable')
-    return stats
+    return activity(run)
+
+
+def receipt_dir(receipt, mark):
+    need(receipt['proof'] == [list(s) for s in mark] and receipt['roles'].keys() == set(P.ROLES),
+         'Different Ajax run or partial stack')
+    name = receipt['name']
+    run = A.STATE / name
+    need(run.parent == A.STATE and run.name == name and name.startswith('run-'), 'Run directory invalid')
+    P.safe_dir(run)
+    return run
+
+
+def authority(mark):
+    return tuple(W.stamp(p.lstat()) for p in (A.APPROVAL, claim_path(mark), RECORD))
 
 
 def idle_owner():
     before = owner()
-    grant = P.authorize_activation()
+    P.safe_dir(A.STATE)
     claim = claim_path(before[0])
-    need(F.checked_json(claim, private=True) == {'case': P.CASE} and claim.lstat().st_ctime_ns >= before[0][1][2],
+    evidence = authority(before[0])
+    _, claimed, recorded = evidence
+    grant = P.authorize_activation()
+    need(P.control_json(claim, private=True) == {'case': P.CASE} and recorded[2] >= claimed[2] >= before[0][1][2],
          'Missing claimed Hive RUN')
-    receipt = F.checked_json(RECORD, private=True)
-    need(receipt['proof'] == json.loads(json.dumps(before[0])) and receipt['roles'].keys() == set(P.ROLES),
-         'Different Ajax run or partial stack')
-    run = A.STATE / receipt['name']
-    need(run.parent == A.STATE and run.name.startswith('run-'), 'Run directory invalid')
-    P.safe_dir(run)
+    receipt = P.control_json(RECORD, private=True)
+    need(time.time_ns() - recorded[2] >= 120_000_000_000, 'Allow two minutes after Ajax startup')
+    run = receipt_dir(receipt, before[0])
     states = receipt['roles']
     children = {r: L.prove_process(P.Service(r, run), states[r], normal=True) for r in P.ROLES}
     parent = states['model']['parent']
@@ -117,12 +140,13 @@ def idle_owner():
          S.inspect_owned_workload() == before[2] and S.llm_processes() == [children['model']], 'Non-Hive or extra jobs')
     counts = checks(run, children)
     last = counts['last_work_ns']
-    need(not counts['active'] and (not last or time.monotonic_ns() - last >= 120_000_000_000) and
+    worked = any(counts[k] for k in ('agent_requests', 'ajax-router', 'ajax-think-router'))
+    need(not counts['active'] and (last or not worked) and (not last or time.monotonic_ns() - last >= 120_000_000_000) and
          W.drained(W.target(A.PROFILE)) and not any(H.active_api_connections(p) for p in P.PORTS) and
-         local(run / 'broker/status', '/') == counts, 'Close Agent and API clients; wait two minutes')
-    need(owner() == before and F.checked_json(RECORD, private=True) == receipt and P.authorize_activation() == grant,
-         'Ajax owner changed at idle check')
-    return before, parent, children, counts
+         activity(run) == counts, 'Close Agent and API clients; wait two minutes')
+    need(owner() == before and P.control_json(RECORD, private=True) == receipt and
+         P.authorize_activation() == grant and authority(before[0]) == evidence, 'Ajax owner changed at idle check')
+    return before, parent, children, counts, evidence
 
 
 def create(path, data):
@@ -141,28 +165,65 @@ def claim_path(mark):
 
 
 def boot_claim(mark):
-    create(claim_path(mark), {'case': P.CASE})
+    return create(claim_path(mark), {'case': P.CASE})
 
 
-def launch_permission(mark):
-    """Only the original claimed RUN may finish an in-place, independently approved installation."""
-    if not L.present(A.COMMISSION):
-        return P.authorize_activation
-    permit = P.commissioning()
-    receipt = {'permit': permit, 'claim': claim_path(mark).name}
-    stamp = create(A.SPENT, receipt)
-    promoted = False
+def installation_receipt(mark, permit, commission, claimed):
+    return {'permit': permit, 'commission': list(commission), 'claim': claim_path(mark).name,
+            'claimed': list(claimed), 'proof': [list(s) for s in mark]}
+
+
+def launch_permission(mark, claimed, published):
+    """A late approval cannot rescue an expired or replaced installation window."""
+    claim = claim_path(mark)
+    commission = normal = None
+
+    def check_claim():
+        need(W.stamp(claim.lstat()) == claimed and claimed[2] >= mark[1][2] and
+             P.control_json(claim, private=True) == {'case': P.CASE}, 'Hive RUN claim changed')
+
+    check_claim()
+    if L.present(A.COMMISSION):
+        commission = W.stamp(A.COMMISSION.lstat())
+        permit = P.commissioning()
+        need(mark[1][2] >= max(commission[2], mark[0][2]), 'Commissioning needs a fresh Hive RUN')
+        receipt = installation_receipt(mark, permit, commission, claimed)
+        stamp = create(A.SPENT, receipt)
+    else:
+        normal = W.stamp(A.APPROVAL.lstat())
 
     def permission():
-        nonlocal promoted
-        need(W.stamp(A.SPENT.lstat()) == stamp and F.checked_json(A.SPENT, private=True) == receipt,
-             'Installation claim changed')
-        if promoted or L.present(A.APPROVAL):
+        nonlocal normal
+        check_claim()
+        ready = published()
+        if ready is not None:
+            need(W.stamp(RECORD.lstat()) == ready, 'Ajax server receipt changed')
+        else:
+            need(not L.present(RECORD), 'Unexpected Ajax server receipt')
+        if commission is None:
+            need(not L.present(A.COMMISSION), 'Unexpected installation window')
             grant = P.authorize_activation()
-            need(grant == permit['contract'], 'Cannot promote a different runtime')
-            promoted = True
+            need(W.stamp(A.APPROVAL.lstat()) == normal, 'Normal Ajax approval changed')
             return grant
-        need(P.commissioning() == permit, 'Ajax installation grant changed')
+        need(W.stamp(A.SPENT.lstat()) == stamp and P.control_json(A.SPENT, private=True) == receipt,
+             'Installation claim changed')
+        promoting = L.present(A.APPROVAL)
+        if normal is not None or promoting:
+            approval = W.stamp(A.APPROVAL.lstat())
+            need(ready is not None and approval[2] >= ready[2], 'Cannot promote a partial Hive run')
+            need(P.authorize_activation() == permit['contract'] and W.stamp(A.APPROVAL.lstat()) == approval,
+                 'Cannot promote a different runtime')
+            if normal is not None:
+                need(normal == approval and (not L.present(A.COMMISSION) or W.stamp(A.COMMISSION.lstat()) == commission),
+                     'Promoted Ajax authority changed')
+                return permit['contract']
+            record = P.control_json(RECORD, private=True)
+            need(record['proof'] == receipt['proof'] and record['roles'].keys() == set(P.ROLES),
+                 'Cannot promote a partial or different Hive run')
+        need(P.commissioning(promoting=promoting) == permit and W.stamp(A.COMMISSION.lstat()) == commission,
+             'Ajax installation grant changed')
+        if promoting:
+            normal = approval
         return permit['contract']
     return permission
 
@@ -187,8 +248,7 @@ def wait_for(role, run, job):
             need(W.ready(W.Target('private', A.PROFILE, 1, A.CTX, endpoint=A.BACKEND)), 'Private Ajax not ready')
             props = W.get(endpoint, '/props')
             meta = W.get(endpoint, '/v1/models')['data'][0]['meta']
-            need(meta['n_ctx_train'] == meta['n_ctx'] == A.CTX and
-                 props['modalities']['vision'] is True and props['endpoint_props'] is False and
+            need(W.ajax_geometry(props, meta) and props['endpoint_props'] is False and
                  props['cors_proxy_enabled'] is False, 'Unexpected vision or mutable model properties')
         return True
     except (FileNotFoundError, ConnectionError, TimeoutError, http.client.HTTPException):
@@ -210,10 +270,11 @@ def start_role(role, run, jobs, gate, cleanup):
         need(time.monotonic() < until, 'Ajax component load deadline')
         time.sleep(1)
     gate()  # Health alone cannot establish CUDA residency. Check before exposing the next role.
+    need(time.monotonic() < until, 'Ajax component load deadline')
     print('[Ajax] ' + role + ' ready', flush=True)
 
 
-def supervise():
+def supervise(controller):
     pending = False
 
     def cancel(*_):
@@ -231,19 +292,45 @@ def supervise():
     jobs = {}
     receipt = None
     with ExitStack() as cleanup:
-        with H.launch_reservation():
-            L.wait_for_hive_bootstrap(S.owned_wrappers(), cancelled)
-            proof = owner()
-            need(not cancelled() and S.belongs_to_wrapper(E.proc(os.getpid()), proof[2]), 'Not a live Hive child')
+        L.wait_for_hive_bootstrap(S.owned_wrappers(), cancelled)
+        proof = owner()
+        lock_paths = (H.ROOT / 'lifecycle.lock', guard.package.LOCK)
+        initial = [(p, W.stamp(p.lstat())) for p in lock_paths]
+
+        def same_owner():
+            return not cancelled() and owner() == proof and S.belongs_to_wrapper(E.proc(os.getpid()), proof[2])
+
+        # Use only the existing nonblocking lifecycle -> selector locks. A competing
+        # operation is a refusal, not a queued launch after the owner goes away.
+        with guard.reservation() as locks, ExitStack() as starting:
+            def reserved():
+                need(locks == initial and all(W.stamp(p.lstat()) == stamp for p, stamp in locks),
+                     'Ajax launch lock changed')
+
+            reserved()
+            need(same_owner(), 'Not the same live Hive child')
             if not L.present(A.STATE):
                 A.STATE.mkdir()
                 A.STATE.chmod(0o711)
             P.safe_dir(A.STATE)
             need(not L.present(A.PENDING) and not L.present(RECORD), 'Unresolved Ajax state, no adoption')
-            boot_claim(proof[0])
-            permission = launch_permission(proof[0])
-            assets = P.preflight(permission=permission)
-            capacity(startup=True)
+            if L.present(A.COMMISSION):
+                need(not L.present(A.SPENT) and not list(A.STATE.glob('claim-*')), 'Installation already attempted')
+            permission = launch_permission(proof[0], boot_claim(proof[0]), lambda: receipt)
+            guard.unused({A.ROOT, A.STATE, A.DATA})
+
+            def verifying():
+                reserved()
+                need(same_owner() and not L.present(A.PENDING),
+                     'Hive or rental state changed during Ajax verification')
+                permission()
+                capacity(startup=True)
+                gpu({})
+                need(not cancelled(), 'Ajax verification cancelled')
+
+            assets = P.preflight(permission=permission, check=verifying, parent_link=controller.parent_link)
+            guard.unused({A.ROOT, A.STATE, A.DATA})
+            verifying()
             for port in P.PORTS:
                 E.launch_gate(port)
             need(not S.llm_processes() and E.active_engine() == 'none', 'Other engine present')
@@ -256,22 +343,32 @@ def supervise():
                 os.chown(folder, 1000, 1000)
 
             def gate(*, loading=None):
-                need(not cancelled() and proof == owner() and (permission(), P.stamps()) == assets,
+                need(same_owner() and (permission(), P.stamps()) == assets,
                      'Hive run or inputs changed')
-                readings = capacity()
+                if receipt is None:
+                    reserved()
+                    need(not L.present(A.PENDING), 'Conflicting operation during Ajax startup')
+                readings = capacity(startup=not jobs, loading=receipt is None)
                 gpu({r: j.live() for r, j in jobs.items()}, loading=loading)
                 if loading is None and jobs.keys() == {'model'}:
                     router_capacity(readings)
+                need(not cancelled(), 'Ajax cancelled during inspection')
 
             for role in P.ROLES:
-                start_role(role, run, jobs, gate, cleanup)
-            gate()
+                start_role(role, run, jobs, gate, starting)
             checks(run, {r: j.live() for r, j in jobs.items()})
+            gate()
+            reserved()
+            need(not cancelled() and not L.present(A.PENDING), 'Conflicting operation before publication')
             receipt = create(RECORD, {'proof': proof[0], 'name': run.name, 'roles': {r: j.state for r, j in jobs.items()}})
-        print('[Ajax] Odysseus ready / authenticated / model + Jeff on GPU 0 / 262144 positions', flush=True)
+            cleanup.enter_context(starting.pop_all())
+        announced = False
         try:
             while not cancelled():
                 gate()
+                if not announced:
+                    print('[Ajax] Odysseus ready / authenticated / model + Jeff on GPU 0 / 262144 positions', flush=True)
+                    announced = True
                 for _ in range(10):
                     if cancelled():
                         break

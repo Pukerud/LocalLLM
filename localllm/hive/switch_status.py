@@ -92,6 +92,12 @@ def ajax_router_ready(reply):
             isinstance(reply.get('adapters'), dict) and set(reply['adapters']) == {'ajax-router', 'ajax-think-router'})
 
 
+def ajax_geometry(props, meta):
+    contexts = (meta.get('n_ctx_train'), meta.get('n_ctx'), props['default_generation_settings'].get('n_ctx'))
+    return (type(props.get('total_slots')) is int and props['total_slots'] == 1 and
+            props['modalities']['vision'] is True and all(type(n) is int and n == Ajax.CTX for n in contexts))
+
+
 def ready(want):
     if want.version:
         status = get(want.endpoint, '/v1/status')
@@ -114,7 +120,7 @@ def ready(want):
             props['total_slots'] != want.slots or props['default_generation_settings']['n_ctx'] != want.context):
         raise E.SafetyError('llama.cpp model, health, per-slot context or serving slots differ from the selection')
     if want.profile == Ajax.PROFILE:
-        if props['modalities']['vision'] is not True or models['data'][0]['meta']['n_ctx_train'] != Ajax.CTX:
+        if not ajax_geometry(props, models['data'][0]['meta']):
             raise E.SafetyError('Ajax vision or native context mismatch')
         agent = get(Ajax.UI, '/api/auth/status')
         router = get(Ajax.ROUTER, '/health')
@@ -250,7 +256,9 @@ def _poll(want, run, start, draining):
     original = listener() if draining else None
     if draining and not original:
         raise E.SafetyError('Hive is marked running but the API is not listening; check startup first')
-    limit = 60 if draining else 900  # full on-disk validation precedes engine loading
+    # Ajax can spend 480s rehashing at low priority, then up to 180s per role.
+    # This is only a GET-only display timeout; it cannot extend a commissioning permit.
+    limit = 60 if draining else (1260 if want.profile == Ajax.PROFILE else 900)
     report = start
     while True:
         # This only avoids transient refusals. The privileged switch must always

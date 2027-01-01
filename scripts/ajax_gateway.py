@@ -33,29 +33,77 @@ def external(address):
     return ip.is_global and not ip.is_multicast and not ip.is_reserved
 
 
-async def pump(reader, writer):
+async def public_ipv4(host):
+    """Choose one public A record. Never return a private answer or dial by name."""
+    host = host.lower().removesuffix('.')
     try:
-        while block := await asyncio.wait_for(reader.read(65536), 90):
-            writer.write(block)
-            await writer.drain()
-    finally:
-        writer.close()
+        literal = ipaddress.IPv4Address(host)
+    except ValueError:
+        pass
+    else:
+        return str(literal) if external(str(literal)) else None
+    labels = host.split('.')
+    if (len(labels) < 2 or not labels[-1][0:1].isalpha() or labels[-1] in ('local', 'localhost', 'localdomain', 'lan') or
+            host.endswith('.home.arpa') or not all(re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', s) for s in labels)):
+        return None
+    answers = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(
+        host + '.', 443, family=socket.AF_UNSPEC, type=socket.SOCK_STREAM), 6)
+    selected = None
+    for family, kind, protocol, _, address in answers:
+        size = {socket.AF_INET: 2, socket.AF_INET6: 4}.get(family)
+        if (kind != socket.SOCK_STREAM or protocol != socket.IPPROTO_TCP or not isinstance(address, tuple) or
+                len(address) != size or not isinstance(address[0], str) or address[1] != 443):
+            return None
+        if family == socket.AF_INET and external(address[0]):
+            selected = selected or str(ipaddress.IPv4Address(address[0]))
+        elif family == socket.AF_INET6:
+            # Never use AAAA. A private, scoped or transition answer also disqualifies its A records.
+            ip = ipaddress.IPv6Address(address[0])
+            # ipaddress can classify deprecated site-local fec0::/10 as global.
+            if (not ip.is_global or ip.is_site_local or ip.is_multicast or ip.is_reserved or ip.ipv4_mapped or
+                    ip.sixtofour or ip.teredo or ip.scope_id or address[2:] != (0, 0)):
+                return None
+        else:
+            return None
+    return selected
+
+
+async def pump(reader, writer):
+    while block := await asyncio.wait_for(reader.read(65536), 90):
+        writer.write(block)
+        await asyncio.wait_for(writer.drain(), 90)
 
 
 async def connect(reader, client):
     """Private, sandbox-only HTTPS egress. Resolve once, connect only to a vetted numeric address."""
     try:
         request = await asyncio.wait_for(reader.readuntil(b'\r\n\r\n'), 6)
-        match = re.fullmatch(rb'CONNECT ([a-zA-Z0-9.-]{1,253}):443 HTTP/1\.[01]', request.split(b'\r\n')[0])
+        match = re.fullmatch(rb'(CONNECT|RESOLVE) ([a-zA-Z0-9.-]{1,253}):443 HTTP/1\.[01]', request.split(b'\r\n')[0])
         if not match:
             return
-        answers = await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo(
-            match[1].decode('ascii') + '.', 443, family=socket.AF_INET, type=socket.SOCK_STREAM), 6)
-        if not answers or not all(external(row[4][0]) for row in answers):
+        address = await public_ipv4(match[2].decode('ascii'))
+        if not address:
             return
-        incoming, outgoing = await asyncio.wait_for(asyncio.open_connection(*answers[0][4]), 8)
-        client.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
-        await asyncio.gather(pump(reader, outgoing), pump(incoming, client))
+        if match[1] == b'RESOLVE':
+            # Only the private web broker speaks this protocol, never the LAN API.
+            client.write(address.encode('ascii') + b'\n')
+            await asyncio.wait_for(client.drain(), 3)
+            return
+        incoming, outgoing = await asyncio.wait_for(asyncio.open_connection(address, 443), 8)
+        # The tunnel counts as work until both halves are closed. Don't leave the
+        # other pump running after cancellation, a stalled write or an early EOF.
+        tasks = []
+        try:
+            client.write(b'HTTP/1.1 200 Connection Established\r\n\r\n')
+            await asyncio.wait_for(client.drain(), 6)
+            tasks.append(asyncio.create_task(pump(reader, outgoing)))
+            tasks.append(asyncio.create_task(pump(incoming, client)))
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            outgoing.close()
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
     except (ValueError, OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError):
         pass
     finally:
